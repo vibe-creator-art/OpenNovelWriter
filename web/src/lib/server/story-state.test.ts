@@ -1,113 +1,28 @@
+// The parts of story-state.ts that need no database: names, hashes, sources, the Agent's shapes, the chapter
+// delete step on a recording stand-in, and the checks made before anything is read. The behaviour against a
+// real database is in story-state-ledger.test.ts.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { PrismaClient } from '@/generated/prisma/client'
+import { slimStoryEntity, slimStoryFact } from './story-shapes'
 import {
+    MAX_STORY_FACT_BATCH,
     createStoryMoment,
-    deleteStoryMoment,
+    deactivateStoryEpisodesForChapter,
+    deleteStoryFacts,
+    editStoryFacts,
+    editStoryMoment,
     hashStoryContent,
-    isCredibleStoryFact,
-    isStaleCredibleStoryFact,
+    isSourcedStoryFact,
+    isStaleStoryFact,
     normalizeStoryName,
     storyEpisodeSyncStatus,
 } from './story-state'
 
-type TestMoment = {
-    id: string
-    novelId: string
-    label: string
-    storyOrder: number
-    sourceSceneId: string | null
-    episodeCount?: number
-    factsStarting?: number
-    factsEnding?: number
-}
-
-function createMomentTestDatabase(initial: TestMoment[]) {
-    const moments = [...initial]
-    let nextId = 1
-    const storyMoment = {
-        findFirst: async ({ where }: { where: { id: string; novelId: string } }) => {
-            const moment = moments.find((item) => item.id === where.id && item.novelId === where.novelId)
-            if (!moment) return null
-            return {
-                ...moment,
-                _count: {
-                    episodes: moment.episodeCount ?? 0,
-                    factsStarting: moment.factsStarting ?? 0,
-                    factsEnding: moment.factsEnding ?? 0,
-                },
-            }
-        },
-        count: async ({ where }: { where: { novelId: string } }) =>
-            moments.filter((item) => item.novelId === where.novelId).length,
-        updateMany: async ({
-            where,
-            data,
-        }: {
-            where: { novelId: string; storyOrder: { gte?: number; gt?: number } }
-            data: { storyOrder: { increment?: number; decrement?: number } }
-        }) => {
-            let count = 0
-            for (const moment of moments) {
-                if (moment.novelId !== where.novelId) continue
-                if (where.storyOrder.gte !== undefined && moment.storyOrder < where.storyOrder.gte) continue
-                if (where.storyOrder.gt !== undefined && moment.storyOrder <= where.storyOrder.gt) continue
-                moment.storyOrder += data.storyOrder.increment ?? 0
-                moment.storyOrder -= data.storyOrder.decrement ?? 0
-                count += 1
-            }
-            return { count }
-        },
-        create: async ({ data }: { data: Omit<TestMoment, 'id'> }) => {
-            const moment = { id: `new-${nextId++}`, ...data }
-            moments.push(moment)
-            return moment
-        },
-        delete: async ({ where }: { where: { id: string } }) => {
-            const index = moments.findIndex((item) => item.id === where.id)
-            if (index < 0) throw new Error('Story moment not found.')
-            const [removed] = moments.splice(index, 1)
-            return removed
-        },
-    }
-    const transaction = { storyMoment }
-    const prisma = {
-        novel: { findFirst: async () => ({ id: 'novel-1' }) },
-        $transaction: async <T>(run: (tx: typeof transaction) => Promise<T>) => run(transaction),
-    } as unknown as PrismaClient
-    return { prisma, moments }
-}
-
-test('inserts Moments after a predecessor and at the beginning with dense generated order', async () => {
-    const { prisma, moments } = createMomentTestDatabase([
-        { id: 'a', novelId: 'novel-1', label: '第一日', storyOrder: 0, sourceSceneId: null },
-        { id: 'b', novelId: 'novel-1', label: '第三日', storyOrder: 1, sourceSceneId: null },
-    ])
-
-    const middle = await createStoryMoment(prisma, {
-        ownerId: 'owner-1',
-        novelId: 'novel-1',
-        label: '第二日',
-        afterMomentId: 'a',
-    })
-    assert.equal(middle.storyOrder, 1)
-    assert.deepEqual(
-        moments.sort((left, right) => left.storyOrder - right.storyOrder).map((item) => [item.label, item.storyOrder]),
-        [['第一日', 0], ['第二日', 1], ['第三日', 2]]
-    )
-
-    const first = await createStoryMoment(prisma, {
-        ownerId: 'owner-1',
-        novelId: 'novel-1',
-        label: '序章之前',
-    })
-    assert.equal(first.storyOrder, 0)
-    assert.deepEqual(
-        moments.sort((left, right) => left.storyOrder - right.storyOrder).map((item) => item.storyOrder),
-        [0, 1, 2, 3]
-    )
-})
+const scope = { ownerId: 'owner-1', novelId: 'novel-1' }
+/** Throws on any use: these calls must fail before they reach the database. */
+const noDatabase = new Proxy({}, { get: (_target, key) => { throw new Error(`database used: ${String(key)}`) } }) as PrismaClient
 
 test('normalizes story names and hashes equivalent normalized content consistently', () => {
     assert.equal(normalizeStoryName(' 奥西利亚·312 年 '), '奥西利亚312年')
@@ -115,81 +30,95 @@ test('normalizes story names and hashes equivalent normalized content consistent
     assert.equal(hashStoryContent('Ａ'), hashStoryContent('A'))
 })
 
-test('uses only active support and invalidation evidence for Fact credibility', () => {
-    const activeSupport = { role: 'SUPPORTS', episode: { inactiveAt: null } }
-    const inactiveSupport = { role: 'SUPPORTS', episode: { inactiveAt: new Date() } }
-    const activeInvalidation = { role: 'INVALIDATES', episode: { inactiveAt: null } }
-    const inactiveInvalidation = { role: 'INVALIDATES', episode: { inactiveAt: new Date() } }
-
-    assert.equal(isCredibleStoryFact({ evidence: [activeSupport] }), true)
-    assert.equal(isCredibleStoryFact({ evidence: [inactiveSupport] }), false)
-    assert.equal(isCredibleStoryFact({ evidence: [activeSupport, inactiveInvalidation] }), true)
-    assert.equal(isCredibleStoryFact({ evidence: [activeSupport, activeInvalidation] }), false)
-})
-
-test('derives Episode syncStatus from summary hash without using inactiveAt for drift', () => {
+test('derives a source\'s syncStatus from its chapter summary, and inactive from inactiveAt alone', () => {
     const hash = hashStoryContent('林晚秋夺剑')
-    assert.equal(storyEpisodeSyncStatus({
-        sourceKind: 'SCENE_SUMMARY',
-        inactiveAt: null,
-        contentHash: hash,
-        sourceSceneSummary: '林晚秋夺剑',
-    }), 'fresh')
-    assert.equal(storyEpisodeSyncStatus({
-        sourceKind: 'SCENE_SUMMARY',
-        inactiveAt: null,
-        contentHash: hash,
-        sourceSceneSummary: '林晚秋夺剑，夜雨',
-    }), 'outdated')
-    assert.equal(storyEpisodeSyncStatus({
-        sourceKind: 'SCENE_SUMMARY',
-        inactiveAt: null,
-        contentHash: hash,
-        sourceSceneSummary: '   ',
-    }), 'source_empty')
-    assert.equal(storyEpisodeSyncStatus({
-        sourceKind: 'SCENE_SUMMARY',
-        inactiveAt: new Date(),
-        contentHash: hash,
-        sourceSceneSummary: '林晚秋夺剑，夜雨',
-    }), 'inactive')
-    assert.equal(storyEpisodeSyncStatus({
-        sourceKind: 'MANUAL',
-        inactiveAt: null,
-        contentHash: hash,
-        sourceSceneSummary: 'unrelated',
-    }), 'fresh')
+    const status = (sourceKind: string, inactiveAt: Date | null, sourceChapterSummary: string) =>
+        storyEpisodeSyncStatus({ sourceKind, inactiveAt, contentHash: hash, sourceChapterSummary })
+    assert.equal(status('CHAPTER_SUMMARY', null, '林晚秋夺剑'), 'fresh')
+    assert.equal(status('CHAPTER_SUMMARY', null, '林晚秋夺剑，夜雨'), 'outdated')
+    assert.equal(status('CHAPTER_SUMMARY', null, '   '), 'source_empty')
+    assert.equal(status('CHAPTER_SUMMARY', new Date(), '林晚秋夺剑，夜雨'), 'inactive')
+    assert.equal(status('MANUAL', null, 'unrelated'), 'fresh')
 })
 
-test('marks a Fact stale-credible only when every active SUPPORTS source has drifted', () => {
-    const outdated = { role: 'SUPPORTS', episode: { inactiveAt: null, syncStatus: 'outdated' as const } }
-    const empty = { role: 'SUPPORTS', episode: { inactiveAt: null, syncStatus: 'source_empty' as const } }
-    const fresh = { role: 'SUPPORTS', episode: { inactiveAt: null, syncStatus: 'fresh' as const } }
-    const inactive = { role: 'SUPPORTS', episode: { inactiveAt: new Date(), syncStatus: 'inactive' as const } }
+test('a fact is sourced while a source counts, and stale when every source that counts has drifted', () => {
+    const fresh = { episode: { inactiveAt: null, syncStatus: 'fresh' as const } }
+    const outdated = { episode: { inactiveAt: null, syncStatus: 'outdated' as const } }
+    const empty = { episode: { inactiveAt: null, syncStatus: 'source_empty' as const } }
+    const inactive = { episode: { inactiveAt: new Date(), syncStatus: 'inactive' as const } }
 
-    assert.equal(isStaleCredibleStoryFact({ evidence: [outdated] }), true)
-    assert.equal(isStaleCredibleStoryFact({ evidence: [outdated, empty] }), true)
-    assert.equal(isStaleCredibleStoryFact({ evidence: [outdated, fresh] }), false)
-    assert.equal(isStaleCredibleStoryFact({ evidence: [outdated, inactive] }), true)
-    assert.equal(isStaleCredibleStoryFact({ evidence: [inactive] }), false)
+    assert.equal(isSourcedStoryFact({ evidence: [fresh] }), true)
+    assert.equal(isSourcedStoryFact({ evidence: [inactive] }), false)
+    assert.equal(isSourcedStoryFact({ evidence: [] }), false)
+    assert.equal(isStaleStoryFact({ evidence: [outdated] }), true)
+    assert.equal(isStaleStoryFact({ evidence: [outdated, empty, inactive] }), true)
+    assert.equal(isStaleStoryFact({ evidence: [outdated, fresh] }), false)
+    assert.equal(isStaleStoryFact({ evidence: [inactive] }), false)
 })
 
-test('deletes unreferenced Moments and refuses Moments that still have references', async () => {
-    const { prisma, moments } = createMomentTestDatabase([
-        { id: 'a', novelId: 'novel-1', label: '第一日', storyOrder: 0, sourceSceneId: null },
-        { id: 'b', novelId: 'novel-1', label: '第二日', storyOrder: 1, sourceSceneId: null },
-        { id: 'c', novelId: 'novel-1', label: '第三日', storyOrder: 2, sourceSceneId: null },
-        { id: 'used', novelId: 'novel-1', label: '仍被引用', storyOrder: 3, sourceSceneId: null, episodeCount: 1 },
-    ])
+test('the Agent\'s fact shape names the object and value only when there are, and marks unsourced and stale facts', () => {
+    const base = {
+        id: 'f1',
+        category: 'RELATION',
+        subjectEntityId: 'e1',
+        subjectEntity: { name: '洛海瑶' },
+        objectEntityId: 'e2',
+        objectEntity: { name: '魏无极' },
+        objectValue: '师徒',
+        factText: '洛海瑶拜魏无极为师。',
+        validFromMoment: { id: 'm1', label: '994 年', storyOrder: 3 },
+        validToMoment: null,
+        evidence: [
+            { episode: { id: 'ep1', inactiveAt: null, syncStatus: 'fresh' as const } },
+            { episode: { id: 'ep0', inactiveAt: new Date() } },
+        ],
+    }
+    assert.deepEqual(slimStoryFact(base), {
+        id: 'f1', category: 'RELATION', subjectEntityId: 'e1', subject: '洛海瑶', objectEntityId: 'e2', object: '魏无极', value: '师徒',
+        factText: '洛海瑶拜魏无极为师。', validFrom: { id: 'm1', label: '994 年' }, validTo: null, episodeIds: ['ep1'],
+    })
+    assert.deepEqual(slimStoryFact({ ...base, objectEntityId: null, objectEntity: null, objectValue: null, evidence: [{ episode: { id: 'ep0', inactiveAt: new Date() } }] }), {
+        id: 'f1', category: 'RELATION', subjectEntityId: 'e1', subject: '洛海瑶', factText: '洛海瑶拜魏无极为师。',
+        validFrom: { id: 'm1', label: '994 年' }, validTo: null, episodeIds: [], unsourced: true,
+    })
+    assert.equal(slimStoryFact({ ...base, evidence: [{ episode: { id: 'ep1', inactiveAt: null, syncStatus: 'outdated' as const } }] }).stale, true)
+    assert.deepEqual(slimStoryEntity({ id: 'e1', name: '洛海瑶', kind: 'CHARACTER', summary: null, termId: null, aliases: [{ alias: '海瑶' }] }), {
+        id: 'e1', name: '洛海瑶', kind: 'CHARACTER', aliases: ['海瑶'],
+    })
+})
 
-    await deleteStoryMoment(prisma, { ownerId: 'owner-1', novelId: 'novel-1', momentId: 'b' })
-    assert.deepEqual(
-        moments.sort((left, right) => left.storyOrder - right.storyOrder).map((item) => [item.id, item.storyOrder]),
-        [['a', 0], ['c', 1], ['used', 2]]
-    )
+test('deleting a chapter retires its active summary sources and reopens what they ended', async () => {
+    const calls: Array<[string, unknown]> = []
+    const tx = {
+        storyEpisode: {
+            findMany: async (query: unknown) => { calls.push(['episodes', query]); return [{ id: 'ep1' }] },
+            updateMany: async (query: unknown) => { calls.push(['retire', query]); return { count: 1 } },
+        },
+        storyFact: {
+            findMany: async (query: unknown) => { calls.push(['closed', query]); return [{ id: 'f1' }, { id: 'f2' }] },
+            updateMany: async (query: unknown) => { calls.push(['reopen', query]); return { count: 2 } },
+        },
+    }
+    assert.deepEqual(await deactivateStoryEpisodesForChapter(tx as never, 'chapter-1'), { episodeIds: ['ep1'], reopenedFactIds: ['f1', 'f2'] })
+    assert.deepEqual(calls.map(([name]) => name), ['episodes', 'retire', 'closed', 'reopen'])
+    assert.deepEqual((calls[0][1] as { where: unknown }).where, { sourceChapterId: 'chapter-1', sourceKind: 'CHAPTER_SUMMARY', inactiveAt: null })
+    const retire = calls[1][1] as { where: unknown; data: { inactiveAt: unknown; inactiveReason: string } }
+    assert.deepEqual(retire.where, { id: { in: ['ep1'] } })
+    assert.ok(retire.data.inactiveAt instanceof Date)
+    assert.equal(retire.data.inactiveReason, 'SOURCE_DELETED')
+    assert.deepEqual(calls[3][1], { where: { id: { in: ['f1', 'f2'] } }, data: { validToMomentId: null, closedByEpisodeId: null } })
 
-    await assert.rejects(
-        () => deleteStoryMoment(prisma, { ownerId: 'owner-1', novelId: 'novel-1', momentId: 'used' }),
-        /still has episode or fact references/
-    )
+    const quiet = { storyEpisode: { findMany: async () => [] } }
+    assert.deepEqual(await deactivateStoryEpisodesForChapter(quiet as never, 'chapter-2'), { episodeIds: [], reopenedFactIds: [] })
+})
+
+test('malformed requests are refused before the database is read', async () => {
+    await assert.rejects(createStoryMoment(noDatabase, { ...scope, label: '  ' }), /label is required/)
+    await assert.rejects(createStoryMoment(noDatabase, { ...scope, label: '甲', afterMomentId: 'm1', atStart: true }), /not both/)
+    await assert.rejects(editStoryMoment(noDatabase, { ...scope, momentId: 'm1', afterMomentId: 'm1' }), /cannot move after itself/)
+    await assert.rejects(editStoryFacts(noDatabase, { ...scope, edits: [] }), /at least one edit/)
+    const many = Array.from({ length: MAX_STORY_FACT_BATCH + 1 }, (_, index) => ({ factId: `f${index}`, factText: 'x' }))
+    await assert.rejects(editStoryFacts(noDatabase, { ...scope, edits: many }), /at most 100 edits/)
+    await assert.rejects(deleteStoryFacts(noDatabase, { ...scope, factIds: ['f1', 'f1'] }), /factIds names f1 more than once/)
+    await assert.rejects(deleteStoryFacts(noDatabase, { ...scope, factIds: many.map((edit) => edit.factId) }), /at most 100 fact ids/)
 })

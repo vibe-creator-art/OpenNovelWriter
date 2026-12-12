@@ -3,8 +3,8 @@ import type { Prisma, PrismaClient } from '@/generated/prisma/client'
 import { prisma } from '@/lib/db'
 import { normalizePromptInputs, type PromptInputDefinition } from '@/lib/prompt-inputs'
 import { extractIncludeNamesFromMessages, toPromptNameKey } from '@/lib/prompt-bundle'
-import { analyzeChatPromptMessages } from '@/lib/prompt-template'
-import { renderPromptTemplateMessages, type PromptTemplateRenderWarning } from '@/lib/prompt-template-render'
+import type { PromptTemplateIssue } from '@/lib/prompt-template-types'
+import { validatePromptDefinition, validatePromptLibrary } from '@/lib/prompt-validation'
 import {
     normalizePromptAgentCallMode,
     normalizePromptCategory,
@@ -20,6 +20,7 @@ import {
     normalizeStoredMessages,
     toPromptDto,
 } from '@/lib/server/prompt-helpers'
+import { describePromptIssueForAgent } from '@/lib/server/prompt-issue-report'
 import { listBuiltinPromptPresetRegistryEntries } from '@/presets'
 
 type DbClient = PrismaClient | Prisma.TransactionClient
@@ -27,14 +28,6 @@ type PromptRecord = Prisma.PromptGetPayload<Record<string, never>>
 
 const CHANGE_SET_SCHEMA = 'open-novel-writer/prompt-change-set'
 const CHANGE_SET_VERSION = 1
-const MAX_INCLUDE_DEPTH = 5
-const TEMPLATE_ERROR_TYPES = new Set<PromptTemplateRenderWarning['type']>([
-    'invalid_input_syntax',
-    'invalid_include_syntax',
-    'unsupported_template_syntax',
-    'unclosed_template_expr',
-    'unsupported_variable_expr',
-])
 const WRITABLE_FIELDS = new Set([
     'name',
     'category',
@@ -190,28 +183,48 @@ function validateInputs(value: unknown, label: string, errors: string[]) {
     return normalized
 }
 
-function validateTemplateSyntax(params: {
-    prompt: WritablePrompt
-    componentsByName: Map<string, WritablePrompt>
-    errors: string[]
-}) {
-    const rendered = renderPromptTemplateMessages({
-        texts: params.prompt.messages.map((message) => message.content ?? ''),
-        context: {},
-        resolvers: {
-            resolveInput: () => '',
-            resolveInclude: (name) => {
-                const component = params.componentsByName.get(toPromptNameKey(name))
-                return component ? getPromptPrimaryMessageContent(component.messages) : null
-            },
-        },
-        options: { maxDepth: MAX_INCLUDE_DEPTH },
-    })
-
-    for (const warning of rendered.warnings) {
-        if (!TEMPLATE_ERROR_TYPES.has(warning.type)) continue
-        params.errors.push(`Prompt "${params.prompt.name}" has invalid Nunjucks syntax: ${warning.name}.`)
+function indexComponents(prompts: Iterable<WritablePrompt>) {
+    const components = new Map<string, WritablePrompt>()
+    for (const prompt of prompts) {
+        const key = toPromptNameKey(prompt.name)
+        if (prompt.category === 'component' && !components.has(key)) components.set(key, prompt)
     }
+    return components
+}
+
+function checkTemplate(prompt: WritablePrompt, components: Map<string, WritablePrompt>) {
+    return validatePromptDefinition({ prompt, resolveComponent: (key) => components.get(key) ?? null })
+}
+
+/** Every component name the prompt's templates reach, found or not. */
+function reachedComponentKeys(prompt: WritablePrompt, components: Map<string, WritablePrompt>) {
+    const reached = new Set<string>()
+    const visit = (messages: PromptMessage[]) => {
+        for (const name of extractIncludeNamesFromMessages(messages)) {
+            const key = toPromptNameKey(name)
+            if (reached.has(key)) continue
+            reached.add(key)
+            const component = components.get(key)
+            if (component) visit(component.messages)
+        }
+    }
+    visit(prompt.messages)
+    return reached
+}
+
+/**
+ * The issues of `after` that `before` does not have, counted per type, detail and place. Lines are left out of
+ * the comparison: a changed component moves the lines of the issues it already had.
+ */
+function issuesAddedBy(before: PromptTemplateIssue[], after: PromptTemplateIssue[]) {
+    const key = (issue: PromptTemplateIssue) => JSON.stringify([issue.type, issue.detail, issue.messageIndex ?? null, issue.component ?? null])
+    const remaining = new Map<string, number>()
+    for (const issue of before) remaining.set(key(issue), (remaining.get(key(issue)) ?? 0) + 1)
+    return after.filter((issue) => {
+        const count = remaining.get(key(issue)) ?? 0
+        if (count > 0) remaining.set(key(issue), count - 1)
+        return count === 0
+    })
 }
 
 function parseWritablePrompt(
@@ -276,9 +289,6 @@ function parseWritablePrompt(
         sortOrder: typeof object.sortOrder === 'number' ? object.sortOrder : base?.sortOrder ?? 0,
     }
 
-    if (category === 'ai_chat' && !analyzeChatPromptMessages(messages).valid) {
-        errors.push(`${label}: ai_chat must end with a user message containing exactly one chat.userInput placeholder.`)
-    }
     if (
         object.agentCallMode !== undefined
         && !['generate_then_agent', 'agent_then_generate'].includes(String(object.agentCallMode))
@@ -301,10 +311,12 @@ async function prepareChangeSet(db: DbClient, ownerId: string, changeSet: unknow
 
     const records = await db.prompt.findMany({ where: { ownerId } })
     const recordsById = new Map(records.map((record) => [record.id, record]))
-    const finalById = new Map(records.map((record) => [record.id, promptRecordToWritable(record)]))
+    const originalById = new Map(records.map((record) => [record.id, promptRecordToWritable(record)]))
+    const finalById = new Map(originalById)
     const operations: PlannedOperation[] = []
     const touchedIds = new Set<string>()
-    const oldNamesAffected = new Set<string>()
+    // Names whose component the change-set creates, changes, renames away or deletes.
+    const changedNames = new Set<string>()
 
     for (const [index, rawOperation] of object.operations.entries()) {
         const label = `operations[${index}]`
@@ -319,6 +331,7 @@ async function prepareChangeSet(db: DbClient, ownerId: string, changeSet: unknow
             if (!prompt) continue
             const tempId = `new:${index}`
             finalById.set(tempId, prompt)
+            changedNames.add(toPromptNameKey(prompt.name))
             operations.push({ action, tempId, prompt })
             continue
         }
@@ -343,7 +356,7 @@ async function prepareChangeSet(db: DbClient, ownerId: string, changeSet: unknow
 
         if (action === 'delete') {
             finalById.delete(id)
-            oldNamesAffected.add(toPromptNameKey(record.name))
+            changedNames.add(toPromptNameKey(record.name))
             operations.push({ action, id, expectedUpdatedAt, name: record.name, category: record.category })
             continue
         }
@@ -364,9 +377,8 @@ async function prepareChangeSet(db: DbClient, ownerId: string, changeSet: unknow
         const prompt = parseWritablePrompt(set, `${label}.set`, errors, base)
         if (!prompt) continue
         finalById.set(id, prompt)
-        if (toPromptNameKey(prompt.name) !== toPromptNameKey(record.name)) {
-            oldNamesAffected.add(toPromptNameKey(record.name))
-        }
+        changedNames.add(toPromptNameKey(record.name))
+        changedNames.add(toPromptNameKey(prompt.name))
         operations.push({ action, id, expectedUpdatedAt, set: set as Partial<WritablePrompt>, prompt })
     }
 
@@ -380,79 +392,52 @@ async function prepareChangeSet(db: DbClient, ownerId: string, changeSet: unknow
         if (!previous) nameOwners.set(key, id)
     }
 
-    const componentsByName = new Map<string, WritablePrompt>()
-    for (const prompt of finalById.values()) {
-        if (prompt.category === 'component') componentsByName.set(toPromptNameKey(prompt.name), prompt)
-    }
-
-    const affectedIds = new Set(operations.flatMap((operation) => operation.action === 'create' ? [operation.tempId] : operation.action === 'update' ? [operation.id] : []))
-    for (const [id, prompt] of finalById.entries()) {
-        const includeNames = extractIncludeNamesFromMessages(prompt.messages)
-        const referencesAffectedName = includeNames.some((name) => oldNamesAffected.has(toPromptNameKey(name)))
-        if (!affectedIds.has(id) && !referencesAffectedName) continue
-        for (const includeName of includeNames) {
-            if (!componentsByName.has(toPromptNameKey(includeName))) {
-                errors.push(`Prompt "${prompt.name}" includes missing component "${includeName}".`)
-            }
-        }
-    }
-
-    // A changed component can make an unchanged parent exceed the runtime depth limit. Expand the
-    // impacted set upward through reverse includes, then validate each impacted root downward.
-    let expandedAffected = true
-    while (expandedAffected) {
-        expandedAffected = false
-        const affectedNames = new Set([...affectedIds].map((id) => finalById.get(id)?.name).filter((name): name is string => Boolean(name)).map(toPromptNameKey))
-        for (const [id, prompt] of finalById.entries()) {
-            if (affectedIds.has(id)) continue
-            if (extractIncludeNamesFromMessages(prompt.messages).some((name) => affectedNames.has(toPromptNameKey(name)))) {
-                affectedIds.add(id)
-                expandedAffected = true
-            }
-        }
-    }
-
-    const visitIncludes = (prompt: WritablePrompt, includeDepth: number, stack: string[]) => {
-        for (const includeName of extractIncludeNamesFromMessages(prompt.messages)) {
-            const nameKey = toPromptNameKey(includeName)
-            const component = componentsByName.get(nameKey)
-            if (!component) continue
-            if (stack.includes(nameKey)) {
-                errors.push(`Component include cycle: ${[...stack.map((key) => componentsByName.get(key)?.name ?? key), component.name].join(' -> ')}.`)
-                continue
-            }
-            if (includeDepth + 1 > MAX_INCLUDE_DEPTH) {
-                errors.push(`Component include depth exceeds ${MAX_INCLUDE_DEPTH}: ${[...stack.map((key) => componentsByName.get(key)?.name ?? key), component.name].join(' -> ')}.`)
-                continue
-            }
-            visitIncludes(component, includeDepth + 1, [...stack, nameKey])
-        }
-    }
-    for (const id of affectedIds) {
+    // A prompt the change-set writes is checked as it will be stored: an entry in full, a component for what is wrong
+    // whatever includes it. Whether a component's inputs are defined is up to the entries that use it, which are
+    // checked here too. An entry the change-set leaves alone but whose components it changes is checked before and
+    // after, and only what the change adds counts: a change-set must not leave another prompt unable to be sent,
+    // while errors that entry already had are not this change-set's to fix.
+    const originalComponents = indexComponents(originalById.values())
+    const finalComponents = indexComponents(finalById.values())
+    const finalIssues = validatePromptLibrary({ prompts: finalById, resolveComponent: (key) => finalComponents.get(key) ?? null })
+    const writtenIds = new Set(operations.flatMap((operation) =>
+        operation.action === 'create' ? [operation.tempId] : operation.action === 'update' ? [operation.id] : []))
+    for (const id of writtenIds) {
         const prompt = finalById.get(id)
-        if (!prompt) continue
-        visitIncludes(prompt, 0, [])
-        validateTemplateSyntax({ prompt, componentsByName, errors })
+        const issues = finalIssues.get(id)
+        if (!prompt || !issues) continue
+        errors.push(...issues.errors.map((issue) => describePromptIssueForAgent(prompt.name, issue)))
+        warnings.push(...issues.warnings.map((issue) => describePromptIssueForAgent(prompt.name, issue)))
+        if (prompt.category === 'component' && issues.users.length === 0 && issues.unprovidedInputs.length > 0) {
+            warnings.push(
+                `Component "${prompt.name}" is not included by any prompt yet. It reads inputs it does not define: ` +
+                `${issues.unprovidedInputs.map((name) => `"${name}"`).join(', ')}. The prompt that includes it must define them.`
+            )
+        }
+    }
+    for (const [id, prompt] of finalById.entries()) {
+        if (writtenIds.has(id) || prompt.category === 'component') continue
+        const after = finalIssues.get(id)
+        if (!after || ![...reachedComponentKeys(prompt, finalComponents)].some((key) => changedNames.has(key))) continue
+        const before = checkTemplate(prompt, originalComponents)
+        for (const issue of issuesAddedBy(before.errors, after.errors)) {
+            const line = describePromptIssueForAgent(prompt.name, issue)
+            errors.push(
+                `Unchanged prompt broken by this change-set: ${line}${line.endsWith('.') ? '' : '.'} ` +
+                `"${prompt.name}" is not part of the change-set: update it in the same change-set, or keep the component compatible with it.`
+            )
+        }
+        for (const issue of issuesAddedBy(before.warnings, after.warnings)) {
+            warnings.push(`Unchanged prompt affected by this change-set: ${describePromptIssueForAgent(prompt.name, issue)}`)
+        }
     }
 
     const deletedIds = operations.filter((operation): operation is Extract<PlannedOperation, { action: 'delete' }> => operation.action === 'delete').map((operation) => operation.id)
     if (deletedIds.length > 0) {
-        const [defaults, chatCounts] = await Promise.all([
-            db.promptDefault.findMany({ where: { ownerId, promptId: { in: deletedIds } } }),
-            db.editorChatConversation.groupBy({
-                by: ['promptId'],
-                where: { ownerId, promptId: { in: deletedIds } },
-                _count: { _all: true },
-            }),
-        ])
+        const defaults = await db.promptDefault.findMany({ where: { ownerId, promptId: { in: deletedIds } } })
         for (const selection of defaults) {
             const promptName = recordsById.get(selection.promptId)?.name ?? selection.promptId
             warnings.push(`Deleting "${promptName}" will clear the ${selection.category} default selection.`)
-        }
-        for (const count of chatCounts) {
-            if (!count.promptId) continue
-            const promptName = recordsById.get(count.promptId)?.name ?? count.promptId
-            warnings.push(`Deleting "${promptName}" leaves ${count._count._all} existing AI chat conversation(s) on their saved prompt snapshots; their promptId is not migrated.`)
         }
     }
 

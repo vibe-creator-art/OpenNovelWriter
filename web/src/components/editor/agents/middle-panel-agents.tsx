@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { Bot, Check, MoreVertical, Plus, Search } from 'lucide-react'
+import { Bot, Check, Copy, MoreVertical, Plus, Sparkles, Trash2, Upload } from 'lucide-react'
 
 import {
     agentApi,
@@ -11,7 +11,7 @@ import {
     type Agent,
     type BuiltinAgentPreset,
 } from '@/lib/api'
-import { cn } from '@/lib/utils'
+import { findLibraryCleanupItems } from '@/lib/library-cleanup'
 import { Button } from '@/components/ui/button'
 import {
     DropdownMenu,
@@ -20,12 +20,25 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { Separator } from '@/components/ui/separator'
-import { Textarea } from '@/components/ui/textarea'
-import { AgentPresetLibrarySection } from '@/components/editor/agents/agent-preset-library-section'
 import { AgentPresetPublishDialog } from '@/components/editor/agents/agent-preset-publish-dialog'
+import {
+    LibraryChip,
+    LibraryDetail,
+    LibraryDocEditor,
+    LibraryEmptyDetail,
+    LibraryHeader,
+    LibraryLayout,
+    LibraryLockMark,
+    LibraryPresetSource,
+    LibraryRow,
+    LibrarySaveStatus,
+    LibrarySidebar,
+    LibrarySkeleton,
+    LibraryTitleInput,
+} from '@/components/editor/library/library-frame'
+import { LibraryCleanup, type LibraryCleanupEntry } from '@/components/editor/library/library-cleanup'
+import { LibraryPresetSection } from '@/components/editor/library/library-preset-section'
+import { PanelEmpty, PanelRowAction, PanelSearch, toPreviewLine } from '@/components/editor/panel-list'
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
@@ -46,16 +59,6 @@ function sortAgents(list: Agent[]) {
             || right.updatedAt.localeCompare(left.updatedAt)
             || left.name.localeCompare(right.name)
     )
-}
-
-function getAgentPreview(content: string) {
-    const line = content
-        .split('\n')
-        .map((item) => item.trim())
-        .find(Boolean)
-
-    if (!line) return ''
-    return line.replace(/^#+\s*/, '')
 }
 
 export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
@@ -187,10 +190,10 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
     const agentPresetUpdate = useMemo(() => {
         const sourceId = selectedAgent?.sourcePresetId ?? null
         const clonedRevision = selectedAgent?.sourcePresetRevision ?? null
-        if (!sourceId) return { sourceId: null as string | null, clonedRevision: null as number | null, updateAvailable: false }
+        if (!sourceId) return { sourceId: null as string | null, clonedRevision: null as number | null, newerRevision: null as number | null }
         const current = builtinPresets.find((preset) => preset.presetId === sourceId) ?? null
-        const updateAvailable = current != null && clonedRevision != null && current.revision > clonedRevision
-        return { sourceId, clonedRevision, updateAvailable }
+        const newerRevision = current != null && clonedRevision != null && current.revision > clonedRevision ? current.revision : null
+        return { sourceId, clonedRevision, newerRevision }
     }, [builtinPresets, selectedAgent?.sourcePresetId, selectedAgent?.sourcePresetRevision])
 
     useEffect(() => {
@@ -500,142 +503,179 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
         return ''
     }, [saveState, t])
 
-    if (loading) {
-        return (
-            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                {t('library.loading')}
-            </div>
-        )
-    }
+    const presetItems = useMemo(
+        () => builtinPresets.map((preset) => ({
+            id: preset.presetId,
+            name: preset.name,
+            description: preset.description,
+            meta: t('presets.revision', { revision: preset.revision.toFixed(1) }),
+        })),
+        [builtinPresets, t]
+    )
+
+    // What the clean-up would delete: every agent that is not a clone of a current official preset,
+    // which is an agent named after it.
+    const cleanupEntries = useMemo<LibraryCleanupEntry[]>(
+        () => findLibraryCleanupItems(agents, builtinPresets.map((preset) => preset.name)).map(({ item, reason }) => ({
+            id: item.id,
+            name: item.name,
+            reason,
+            icon: Bot,
+            detail: toPreviewLine(item.content),
+            note: item.enabled ? 'inUse' : undefined,
+        })),
+        [agents, builtinPresets]
+    )
+
+    const handleCleaned = useCallback((deletedIds: string[]) => {
+        const deleted = new Set(deletedIds)
+        const remaining = agents.filter((agent) => !deleted.has(agent.id))
+        setAgents(remaining)
+        setSelectedAgentId((prevSelected) => (prevSelected && !deleted.has(prevSelected) ? prevSelected : remaining[0]?.id ?? null))
+    }, [agents])
+
+    if (loading) return <LibrarySkeleton label={t('library.loading')} width="doc" />
+
+    const newButton = (
+        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => void handleCreate()}>
+            <Plus className="h-4 w-4" />
+            {t('actions.new')}
+        </Button>
+    )
 
     return (
         <>
-        <div className="flex h-full min-h-0">
-            <section className="w-[340px] shrink-0 border-r bg-card flex flex-col">
-                <div className="border-b p-3">
-                    <div className="flex items-center gap-2">
-                        <div className="relative flex-1">
-                            <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                            <Input
-                                value={searchQuery}
-                                onChange={(event) => setSearchQuery(event.target.value)}
-                                placeholder={t('library.searchPlaceholder')}
-                                className="pl-8"
-                            />
-                        </div>
-                        <Button variant="outline" size="sm" className="gap-1" onClick={() => void handleCreate()}>
+        <LibraryLayout>
+            <LibrarySidebar
+                error={error}
+                toolbar={
+                    <>
+                        <PanelSearch
+                            value={searchQuery}
+                            onChange={setSearchQuery}
+                            placeholder={t('library.searchPlaceholder')}
+                        />
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 shrink-0"
+                            title={t('actions.new')}
+                            aria-label={t('actions.new')}
+                            onClick={() => void handleCreate()}
+                        >
                             <Plus className="h-4 w-4" />
-                            {t('actions.new')}
                         </Button>
-                    </div>
-                </div>
-
-                <AgentPresetLibrarySection
-                    presets={builtinPresets}
-                    loading={builtinPresetsLoading}
-                    error={builtinPresetsError}
-                    cloningPresetId={cloningPresetId}
-                    cloningAll={cloningAllPresets}
-                    cloneConflictNames={cloneConflictNames}
-                    cloneOverwriteConfirmOpen={cloneOverwriteConfirmOpen}
-                    onClonePreset={(presetId, overwriteExisting) => void handleClonePreset(presetId, overwriteExisting)}
-                    onCloneAllPresets={() => void handleCloneAllPresets()}
-                    onCloneOverwriteConfirmOpenChange={(open) => {
-                        setCloneOverwriteConfirmOpen(open)
-                        if (!open) {
-                            setCloneOverwritePresetId(null)
-                            setCloneConflictNames([])
-                        }
-                    }}
-                    onConfirmCloneOverwrite={() => void handleConfirmCloneOverwrite()}
-                />
-
-                {error && <div className="border-b px-3 py-2 text-sm text-destructive">{error}</div>}
-
-                <ScrollArea className="flex-1">
-                    <div className="p-2">
-                        {filteredAgents.length === 0 ? (
-                            <div className="px-2 py-2 text-sm text-muted-foreground">{t('library.empty')}</div>
-                        ) : (
-                            filteredAgents.map((agent) => {
-                                const isSelected = agent.id === selectedAgentId
-                                const preview = getAgentPreview(agent.content)
-                                return (
-                                    <div
-                                        key={agent.id}
-                                        role="button"
-                                        tabIndex={0}
-                                        className={cn(
-                                            'group mb-2 w-full rounded-xl border px-3 py-3 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/70 focus-visible:ring-offset-1',
-                                            isSelected && agent.enabled
-                                                ? 'border-amber-400 bg-amber-50/80 ring-1 ring-amber-200 dark:bg-amber-950/35 dark:ring-amber-900/60'
-                                                : isSelected
-                                                    ? 'border-primary/40 bg-muted'
-                                                    : agent.enabled
-                                                        ? 'border-amber-300 bg-amber-50/70 hover:border-amber-400 dark:bg-amber-950/25'
-                                                        : 'border-border hover:border-sky-200/60 hover:bg-muted'
-                                        )}
-                                        onClick={() => setSelectedAgentId(agent.id)}
-                                        onKeyDown={(event) => {
-                                            if (event.key === 'Enter' || event.key === ' ') {
-                                                event.preventDefault()
-                                                setSelectedAgentId(agent.id)
-                                            }
-                                        }}
-                                    >
-                                        <div className="flex items-center gap-2">
-                                            <Bot className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                            <span
-                                                className={cn(
-                                                    'truncate text-sm font-medium',
-                                                    agent.sourcePresetId && 'italic text-muted-foreground'
-                                                )}
-                                            >
-                                                {agent.name}
-                                            </span>
-                                            {agent.enabled && (
-                                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-950/60 dark:text-amber-300">
-                                                    {t('actions.enabled')}
-                                                </span>
-                                            )}
-                                            <Button
-                                                variant={agent.enabled ? 'secondary' : 'outline'}
-                                                size="sm"
-                                                className="ml-auto h-7 px-2"
-                                                onClick={(event) => {
-                                                    event.stopPropagation()
-                                                    void handleEnable(agent)
-                                                }}
-                                                disabled={agent.enabled}
-                                                title={t('actions.enableAgent')}
-                                            >
-                                                <Check className="h-3.5 w-3.5" />
-                                            </Button>
-                                        </div>
-                                        {preview ? (
-                                            <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">
-                                                {preview}
-                                            </p>
-                                        ) : null}
-                                    </div>
-                                )
-                            })
+                    </>
+                }
+                footer={
+                    <>
+                        <LibraryPresetSection
+                            title={t('presets.title')}
+                            description={t('presets.description')}
+                            presets={presetItems}
+                            loading={builtinPresetsLoading}
+                            error={builtinPresetsError}
+                            cloningId={cloningPresetId}
+                            cloningAll={cloningAllPresets}
+                            labels={{
+                                loading: t('presets.loading'),
+                                empty: t('presets.empty'),
+                                clone: t('presets.clone'),
+                                cloneAll: t('presets.cloneAll'),
+                            }}
+                            onClone={(presetId) => void handleClonePreset(presetId, false)}
+                            onCloneAll={() => void handleCloneAllPresets()}
+                            overwrite={{
+                                open: cloneOverwriteConfirmOpen,
+                                names: cloneConflictNames,
+                                title: t('presets.overwriteDialog.title'),
+                                description: t('presets.overwriteDialog.description'),
+                                confirm: t('presets.overwriteDialog.confirm'),
+                                confirming: t('presets.cloning'),
+                                cancel: t('presets.cancel'),
+                                onOpenChange: (open) => {
+                                    setCloneOverwriteConfirmOpen(open)
+                                    if (!open) {
+                                        setCloneOverwritePresetId(null)
+                                        setCloneConflictNames([])
+                                    }
+                                },
+                                onConfirm: () => void handleConfirmCloneOverwrite(),
+                            }}
+                        />
+                        {builtinPresets.length > 0 && (
+                            <LibraryCleanup
+                                kind="agents"
+                                entries={cleanupEntries}
+                                keptCount={agents.length - cleanupEntries.length}
+                                onCleaned={handleCleaned}
+                            />
                         )}
+                    </>
+                }
+            >
+                {agents.length === 0 ? (
+                    <PanelEmpty
+                        icon={<Bot />}
+                        title={t('library.empty')}
+                        description={builtinPresets.length > 0 ? t('presets.description') : undefined}
+                        action={
+                            builtinPresets.length > 0 ? (
+                                <Button
+                                    size="sm"
+                                    className="gap-1.5"
+                                    disabled={cloningAllPresets}
+                                    onClick={() => void handleCloneAllPresets()}
+                                >
+                                    <Sparkles className="h-4 w-4" />
+                                    {t('presets.cloneAll')}
+                                </Button>
+                            ) : newButton
+                        }
+                    />
+                ) : filteredAgents.length === 0 ? (
+                    <PanelEmpty description={t('library.noMatches')} />
+                ) : (
+                    <div className="space-y-px">
+                        {filteredAgents.map((agent) => (
+                            <LibraryRow
+                                key={agent.id}
+                                title={agent.name}
+                                selected={agent.id === selectedAgentId}
+                                onSelect={() => setSelectedAgentId(agent.id)}
+                                badge={
+                                    <>
+                                        {agent.sourcePresetId && <LibraryLockMark label={t('editor.presetChip')} />}
+                                        {agent.enabled && (
+                                            <LibraryChip tone="indigo" className="h-[18px] px-1.5 text-[11px]">
+                                                {t('actions.enabled')}
+                                            </LibraryChip>
+                                        )}
+                                    </>
+                                }
+                                secondary={toPreviewLine(agent.content) || undefined}
+                                actions={
+                                    !agent.enabled && (
+                                        <PanelRowAction label={t('actions.enableAgent')} onClick={() => void handleEnable(agent)}>
+                                            <Check />
+                                        </PanelRowAction>
+                                    )
+                                }
+                            />
+                        ))}
                     </div>
-                </ScrollArea>
-            </section>
+                )}
+            </LibrarySidebar>
 
-            <section className="flex-1 min-w-0 flex flex-col">
+            <LibraryDetail>
                 {!selectedAgent ? (
-                    <div className="flex-1 flex items-center justify-center text-muted-foreground">
-                        {t('editor.emptyState')}
-                    </div>
+                    <LibraryEmptyDetail icon={<Bot />} title={t('editor.emptyState')} action={newButton} />
                 ) : (
                     <>
-                        <div className="px-5 pt-3 pb-2">
-                            <div className="mb-2 flex items-center gap-3">
-                                <div className="shrink-0 text-sm font-medium">{t('editor.name')}</div>
-                                <Input
+                        <LibraryHeader
+                            width="doc"
+                            title={
+                                <LibraryTitleInput
                                     value={draftName}
                                     disabled={editorReadOnly}
                                     onChange={(event) => {
@@ -643,26 +683,37 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
                                         setDraftName(event.target.value)
                                     }}
                                     placeholder={t('editor.namePlaceholder')}
+                                    aria-label={t('editor.name')}
                                 />
-                                <div className="flex shrink-0 items-center gap-2">
-                                    {saveLabel && (
-                                        <span className={cn('text-xs', saveState === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
-                                            {saveLabel}
-                                        </span>
+                            }
+                            status={<LibrarySaveStatus state={saveState} label={saveLabel} />}
+                            actions={
+                                <>
+                                    {selectedAgent.enabled ? (
+                                        <LibraryChip tone="indigo">
+                                            <Check />
+                                            {t('actions.enabled')}
+                                        </LibraryChip>
+                                    ) : (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            className="h-7 gap-1.5 px-2.5 text-xs"
+                                            onClick={() => void handleEnable(selectedAgent)}
+                                        >
+                                            <Check className="size-3.5" />
+                                            {t('actions.enableAgent')}
+                                        </Button>
                                     )}
-                                    <Button
-                                        variant={selectedAgent.enabled ? 'secondary' : 'outline'}
-                                        size="sm"
-                                        className="gap-1"
-                                        onClick={() => void handleEnable(selectedAgent)}
-                                        disabled={selectedAgent.enabled}
-                                    >
-                                        <Check className="h-4 w-4" />
-                                        {selectedAgent.enabled ? t('actions.enabled') : t('actions.enableAgent')}
-                                    </Button>
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
-                                            <Button variant="outline" size="icon-sm" title={t('actions.more')}>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                className="h-8 w-8"
+                                                title={t('actions.more')}
+                                                aria-label={t('actions.more')}
+                                            >
                                                 <MoreVertical className="h-4 w-4" />
                                             </Button>
                                         </DropdownMenuTrigger>
@@ -670,76 +721,67 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
                                             {presetAuthoringEnabled && (
                                                 <>
                                                     <DropdownMenuItem onClick={() => handleOpenPublishDialog('create')}>
+                                                        <Upload />
                                                         {t('presets.publish.createMenu')}
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem onClick={() => handleOpenPublishDialog('overwrite')}>
+                                                        <Upload />
                                                         {t('presets.publish.overwriteMenu')}
                                                     </DropdownMenuItem>
                                                     <DropdownMenuSeparator />
                                                 </>
                                             )}
                                             <DropdownMenuItem onClick={() => void handleCloneAgent()}>
+                                                <Copy />
                                                 {t('actions.cloneAgent')}
                                             </DropdownMenuItem>
-                                            <DropdownMenuItem className="text-destructive" onClick={() => void handleDelete()}>
+                                            <DropdownMenuItem variant="destructive" onClick={() => void handleDelete()}>
+                                                <Trash2 />
                                                 {t('actions.deleteAgent')}
                                             </DropdownMenuItem>
                                         </DropdownMenuContent>
                                     </DropdownMenu>
-                                </div>
-                            </div>
-                        </div>
+                                </>
+                            }
+                            meta={
+                                editorReadOnly ? (
+                                    <LibraryPresetSource
+                                        label={
+                                            agentPresetUpdate.clonedRevision != null
+                                                ? t('editor.presetChipVersioned', { revision: agentPresetUpdate.clonedRevision.toFixed(1) })
+                                                : t('editor.presetChip')
+                                        }
+                                        hint={t('editor.presetReadOnlyNotice')}
+                                        cloneLabel={t('editor.cloneToEdit')}
+                                        onClone={() => void handleCloneAgent()}
+                                        updateLabel={
+                                            agentPresetUpdate.newerRevision != null
+                                                ? t('editor.presetUpdate', { revision: agentPresetUpdate.newerRevision.toFixed(1) })
+                                                : undefined
+                                        }
+                                        onUpdate={() => {
+                                            if (agentPresetUpdate.sourceId) void handleClonePreset(agentPresetUpdate.sourceId, true)
+                                        }}
+                                    />
+                                ) : undefined
+                            }
+                        />
 
-                        <Separator />
-
-                        {editorReadOnly && (
-                            <div className="mx-5 mt-3 rounded-md border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-400/30 dark:bg-amber-950/30 dark:text-amber-300">
-                                <div>
-                                    {agentPresetUpdate.clonedRevision != null
-                                        ? t('editor.presetReadOnlyNoticeVersioned', { revision: agentPresetUpdate.clonedRevision.toFixed(1) })
-                                        : t('editor.presetReadOnlyNotice')}
-                                </div>
-                                {agentPresetUpdate.updateAvailable && (
-                                    <div className="mt-2 flex items-center gap-2">
-                                        <span className="font-medium">{t('editor.presetUpdateAvailable')}</span>
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="h-7 gap-1 border-amber-400/60 bg-background/60"
-                                            onClick={() => {
-                                                if (agentPresetUpdate.sourceId) void handleClonePreset(agentPresetUpdate.sourceId, true)
-                                            }}
-                                        >
-                                            {t('editor.presetUpdateClone')}
-                                        </Button>
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
-                        <div className="px-5 py-3">
-                            <div className="text-base font-semibold">{t('editor.sectionTitle')}</div>
-                        </div>
-
-                        <div className="flex-1 min-h-0 px-5 pb-5">
-                            <Textarea
-                                value={draftContent}
-                                disabled={editorReadOnly}
-                                onChange={(event) => {
-                                    setError(null)
-                                    setDraftContent(event.target.value)
-                                }}
-                                className={cn(
-                                    'h-full min-h-[420px] resize-none font-mono text-sm leading-6',
-                                    editorReadOnly && 'bg-muted/40 text-muted-foreground'
-                                )}
-                                placeholder={t('editor.placeholder')}
-                            />
-                        </div>
+                        <LibraryDocEditor
+                            fileName="AGENTS.md"
+                            countLabel={t('editor.charCount', { count: draftContent.replace(/\s/g, '').length })}
+                            value={draftContent}
+                            readOnly={editorReadOnly}
+                            onChange={(content) => {
+                                setError(null)
+                                setDraftContent(content)
+                            }}
+                            placeholder={t('editor.placeholder')}
+                        />
                     </>
                 )}
-            </section>
-        </div>
+            </LibraryDetail>
+        </LibraryLayout>
 
         <AgentPresetPublishDialog
             open={publishDialogOpen}

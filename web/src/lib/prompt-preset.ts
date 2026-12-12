@@ -1,4 +1,4 @@
-import { parsePromptBundle, type PromptBundleV1 } from '@/lib/prompt-bundle'
+import { parsePromptBundle, type PromptBundleV2 } from '@/lib/prompt-bundle'
 
 export const PROMPT_PRESET_SCHEMA = 'open-novel-writer/prompt-preset' as const
 export const PROMPT_PRESET_VERSION = 1 as const
@@ -19,7 +19,7 @@ export interface PromptPresetAssetV1 {
     schema: typeof PROMPT_PRESET_SCHEMA
     version: typeof PROMPT_PRESET_VERSION
     metadata: PromptPresetMetadataV1
-    bundle: PromptBundleV1
+    bundle: PromptBundleV2
 }
 
 type PromptPresetParseResult =

@@ -330,7 +330,7 @@ export function useTermController({
 
         load()
 
-        // Codex mutates terms server-side (create_term / edit_term / delete_term); when a codex
+        // Agent mutates terms server-side (create_term / edit_term / delete_term); when a agent
         // turn finishes a refresh request is dispatched — re-pull the whole state so the panel
         // shows the changes and a later whole-state save does not clobber them.
         const handleRefresh = (event: Event) => {
@@ -346,7 +346,7 @@ export function useTermController({
         }
     }, [isHydrated, novelId, token])
 
-    // Gallery imports from the chat / codex panels are written server-side
+    // Gallery imports from the agent panel are written server-side
     // (see /terms/gallery route); merge them into our local copy so the next
     // whole-state save does not clobber them.
     useEffect(() => {
@@ -923,6 +923,7 @@ export function useTermController({
             if (target.closest('[data-slot="alert-dialog-content"]')) return
             if (target.closest('[data-slot="alert-dialog-overlay"]')) return
             if (target.closest('[data-term-floating-panel="true"]')) return
+            if (target.closest('[data-note-editor-menu="true"], [data-editor-command-menu="true"]')) return
             if (target.closest('[data-term-entry-trigger="true"]')) return
             setTermState((prev) => (prev.selectedEntryId ? { ...prev, selectedEntryId: null } : prev))
         }

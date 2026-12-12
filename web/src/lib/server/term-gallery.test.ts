@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 import {
     appendTermGalleryItem,
-    resolveCodexArtifactGalleryImage,
+    resolveAgentArtifactGalleryImage,
     TermGalleryError,
 } from './term-gallery'
 
@@ -44,13 +44,13 @@ test('rejects an unknown term id', () => {
     )
 })
 
-test('resolves a supported image inside the Codex artifacts directory', async () => {
+test('resolves a supported image inside the Agent artifacts directory', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'onw-term-gallery-'))
     try {
         await fs.mkdir(path.join(root, 'images'))
         await fs.writeFile(path.join(root, 'images', 'portrait.png'), 'image')
 
-        const result = await resolveCodexArtifactGalleryImage(root, 'images/portrait.png')
+        const result = await resolveAgentArtifactGalleryImage(root, 'images/portrait.png')
 
         assert.equal(result.realImagePath, await fs.realpath(path.join(root, 'images', 'portrait.png')))
         assert.equal(result.extension, '.png')
@@ -59,7 +59,7 @@ test('resolves a supported image inside the Codex artifacts directory', async ()
     }
 })
 
-test('rejects an image outside the Codex artifacts directory', async () => {
+test('rejects an image outside the Agent artifacts directory', async () => {
     const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'onw-term-gallery-'))
     try {
         const root = path.join(parent, 'artifacts')
@@ -68,7 +68,7 @@ test('rejects an image outside the Codex artifacts directory', async () => {
         await fs.writeFile(outside, 'image')
 
         await assert.rejects(
-            resolveCodexArtifactGalleryImage(root, outside),
+            resolveAgentArtifactGalleryImage(root, outside),
             (error: unknown) => error instanceof TermGalleryError && error.status === 400
         )
     } finally {

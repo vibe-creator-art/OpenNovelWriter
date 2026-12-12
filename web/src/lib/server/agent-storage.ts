@@ -212,7 +212,7 @@ export async function setAgentPresetOrigin(ownerId: string, agentId: string, ori
 
 /**
  * Duplicate an owned agent into a fresh, editable copy: the preset-origin marker is dropped and the
- * name is auto-numbered. The copy always starts disabled so it does not steal the active Codex session.
+ * name is auto-numbered. The copy always starts disabled so it does not steal the active Agent session.
  */
 export async function cloneAgent(input: { ownerId: string; agentId: string }) {
     const source = await readAgent(input.ownerId, input.agentId)
@@ -353,7 +353,7 @@ function createDefaultAgentMarkdown(name: string) {
     return [
         `# ${name}`,
         '',
-        '这是本工作区的 Agent 设定，会作为补充指令附加到 Codex 会话中。请按需修改，删掉用不到的部分。',
+        '这是本工作区的 Agent 设定，会作为补充指令附加到 Agent 会话中。请按需修改，删掉用不到的部分。',
         '',
         '## 角色',
         '你是这个小说项目的写作助手。先理解用户意图，再决定如何行动，不要擅自扩大任务范围。',
@@ -365,7 +365,7 @@ function createDefaultAgentMarkdown(name: string) {
         '',
         '## 工作方式',
         '- 合理使用可用的工具和小说上下文：需要了解剧情时，先读 `novel/` 中的大纲和章节再作答。',
-        '- 修改标题、场景总结或保存片段等操作，使用对应的 OpenNovelWriter 工具，不要直接改投影文件。',
+        '- 修改标题、章节摘要或保存片段等操作，使用对应的 OpenNovelWriter 工具，不要直接改投影文件。',
         '- 输出清晰、克制、可执行，优先在对话里把分析讲清楚。',
         '',
         '## 写作偏好',

@@ -1,15 +1,12 @@
 'use client'
 
-import { AlertTriangle, ChevronDown, ChevronRight, Clipboard, FileJson, Filter, Link2, Plus, Search, SlidersHorizontal, Sparkles, type LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { AlertTriangle, Clipboard, FileJson, Link2, Plus, SlidersHorizontal, Sparkles, type LucideIcon } from 'lucide-react'
 
-import { DEFAULT_PROMPT_SELECTION_CATEGORIES, type Prompt } from '@/lib/api'
-import type { BuiltinPromptPreset } from '@/lib/api'
+import type { BuiltinPromptPreset, Prompt } from '@/lib/api'
 import type { PromptCategory } from '@/lib/prompts'
-import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
+import { hasPromptTemplateErrors, type PromptLibraryIssues } from '@/lib/prompt-validation'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -17,8 +14,19 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { PromptPresetLibrarySection } from '@/components/editor/presets/prompt-preset-library-section'
-import { coerceCategory, type PromptTranslateFn } from '@/components/editor/prompts/middle-panel-prompts-shared'
+import {
+    LIBRARY_CATEGORY_TONE,
+    LibraryHeaderAction,
+    LibraryLockMark,
+    LibraryMark,
+    LibraryRow,
+    LibrarySection,
+    LibrarySectionEmpty,
+    LibrarySidebar,
+} from '@/components/editor/library/library-frame'
+import { LibraryPresetSection } from '@/components/editor/library/library-preset-section'
+import { PanelEmpty, PanelSearch } from '@/components/editor/panel-list'
+import type { PromptTranslateFn } from '@/components/editor/prompts/middle-panel-prompts-shared'
 
 type CategoryItem = {
     id: PromptCategory
@@ -26,6 +34,10 @@ type CategoryItem = {
     Icon: LucideIcon
 }
 
+/**
+ * The prompt library's list. Its first row opens the page of default prompts; the rest are the
+ * prompts, grouped by kind.
+ */
 export function PromptLibrarySidebar({
     t,
     error,
@@ -37,8 +49,7 @@ export function PromptLibrarySidebar({
     activeCategory,
     selectedPromptId,
     includeCallCountsByComponentName,
-    includeWarningsByPromptId,
-    categoryIconById,
+    templateIssuesByPromptId,
     onSetActiveCategory,
     onToggleCategory,
     onSelectPrompt,
@@ -56,6 +67,7 @@ export function PromptLibrarySidebar({
     onCloneAllPresets,
     onCloneOverwriteConfirmOpenChange,
     onConfirmCloneOverwrite,
+    cleanup,
 }: {
     t: PromptTranslateFn
     error: string | null
@@ -67,8 +79,7 @@ export function PromptLibrarySidebar({
     activeCategory: PromptCategory
     selectedPromptId: string | null
     includeCallCountsByComponentName: Map<string, number>
-    includeWarningsByPromptId: Map<string, unknown[]>
-    categoryIconById: Record<string, LucideIcon>
+    templateIssuesByPromptId: Map<string, PromptLibraryIssues>
     onSetActiveCategory: (category: PromptCategory) => void
     onToggleCategory: (category: PromptCategory) => void
     onSelectPrompt: (id: string) => void
@@ -86,215 +97,228 @@ export function PromptLibrarySidebar({
     onCloneAllPresets: () => void | Promise<void>
     onCloneOverwriteConfirmOpenChange: (open: boolean) => void
     onConfirmCloneOverwrite: () => void | Promise<void>
+    /** Under the presets at the foot of the list: the library's clean-up. */
+    cleanup?: ReactNode
 }) {
+    const defaultsCategory = categories.find((category) => category.id === 'default') ?? null
+    const promptCategories = categories.filter((category) => category.id !== 'default')
+    const shownCount = promptCategories.reduce((sum, category) => sum + promptsByCategory[category.id].length, 0)
+    const isSearching = searchQuery.trim() !== ''
+    const showingDefaults = activeCategory === 'default'
+
+    const presets = builtinPresets
+        .filter((preset) => preset.promptCount > 0)
+        .map((preset) => ({
+            id: preset.presetId,
+            name: preset.name,
+            description: preset.description,
+            meta: `${t('presets.revision', { revision: preset.revision.toFixed(1) })} · ${t('presets.promptCount', { count: preset.promptCount })}`,
+        }))
+
     return (
-        <section className="w-[340px] shrink-0 border-r bg-card flex flex-col">
-            <div className="border-b p-3">
-                <div className="flex items-center gap-2">
-                    <div className="relative flex-1">
-                        <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                        <Input
-                            value={searchQuery}
-                            onChange={(event) => onSearchQueryChange(event.target.value)}
-                            placeholder={t('library.searchPlaceholder')}
-                            className="pl-8"
-                        />
-                    </div>
-                    <Button variant="outline" size="icon-sm" title={t('library.filter')}>
-                        <Filter className="h-4 w-4" />
-                    </Button>
+        <LibrarySidebar
+            error={error}
+            toolbar={
+                <>
+                    <PanelSearch
+                        value={searchQuery}
+                        onChange={onSearchQueryChange}
+                        placeholder={t('library.searchPlaceholder')}
+                    />
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button variant="outline" size="sm" className="gap-1">
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 shrink-0"
+                                title={t('actions.new')}
+                                aria-label={t('actions.new')}
+                            >
                                 <Plus className="h-4 w-4" />
-                                {t('actions.new')}
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-72">
-                            <DropdownMenuItem
-                                onClick={() => void onOpenClipboardImport()}
-                                className="items-start gap-3 py-2"
-                            >
-                                <Clipboard className="mt-0.5" />
-                                <div className="flex flex-col gap-0.5">
-                                    <span className="font-medium">{t('actions.importFromClipboard')}</span>
-                                    <span className="text-xs text-muted-foreground">{t('clipboard.import.description')}</span>
-                                </div>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={onOpenJsonImport} className="items-start gap-3 py-2">
-                                <FileJson className="mt-0.5" />
-                                <div className="flex flex-col gap-0.5">
-                                    <span className="font-medium">{t('actions.importFromJson')}</span>
-                                    <span className="text-xs text-muted-foreground">{t('clipboard.import.description')}</span>
-                                </div>
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            {categories.filter((category) => category.id !== 'default').map((category) => (
+                        <DropdownMenuContent align="end" className="w-56">
+                            {promptCategories.map((category) => (
                                 <DropdownMenuItem key={category.id} onClick={() => void onCreatePrompt(category.id)}>
                                     <category.Icon />
                                     {category.label}
                                 </DropdownMenuItem>
                             ))}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={() => void onOpenClipboardImport()}>
+                                <Clipboard />
+                                {t('actions.importFromClipboard')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={onOpenJsonImport}>
+                                <FileJson />
+                                {t('actions.importFromJson')}
+                            </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
-                </div>
-            </div>
+                </>
+            }
+            footer={
+                <>
+                    <LibraryPresetSection
+                        title={t('presets.title')}
+                        description={t('presets.description')}
+                        presets={presets}
+                        loading={builtinPresetsLoading}
+                        error={builtinPresetsError}
+                        cloningId={cloningPresetId}
+                        cloningAll={cloningAllPresets}
+                        labels={{
+                            loading: t('presets.loading'),
+                            empty: t('presets.empty'),
+                            clone: t('presets.clone'),
+                            cloneAll: t('presets.cloneAll'),
+                        }}
+                        onClone={(presetId) => void onClonePreset(presetId, false)}
+                        onCloneAll={() => void onCloneAllPresets()}
+                        overwrite={{
+                            open: cloneOverwriteConfirmOpen,
+                            names: cloneConflictNames,
+                            title: t('presets.overwriteDialog.title'),
+                            description: t('presets.overwriteDialog.description'),
+                            confirm: t('presets.overwriteDialog.confirm'),
+                            confirming: t('presets.cloning'),
+                            cancel: t('clipboard.common.cancel'),
+                            onOpenChange: onCloneOverwriteConfirmOpenChange,
+                            onConfirm: () => void onConfirmCloneOverwrite(),
+                        }}
+                    />
+                    {cleanup}
+                </>
+            }
+        >
+            {defaultsCategory && !isSearching && (
+                <LibraryRow
+                    title={defaultsCategory.label}
+                    leading={<LibraryMark icon={defaultsCategory.Icon} />}
+                    selected={showingDefaults}
+                    onSelect={() => onSetActiveCategory('default')}
+                />
+            )}
 
-            {error && <div className="border-b px-3 py-2 text-sm text-destructive">{error}</div>}
+            {shownCount === 0 && isSearching ? (
+                <PanelEmpty description={t('library.noMatches')} />
+            ) : shownCount === 0 && presets.length > 0 ? (
+                <PanelEmpty
+                    icon={<Sparkles />}
+                    title={t('library.empty')}
+                    description={t('presets.description')}
+                    action={
+                        <Button
+                            size="sm"
+                            className="gap-1.5"
+                            disabled={cloningAllPresets}
+                            onClick={() => void onCloneAllPresets()}
+                        >
+                            <Sparkles className="h-4 w-4" />
+                            {t('presets.cloneAll')}
+                        </Button>
+                    }
+                />
+            ) : (
+                promptCategories.map((category) => {
+                    const prompts = promptsByCategory[category.id]
+                    if (isSearching && prompts.length === 0) return null
+                    const isComponentCategory = category.id === 'component'
 
-            <PromptPresetLibrarySection
-                t={t}
-                presets={builtinPresets}
-                loading={builtinPresetsLoading}
-                error={builtinPresetsError}
-                cloningPresetId={cloningPresetId}
-                cloningAll={cloningAllPresets}
-                cloneConflictNames={cloneConflictNames}
-                cloneOverwriteConfirmOpen={cloneOverwriteConfirmOpen}
-                onClonePreset={onClonePreset}
-                onCloneAllPresets={onCloneAllPresets}
-                onCloneOverwriteConfirmOpenChange={onCloneOverwriteConfirmOpenChange}
-                onConfirmCloneOverwrite={onConfirmCloneOverwrite}
-            />
-
-            <ScrollArea className="flex-1">
-                <div className="py-2">
-                    {categories.map((category) => {
-                        const id = category.id
-                        const isDefaultsCategory = id === 'default'
-                        const count = isDefaultsCategory ? DEFAULT_PROMPT_SELECTION_CATEGORIES.length : promptsByCategory[id].length
-                        const expanded = isDefaultsCategory ? false : expandedCategories[id]
-                        const CategoryIcon = category.Icon ?? Sparkles
-
-                        return (
-                            <div key={id} className="mb-1">
-                                <div
-                                    className={cn(
-                                        'w-full flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors',
-                                        activeCategory === id ? 'bg-muted text-foreground' : 'hover:bg-muted'
-                                    )}
+                    return (
+                        <LibrarySection
+                            key={category.id}
+                            icon={category.Icon}
+                            tone={LIBRARY_CATEGORY_TONE[category.id]}
+                            label={category.label}
+                            count={prompts.length}
+                            expanded={isSearching || expandedCategories[category.id]}
+                            onToggle={() => {
+                                if (!isSearching) onToggleCategory(category.id)
+                            }}
+                            actions={
+                                <LibraryHeaderAction
+                                    label={t('actions.newInCategory')}
+                                    onClick={() => void onCreatePrompt(category.id)}
                                 >
-                                    <button
-                                        type="button"
-                                        className="flex-1 px-3 py-2 flex items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                                        onClick={() => {
-                                            onSetActiveCategory(id)
-                                            if (!isDefaultsCategory) onToggleCategory(id)
-                                        }}
-                                    >
-                                        {isDefaultsCategory ? (
-                                            <span className="h-4 w-4" />
-                                        ) : expanded ? (
-                                            <ChevronDown className="h-4 w-4" />
-                                        ) : (
-                                            <ChevronRight className="h-4 w-4" />
-                                        )}
-                                        <CategoryIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                        <span className="truncate">{category.label}</span>
-                                        <span className="ml-auto text-xs text-muted-foreground">{t('library.entries', { count })}</span>
-                                    </button>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        className={cn('mr-2', isDefaultsCategory && 'invisible')}
-                                        onClick={() => void onCreatePrompt(id)}
-                                        title={t('actions.newInCategory')}
-                                        disabled={isDefaultsCategory}
-                                    >
-                                        <Plus className="h-4 w-4" />
-                                    </Button>
-                                </div>
+                                    <Plus />
+                                </LibraryHeaderAction>
+                            }
+                        >
+                            {prompts.length === 0 ? (
+                                <LibrarySectionEmpty>{t('library.empty')}</LibrarySectionEmpty>
+                            ) : (
+                                prompts.map((prompt) => {
+                                    const name = prompt.name?.trim() ? prompt.name : t('library.untitled')
+                                    const inputCount = prompt.inputs?.length ?? 0
+                                    const callCount = isComponentCategory
+                                        ? includeCallCountsByComponentName.get((prompt.name ?? '').trim().toLowerCase()) ?? 0
+                                        : 0
+                                    const templateIssues = templateIssuesByPromptId.get(prompt.id)
+                                    const hasTemplateErrors = templateIssues ? hasPromptTemplateErrors(templateIssues) : false
 
-                                {expanded && (
-                                    <div className="px-2 pb-2">
-                                        {count === 0 ? (
-                                            <div className="px-2 py-2 text-xs text-muted-foreground">{t('library.empty')}</div>
-                                        ) : (
-                                            promptsByCategory[id].map((prompt) => {
-                                                const isActive = prompt.id === selectedPromptId
-                                                const Icon = categoryIconById[id] ?? Sparkles
-                                                const promptCategory = coerceCategory(String(prompt.category))
-                                                const includeCalls =
-                                                    promptCategory === 'component'
-                                                        ? includeCallCountsByComponentName.get((prompt.name ?? '').trim().toLowerCase()) ?? 0
-                                                        : 0
-                                                const includeWarnings = includeWarningsByPromptId.get(prompt.id) ?? []
-                                                const hasIncludeErrors = includeWarnings.length > 0
-                                                const isNsfw = prompt.isNsfw === true
-                                                const definedInputsCount = prompt.inputs?.length ?? 0
-
-                                                return (
-                                                    <button
-                                                        key={prompt.id}
-                                                        type="button"
-                                                        className={cn(
-                                                            'group relative mb-1 w-full overflow-hidden rounded-xl border px-2 py-2 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/70 focus-visible:ring-offset-1',
-                                                            isActive ? 'border-primary/40 bg-muted' : 'border-border hover:border-sky-200/60 hover:bg-muted'
-                                                        )}
-                                                        onClick={() => onSelectPrompt(prompt.id)}
-                                                    >
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors">
-                                                                <Icon className="h-4 w-4" />
-                                                            </span>
+                                    return (
+                                        <LibraryRow
+                                            key={prompt.id}
+                                            title={name}
+                                            tooltip={name}
+                                            selected={!showingDefaults && prompt.id === selectedPromptId}
+                                            onSelect={() => {
+                                                onSelectPrompt(prompt.id)
+                                                // Opening the prompt that was open before the defaults page leaves that page too.
+                                                onSetActiveCategory(category.id)
+                                            }}
+                                            badge={
+                                                <>
+                                                    {prompt.sourcePresetId && <LibraryLockMark label={t('editor.presetChip')} />}
+                                                    {hasTemplateErrors && (
+                                                        <span
+                                                            title={t('templateIssues.errorsTitle')}
+                                                            aria-label={t('templateIssues.errorsTitle')}
+                                                            className="flex shrink-0 text-destructive"
+                                                        >
+                                                            <AlertTriangle className="h-3.5 w-3.5" />
+                                                        </span>
+                                                    )}
+                                                    {prompt.isNsfw === true && (
+                                                        <span className="shrink-0 rounded px-1 text-[10px] font-medium leading-4 text-destructive ring-1 ring-inset ring-destructive/30">
+                                                            {t('badges.nsfw')}
+                                                        </span>
+                                                    )}
+                                                </>
+                                            }
+                                            meta={
+                                                (inputCount > 0 || isComponentCategory) && (
+                                                    <span className="flex items-center gap-2 text-muted-foreground/80">
+                                                        {inputCount > 0 && (
                                                             <span
-                                                                className={cn(
-                                                                    'flex-1 truncate text-sm',
-                                                                    prompt.sourcePresetId && 'italic text-muted-foreground'
-                                                                )}
+                                                                className="flex items-center gap-0.5"
+                                                                title={t('library.metrics.inputs', { count: inputCount })}
                                                             >
-                                                                {prompt.name?.trim() ? prompt.name : t('library.untitled')}
+                                                                <SlidersHorizontal className="h-3 w-3" />
+                                                                {inputCount}
                                                             </span>
-                                                            <div className="shrink-0 flex items-center gap-1">
-                                                                {hasIncludeErrors && (
-                                                                    <span
-                                                                        className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-destructive/10 text-destructive"
-                                                                        title={t('advanced.preview.warningsTitle')}
-                                                                        aria-label={t('advanced.preview.warningsTitle')}
-                                                                        >
-                                                                            <AlertTriangle className="h-3.5 w-3.5" />
-                                                                        </span>
-                                                                    )}
-                                                                <Badge
-                                                                    variant="secondary"
-                                                                    className="h-5 px-2 text-[11px] font-normal tabular-nums flex items-center gap-1"
-                                                                    title={t('library.metrics.inputs', { count: definedInputsCount })}
-                                                                >
-                                                                    <SlidersHorizontal className="h-3 w-3" />
-                                                                    {definedInputsCount}
-                                                                </Badge>
-                                                                {promptCategory === 'component' && (
-                                                                    <Badge
-                                                                        variant="secondary"
-                                                                        className="h-5 px-2 text-[11px] font-normal tabular-nums flex items-center gap-1"
-                                                                        title={t('library.metrics.calls', { count: includeCalls })}
-                                                                    >
-                                                                        <Link2 className="h-3 w-3" />
-                                                                        {includeCalls}
-                                                                    </Badge>
-                                                                )}
-                                                                {isNsfw && (
-                                                                    <Badge
-                                                                        variant="destructive"
-                                                                        className="h-5 px-2 text-[11px] font-normal"
-                                                                        title={t('badges.nsfw')}
-                                                                    >
-                                                                        {t('badges.nsfw')}
-                                                                    </Badge>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                    </button>
+                                                        )}
+                                                        {isComponentCategory && (
+                                                            <span
+                                                                className="flex items-center gap-0.5"
+                                                                title={t('library.metrics.calls', { count: callCount })}
+                                                            >
+                                                                <Link2 className="h-3 w-3" />
+                                                                {callCount}
+                                                            </span>
+                                                        )}
+                                                    </span>
                                                 )
-                                            })
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                        )
-                    })}
-                </div>
-            </ScrollArea>
-        </section>
+                                            }
+                                        />
+                                    )
+                                })
+                            )}
+                        </LibrarySection>
+                    )
+                })
+            )}
+        </LibrarySidebar>
     )
 }

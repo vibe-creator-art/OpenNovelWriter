@@ -14,7 +14,7 @@ export function defaultActTitle(language: string | null | undefined, number: num
     switch (languageKey(language)) {
         case 'zh':
         case 'zh-TW':
-            return `卷 ${number}`
+            return `第 ${number} 卷`
         case 'ja':
             return `幕 ${number}`
         case 'ko':
@@ -28,7 +28,7 @@ export function defaultChapterTitle(language: string | null | undefined, number:
     switch (languageKey(language)) {
         case 'zh':
         case 'zh-TW':
-            return `章 ${number}`
+            return `第 ${number} 章`
         case 'ja':
             return `第${number}章`
         case 'ko':
@@ -66,11 +66,11 @@ export function chapterNumberLabel(language: string | null | undefined, number: 
 }
 
 function isPlaceholderActTitle(title: string) {
-    return /^(?:卷\s*\d+|Act\s+\d+|幕\s+\d+|\d+막)$/i.test(title)
+    return /^(?:第\s*\d+\s*卷|Act\s+\d+|幕\s+\d+|\d+막)$/i.test(title)
 }
 
 function isPlaceholderChapterTitle(title: string) {
-    return /^(?:章\s*\d+|Chapter\s+\d+|第\s*\d+\s*章|\d+장)$/i.test(title)
+    return /^(?:Chapter\s+\d+|第\s*\d+\s*章|\d+장)$/i.test(title)
 }
 
 function joinNumberedTitle(
@@ -108,26 +108,3 @@ export function numberedChapterTitle(
 ) {
     return joinNumberedTitle(chapterNumberLabel(language, number), storedTitle, isPlaceholderChapterTitle, language)
 }
-
-export function sceneHeading(language: string | null | undefined, number: number) {
-    switch (languageKey(language)) {
-        case 'zh':
-            return `场 ${number}`
-        case 'zh-TW':
-            return `場 ${number}`
-        case 'ja':
-            return `シーン ${number}`
-        case 'ko':
-            return `장면 ${number}`
-        case 'es':
-            return `Escena ${number}`
-        case 'fr':
-            return `Scène ${number}`
-        case 'de':
-            return `Szene ${number}`
-        default:
-            return `Scene ${number}`
-    }
-}
-
-export const SCENE_ASTERISK_DIVIDER = '* * *'

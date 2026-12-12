@@ -105,21 +105,15 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
         await prisma.label.delete({ where: { id: labelId } })
 
-        // Clean up label references from act/scene JSON fields (best-effort)
+        // Clean up label references from act/chapter JSON fields (best-effort)
         const acts = await prisma.act.findMany({
             where: { novelId },
             select: { id: true, labelIdsJson: true },
         })
-        const chapterIds = await prisma.chapter.findMany({
+        const chapters = await prisma.chapter.findMany({
             where: { novelId },
-            select: { id: true },
+            select: { id: true, labelIdsJson: true },
         })
-        const scenes = chapterIds.length > 0
-            ? await prisma.scene.findMany({
-                where: { chapterId: { in: chapterIds.map(c => c.id) } },
-                select: { id: true, labelIdsJson: true },
-            })
-            : []
 
         const updates = []
         for (const act of acts) {
@@ -131,12 +125,12 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
                 data: { labelIdsJson: JSON.stringify(next) },
             }))
         }
-        for (const scene of scenes) {
-            const ids = parseLabelIdsJson(scene.labelIdsJson)
+        for (const chapter of chapters) {
+            const ids = parseLabelIdsJson(chapter.labelIdsJson)
             if (!ids.includes(labelId)) continue
             const next = ids.filter(id => id !== labelId)
-            updates.push(prisma.scene.update({
-                where: { id: scene.id },
+            updates.push(prisma.chapter.update({
+                where: { id: chapter.id },
                 data: { labelIdsJson: JSON.stringify(next) },
             }))
         }

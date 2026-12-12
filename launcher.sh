@@ -5,6 +5,7 @@ ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 WEB_DIR="$ROOT_DIR/web"
 BUILD_MARKER="$WEB_DIR/.next/.open-novel-writer-build-commit"
 DEPENDENCY_MARKER="$WEB_DIR/node_modules/.open-novel-writer-dependency-state"
+DATABASE_MARKER="$WEB_DIR/node_modules/.open-novel-writer-database-state"
 PORT_VALUE="${PORT:-3000}"
 
 info() {
@@ -28,13 +29,13 @@ run_in_web() {
 }
 
 require_node() {
-    command -v node >/dev/null 2>&1 || fail 'Node.js 20.19.0 or newer is required. Install Node.js, then run this launcher again.'
+    command -v node >/dev/null 2>&1 || fail 'Node.js 22.19.0 or newer is required. Install Node.js, then run this launcher again.'
 
     local version major minor patch
     version="$(node -p 'process.versions.node' 2>/dev/null || true)"
     IFS='.' read -r major minor patch <<< "$version"
     [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]] || fail 'Could not determine the installed Node.js version.'
-    (( major > 20 || (major == 20 && minor >= 19) )) || fail "Node.js 20.19.0 or newer is required; found Node.js $(node --version)."
+    (( major > 22 || (major == 22 && minor >= 19) )) || fail "Node.js 22.19.0 or newer is required; found Node.js $(node --version)."
 
     info "Using Node.js $(node --version)"
 }
@@ -51,102 +52,6 @@ confirm_update() {
         y|Y|yes|YES|Yes) return 0 ;;
         *) return 1 ;;
     esac
-}
-
-semver_is_older() {
-    node - "$1" "$2" <<'NODE'
-const [current, latest] = process.argv.slice(2)
-const parse = (value) => {
-  const match = String(value ?? '').match(/^(\d+)\.(\d+)\.(\d+)/)
-  return match ? match.slice(1).map(Number) : null
-}
-const a = parse(current)
-const b = parse(latest)
-if (!a || !b) process.exit(2)
-for (let i = 0; i < 3; i += 1) {
-  if (a[i] < b[i]) process.exit(0)
-  if (a[i] > b[i]) process.exit(1)
-}
-process.exit(1)
-NODE
-}
-
-detect_codex_npm_prefix() {
-    local codex_path="$1"
-    node - "$codex_path" <<'NODE'
-const fs = require('fs')
-const path = require('path')
-
-let commandPath = process.argv[2]
-try {
-  commandPath = fs.realpathSync(commandPath)
-} catch {
-  process.exit(0)
-}
-
-const marker = `${path.sep}node_modules${path.sep}@openai${path.sep}codex${path.sep}`
-const markerIndex = commandPath.indexOf(marker)
-if (markerIndex < 0) process.exit(0)
-
-const nodeModulesPath = commandPath.slice(0, markerIndex + `${path.sep}node_modules`.length)
-const libNodeModulesSuffix = `${path.sep}lib${path.sep}node_modules`
-const nodeModulesSuffix = `${path.sep}node_modules`
-
-if (nodeModulesPath.endsWith(libNodeModulesSuffix)) {
-  process.stdout.write(nodeModulesPath.slice(0, -libNodeModulesSuffix.length))
-} else if (nodeModulesPath.endsWith(nodeModulesSuffix)) {
-  process.stdout.write(nodeModulesPath.slice(0, -nodeModulesSuffix.length))
-}
-NODE
-}
-
-check_codex_cli() {
-    if ! command -v codex >/dev/null 2>&1; then
-        warn 'Codex CLI was not found. The editor can start, but Codex sessions will be unavailable. Install it with: npm install -g @openai/codex'
-        return
-    fi
-
-    local current_output current_version latest_version codex_path codex_prefix
-    current_output="$(codex --version 2>/dev/null || true)"
-    info "Codex CLI detected: ${current_output:-installed}"
-
-    command -v npm >/dev/null 2>&1 || {
-        warn 'npm was not found, so the Codex CLI update check was skipped.'
-        return
-    }
-
-    current_version="$(printf '%s\n' "$current_output" | sed -nE 's/.*([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | head -n 1)"
-    if [[ -z "$current_version" ]]; then
-        warn 'Could not determine the installed Codex CLI version; skipping the Codex CLI update check.'
-        return
-    fi
-
-    latest_version="$(npm view @openai/codex version --silent 2>/dev/null || true)"
-    if [[ -z "$latest_version" ]]; then
-        warn 'Could not check the latest Codex CLI version. The installed version will be used.'
-        return
-    fi
-
-    if semver_is_older "$current_version" "$latest_version"; then
-        info "Detected Codex CLI update: $current_version -> $latest_version"
-        codex_path="$(command -v codex)"
-        codex_prefix="$(detect_codex_npm_prefix "$codex_path")"
-        if [[ -n "$codex_prefix" ]]; then
-            info "Updating Codex CLI with npm prefix: $codex_prefix"
-            if ! npm install -g --prefix "$codex_prefix" @openai/codex@latest; then
-                warn 'Codex CLI update failed. The installed version will be used.'
-                return
-            fi
-        else
-            info 'Updating Codex CLI with npm...'
-            if ! npm install -g @openai/codex@latest; then
-                warn 'Codex CLI update failed. The installed version will be used.'
-                return
-            fi
-        fi
-        hash -r 2>/dev/null || true
-        info "Codex CLI updated: $(codex --version 2>/dev/null || printf 'installed')"
-    fi
 }
 
 require_node
@@ -172,8 +77,6 @@ else
     START_COMMAND=(npm run start)
     info 'Using npm.'
 fi
-
-check_codex_cli
 
 GIT_REPOSITORY=0
 WORKTREE_DIRTY=0
@@ -236,33 +139,70 @@ if [[ -f "$DEPENDENCY_MARKER" ]]; then
     INSTALLED_DEPENDENCY_STATE="$(<"$DEPENDENCY_MARKER")"
 fi
 
-NEEDS_SETUP=0
+# Schema and migrations: an update can add a migration without changing dependencies.
+DATABASE_STATE="$(node "$WEB_DIR/scripts/database-state.cjs")" || fail 'Could not determine the database schema state.'
+INSTALLED_DATABASE_STATE=''
+if [[ -f "$DATABASE_MARKER" ]]; then
+    INSTALLED_DATABASE_STATE="$(<"$DATABASE_MARKER")"
+fi
+
+NEEDS_INSTALL=0
 if [[ ! -f "$WEB_DIR/.env" ]]; then
     [[ -f "$WEB_DIR/.env.example" ]] || fail "Missing environment template: $WEB_DIR/.env.example"
     cp "$WEB_DIR/.env.example" "$WEB_DIR/.env"
     info 'Created web/.env from web/.env.example.'
-    NEEDS_SETUP=1
+    NEEDS_INSTALL=1
 fi
 
 if [[ ! -d "$WEB_DIR/node_modules" ]] || [[ "$INSTALLED_DEPENDENCY_STATE" != "$DEPENDENCY_STATE" ]]; then
-    NEEDS_SETUP=1
+    NEEDS_INSTALL=1
 fi
 
-if (( NEEDS_SETUP )); then
+# A fresh install also needs a fresh Prisma client, so it always runs the database step.
+NEEDS_DATABASE=$NEEDS_INSTALL
+if [[ "$INSTALLED_DATABASE_STATE" != "$DATABASE_STATE" ]]; then
+    NEEDS_DATABASE=1
+fi
+
+if (( NEEDS_INSTALL )); then
     info "Installing dependencies with $PACKAGE_MANAGER..."
     run_in_web "${INSTALL_COMMAND[@]}" || fail 'Dependency installation failed.'
+fi
+
+if (( NEEDS_DATABASE )); then
+    # Migrations that move or remove user data (Codex -> agent, connection merge, notes to Markdown, the removal
+    # of AI chat, the removal of scenes, the new prompt template syntax, categories for Story State facts) back up
+    # the database, agent data and skills first; prints the backup folder when it makes one. Before the AI chat
+    # tables are dropped, every chat is also exported as Markdown, with its images, into that backup; before the
+    # Story State facts get categories, every fact is exported as Markdown with the predicate it had.
+    # One-time migrations for updates from older versions: after March 2027, remove this step, the finish step
+    # below, web/scripts/data-migration.cjs with the scripts it runs (export-ai-chats.cjs and
+    # export-story-fact-predicates.cjs included) and their tests, and the README notes on them.
+    run_in_web node scripts/data-migration.cjs backup || fail 'Could not back up the database before migrating. Nothing was changed.'
 
     info 'Applying database migrations...'
-    run_in_web "${PRISMA_COMMAND[@]}" migrate deploy || fail 'Database migration failed.'
+    run_in_web "${PRISMA_COMMAND[@]}" migrate deploy || fail 'Database migration failed. A backup made before migrating is in backup/.'
 
     info 'Generating Prisma client...'
     run_in_web "${PRISMA_COMMAND[@]}" generate || fail 'Prisma client generation failed.'
 
+    printf '%s\n' "$DATABASE_STATE" > "$DATABASE_MARKER" || fail 'Could not record the database schema state.'
+fi
+
+# Recorded last, so a failed migration installs and migrates again on the next start.
+if (( NEEDS_INSTALL )); then
     printf '%s\n' "$DEPENDENCY_STATE" > "$DEPENDENCY_MARKER" || fail 'Could not record the installed dependency state.'
 fi
 
+# Moves backups an older version left in web/backup/ to backup/, then finishes the data migrations the SQL cannot
+# do alone (Codex -> agent, the connection merge, notes to Markdown, skill folders named after their skills, the
+# removal of scenes, the new form of the default chapter titles, stored prompt templates converted to the new
+# template syntax, listing the ones left for their owners, then installed copies of the Story State repair preset
+# given its new name); does nothing once done. One-time, like the backup step above: remove after March 2027.
+run_in_web node scripts/data-migration.cjs finish || fail 'The data migration failed. A backup made before migrating is in backup/.'
+
 NEEDS_BUILD=0
-if (( NEEDS_SETUP || WORKTREE_DIRTY )) || [[ ! -f "$WEB_DIR/.next/BUILD_ID" ]]; then
+if (( NEEDS_INSTALL || NEEDS_DATABASE || WORKTREE_DIRTY )) || [[ ! -f "$WEB_DIR/.next/BUILD_ID" ]]; then
     NEEDS_BUILD=1
 elif (( GIT_REPOSITORY )); then
     BUILT_COMMIT=''

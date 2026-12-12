@@ -1,16 +1,15 @@
 'use client'
 
-import { Blocks, List, MessageCircle, PenLine, Sparkles } from 'lucide-react'
+import { Blocks, PenLine, Sparkles } from 'lucide-react'
 
 import type { Prompt } from '@/lib/api'
 import { countStringArgCallsFromMessages } from '@/lib/prompt-template'
-import { extractIncludeNamesFromMessages, flattenIncludesInText, type PromptBundleV1, type PromptBundlePromptV1 } from '@/lib/prompt-bundle'
-import type { PromptTemplateRenderWarning } from '@/lib/prompt-template-render'
+import { extractIncludeNamesFromMessages, flattenIncludesInText, type PromptBundleV2, type PromptBundlePromptV2 } from '@/lib/prompt-bundle'
 import type { PromptCategory, PromptMessage } from '@/lib/prompts'
+import { validatePromptLibrary } from '@/lib/prompt-validation'
 
 import {
     CATEGORY_ORDER,
-    collectPromptIncludeWarnings,
     coerceCategory,
     normalizeKey,
     type BundlePromptSource,
@@ -24,9 +23,7 @@ import {
 export function buildPromptCategories(t: PromptTranslateFn): readonly PromptCategoryListItem[] {
     return [
         { id: 'default', label: t('categories.default'), Icon: Sparkles },
-        { id: 'scene_continuation', label: t('categories.sceneContinuation'), Icon: PenLine },
-        { id: 'scene_action', label: t('categories.sceneAction'), Icon: List },
-        { id: 'ai_chat', label: t('categories.aiChat'), Icon: MessageCircle },
+        { id: 'chapter_continuation', label: t('categories.chapterContinuation'), Icon: PenLine },
         { id: 'component', label: t('categories.components'), Icon: Blocks },
     ]
 }
@@ -44,9 +41,7 @@ export function filterPromptsByQuery(prompts: Prompt[], normalizedQuery: string)
 export function buildPromptsByCategory(filteredPrompts: Prompt[]) {
     const result: Record<PromptCategory, Prompt[]> = {
         default: [],
-        scene_continuation: [],
-        scene_action: [],
-        ai_chat: [],
+        chapter_continuation: [],
         component: [],
     }
 
@@ -85,12 +80,13 @@ export function buildIncludeCallCounts(prompts: Prompt[]) {
     return map
 }
 
+// In the component indexes below the draft stands in for its saved version, under the name and category it has now.
 export function buildComponentContentByNameKey(prompts: Prompt[], draft: PromptDraft | null) {
     const map = new Map<string, string>()
 
     for (const prompt of prompts) {
         const category = coerceCategory(String(prompt.category))
-        if (category !== 'component') continue
+        if (category !== 'component' || prompt.id === draft?.id) continue
         const key = normalizeKey(prompt.name ?? '')
         if (!key || map.has(key)) continue
         map.set(key, prompt.messages?.[0]?.content ?? '')
@@ -109,7 +105,7 @@ export function buildComponentPromptByNameKey(prompts: Prompt[], draft: PromptDr
 
     for (const prompt of prompts) {
         const category = coerceCategory(String(prompt.category))
-        if (category !== 'component') continue
+        if (category !== 'component' || prompt.id === draft?.id) continue
         const key = normalizeKey(prompt.name ?? '')
         if (!key || map.has(key)) continue
         map.set(key, prompt)
@@ -123,30 +119,19 @@ export function buildComponentPromptByNameKey(prompts: Prompt[], draft: PromptDr
     return map
 }
 
-export function buildIncludeWarningsByPromptId(
+/**
+ * The template issues of every prompt, by id, the draft standing in for its saved version: an entry as it is
+ * rendered, a component through the entries that use it (see `validatePromptLibrary`). `components` is
+ * `buildComponentPromptByNameKey(prompts, draft)`.
+ */
+export function buildTemplateIssuesByPromptId(
     prompts: Prompt[],
     draft: PromptDraft | null,
-    componentContentByNameKey: Map<string, string>
+    components: Map<string, BundlePromptSource>
 ) {
-    const map = new Map<string, PromptTemplateRenderWarning[]>()
-    const resolveInclude = (name: string) => {
-        const key = normalizeKey(name ?? '')
-        if (!key) return null
-        return componentContentByNameKey.get(key) ?? null
-    }
-
-    for (const prompt of prompts) {
-        const effectiveMessages = draft && draft.id === prompt.id ? draft.messages : (prompt.messages ?? [])
-        const warnings = collectPromptIncludeWarnings({ messages: effectiveMessages, resolveInclude })
-        if (warnings.length > 0) map.set(prompt.id, warnings)
-    }
-
-    if (draft && !prompts.some((prompt) => prompt.id === draft.id)) {
-        const warnings = collectPromptIncludeWarnings({ messages: draft.messages, resolveInclude })
-        if (warnings.length > 0) map.set(draft.id, warnings)
-    }
-
-    return map
+    const byId = new Map<string, BundlePromptSource>(prompts.map((prompt) => [prompt.id, draft && draft.id === prompt.id ? draft : prompt]))
+    if (draft && !byId.has(draft.id)) byId.set(draft.id, draft)
+    return validatePromptLibrary({ prompts: byId, resolveComponent: (key) => components.get(key) ?? null })
 }
 
 export function analyzeClipboardExport(
@@ -161,6 +146,7 @@ export function analyzeClipboardExport(
         flattenMissingIncludes: [],
         flattenCycles: [],
         flattenDepthExceeded: false,
+        flattenImports: [],
     }
     if (!draft) return empty
 
@@ -199,6 +185,7 @@ export function analyzeClipboardExport(
 
     const flattenMissing = new Set<string>()
     const flattenCycles = new Set<string>()
+    const flattenImports = new Set<string>()
     let flattenDepthExceeded = false
     const resolveInclude = (name: string) => {
         const key = normalizeKey(name ?? '')
@@ -210,6 +197,7 @@ export function analyzeClipboardExport(
         const result = flattenIncludesInText({ text: message.content ?? '', resolveInclude, maxDepth })
         for (const name of result.missing) flattenMissing.add(name)
         for (const name of result.cycles) flattenCycles.add(name)
+        for (const name of result.imports) flattenImports.add(name)
         if (result.depthExceeded) flattenDepthExceeded = true
     }
 
@@ -220,10 +208,11 @@ export function analyzeClipboardExport(
         flattenMissingIncludes: [...flattenMissing],
         flattenCycles: [...flattenCycles],
         flattenDepthExceeded,
+        flattenImports: [...flattenImports],
     }
 }
 
-export function analyzeClipboardImport(clipboardImportBundle: PromptBundleV1 | null): PromptClipboardImportAnalysis {
+export function analyzeClipboardImport(clipboardImportBundle: PromptBundleV2 | null): PromptClipboardImportAnalysis {
     if (!clipboardImportBundle) {
         return { entry: null, dependencies: [], missing: [] }
     }
@@ -234,7 +223,7 @@ export function analyzeClipboardImport(clipboardImportBundle: PromptBundleV1 | n
         return { entry: null, dependencies: [], missing: [] }
     }
 
-    const componentByNameKey = new Map<string, PromptBundlePromptV1>()
+    const componentByNameKey = new Map<string, PromptBundlePromptV2>()
     for (const prompt of clipboardImportBundle.prompts) {
         const category = coerceCategory(String(prompt.category))
         if (category !== 'component') continue
@@ -243,7 +232,7 @@ export function analyzeClipboardImport(clipboardImportBundle: PromptBundleV1 | n
         componentByNameKey.set(key, prompt)
     }
 
-    const dependencies: PromptBundlePromptV1[] = []
+    const dependencies: PromptBundlePromptV2[] = []
     const missing = new Set<string>()
     const visited = new Set<string>()
     const stack: string[] = []

@@ -233,7 +233,7 @@ export function buildSillyTavernImport(
         sortBy: 'name',
     }
 
-    // Character profile (description / personality / scenario) -> snippet (HTML).
+    // Character profile (description / personality / scenario) -> snippet (Markdown, as the card wrote it).
     const sections: string[] = []
     const pushSection = (label: string, value: string | undefined) => {
         const trimmed = (value ?? '').trim()
@@ -242,7 +242,7 @@ export function buildSillyTavernImport(
     pushSection(labels.descriptionLabel, data.description)
     pushSection(labels.personalityLabel, data.personality)
     pushSection(labels.scenarioLabel, data.scenario)
-    const snippetContent = sections.length > 0 ? plainTextToTiptapHtml(sections.join('\n\n')) : ''
+    const snippetContent = sections.join('\n\n')
     const snippet = snippetContent
         ? { title: labels.characterProfileTitle, content: snippetContent }
         : null

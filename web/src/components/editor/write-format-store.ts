@@ -3,21 +3,17 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-export type WriteFontFamily =
-    // Sans serif
-    | 'sans'
-    | 'arial'
-    | 'helvetica'
-    // Serif
-    | 'serif'
-    | 'times'
-    | 'georgia'
-    | 'palatino'
-    // Monospace
-    | 'mono'
-    | 'menlo'
-    | 'consolas'
-    | 'courier'
+export const WRITE_FONT_FAMILIES = [
+    'sans',
+    'songti',
+    'heiti',
+    'kaiti',
+    'fangsong',
+    'times',
+    'georgia',
+    'arial',
+] as const
+export type WriteFontFamily = (typeof WRITE_FONT_FAMILIES)[number]
 export type WriteTextSize = 'sm' | 'md' | 'lg' | 'xl'
 export type WriteTextIndent = 'none' | 'sm' | 'md'
 export type WriteLineHeight = 'tight' | 'normal' | 'relaxed' | 'loose'
@@ -25,23 +21,26 @@ export type WriteParagraphSpacing = 'none' | 'sm' | 'md' | 'lg'
 
 export type WriteJumpPosition = 'start' | 'end'
 export type WriteAiOutputStyle = 'none' | 'card'
+/** The parts of a continuation's output that can each be shown as a tinted card. */
+export type WriteAiOutputPart = 'planning' | 'reasoning' | 'content'
+
+/** The card of each part: its border and tint. Padding and radius are left to where it is drawn. */
+export const WRITE_AI_OUTPUT_CARD_CLASS: Record<WriteAiOutputPart, string> = {
+    planning: 'border-sky-200/70 bg-gradient-to-br from-sky-50/80 via-background to-cyan-50/60 dark:border-sky-900/50 dark:from-sky-950/30 dark:to-cyan-950/20',
+    reasoning: 'border-amber-200/70 bg-gradient-to-br from-amber-50/80 via-background to-orange-50/60 dark:border-amber-900/50 dark:from-amber-950/30 dark:to-orange-950/20',
+    content: 'border-violet-200/70 bg-gradient-to-br from-violet-50/80 via-background to-indigo-50/60 dark:border-violet-900/50 dark:from-violet-950/30 dark:to-indigo-950/20',
+}
 
 export const WRITE_FONT_FAMILY_STACK: Record<WriteFontFamily, string> = {
-    // Sans serif
     sans: 'var(--font-sans)',
-    arial: 'Arial, Helvetica, sans-serif',
-    helvetica: '"Helvetica Neue", Helvetica, Arial, sans-serif',
-    // Serif
-    serif: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+    songti: '"Songti SC", STSong, SimSun, "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", serif',
+    heiti: '"Heiti SC", STHeiti, SimHei, "Noto Sans CJK SC", "Source Han Sans SC", "Noto Sans SC", sans-serif',
+    kaiti: '"Kaiti SC", STKaiti, KaiTi, "AR PL UKai CN", serif',
+    fangsong: 'STFangsong, FangSong, "FangSong_GB2312", serif',
     times: '"Times New Roman", Times, serif',
     georgia: 'Georgia, "Times New Roman", Times, serif',
-    palatino: '"Palatino Linotype", Palatino, "Book Antiqua", serif',
-    // Monospace
-    mono: 'var(--font-mono)',
-    menlo: 'Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-    consolas: 'Consolas, "Liberation Mono", "Courier New", monospace',
-    courier: '"Courier New", Courier, monospace',
-} as const
+    arial: 'Arial, Helvetica, sans-serif',
+}
 
 export type WriteFormatSettings = {
     fontFamily: WriteFontFamily
@@ -51,6 +50,7 @@ export type WriteFormatSettings = {
     paragraphSpacing: WriteParagraphSpacing
     planningStyle: WriteAiOutputStyle
     reasoningStyle: WriteAiOutputStyle
+    contentStyle: WriteAiOutputStyle
     jumpPosition: WriteJumpPosition
     rememberCursor: boolean
     typewriterMode: boolean
@@ -65,8 +65,9 @@ const DEFAULT_SETTINGS: WriteFormatSettings = {
     paragraphSpacing: 'md',
     planningStyle: 'none',
     reasoningStyle: 'none',
+    contentStyle: 'none',
     jumpPosition: 'start',
-    rememberCursor: true,
+    rememberCursor: false,
     typewriterMode: false,
     smoothFollow: true,
 }
@@ -79,6 +80,7 @@ type WriteFormatState = WriteFormatSettings & {
     setParagraphSpacing: (paragraphSpacing: WriteParagraphSpacing) => void
     setPlanningStyle: (planningStyle: WriteAiOutputStyle) => void
     setReasoningStyle: (reasoningStyle: WriteAiOutputStyle) => void
+    setContentStyle: (contentStyle: WriteAiOutputStyle) => void
     setJumpPosition: (jumpPosition: WriteJumpPosition) => void
     setRememberCursor: (rememberCursor: boolean) => void
     setTypewriterMode: (typewriterMode: boolean) => void
@@ -97,6 +99,7 @@ export const useWriteFormatStore = create<WriteFormatState>()(
             setParagraphSpacing: (paragraphSpacing) => set({ paragraphSpacing }),
             setPlanningStyle: (planningStyle) => set({ planningStyle }),
             setReasoningStyle: (reasoningStyle) => set({ reasoningStyle }),
+            setContentStyle: (contentStyle) => set({ contentStyle }),
             setJumpPosition: (jumpPosition) => set({ jumpPosition }),
             setRememberCursor: (rememberCursor) => set({ rememberCursor }),
             setTypewriterMode: (typewriterMode) => set({ typewriterMode }),
@@ -113,6 +116,7 @@ export const useWriteFormatStore = create<WriteFormatState>()(
                 paragraphSpacing: state.paragraphSpacing,
                 planningStyle: state.planningStyle,
                 reasoningStyle: state.reasoningStyle,
+                contentStyle: state.contentStyle,
                 jumpPosition: state.jumpPosition,
                 rememberCursor: state.rememberCursor,
                 typewriterMode: state.typewriterMode,

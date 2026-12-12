@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@/generated/prisma/client'
-import { hashRetrievalText } from '@/lib/server/scene-retrieval-index'
+import { hashRetrievalText } from '@/lib/server/chapter-retrieval-index'
 
 export const STORY_RETRIEVAL_SOURCE_KINDS = ['ENTITY', 'FACT', 'EPISODE'] as const
 export type StoryRetrievalSourceKind = (typeof STORY_RETRIEVAL_SOURCE_KINDS)[number]
@@ -20,6 +20,11 @@ function normalizedDocument(input: Omit<StoryRetrievalDocument, 'contentHash'>):
     return { ...input, searchText, contentHash: hashRetrievalText(searchText) }
 }
 
+/**
+ * Brings the novel's Story State rows of the search index in line with the ledger. The text of a row is
+ * what a reader would search for, with no kind or category codes, since it is also what gets embedded.
+ * Sources that no longer count are left out.
+ */
 export async function syncNovelStoryRetrievalIndexes(prisma: PrismaClient, novelId: string) {
     const [entities, facts, episodes, existing] = await Promise.all([
         prisma.storyEntity.findMany({
@@ -33,7 +38,7 @@ export async function syncNovelStoryRetrievalIndexes(prisma: PrismaClient, novel
                 objectEntity: { select: { name: true } },
             },
         }),
-        prisma.storyEpisode.findMany({ where: { novelId } }),
+        prisma.storyEpisode.findMany({ where: { novelId, inactiveAt: null } }),
         prisma.storyRetrievalIndex.findMany({
             where: { novelId },
             select: { id: true, sourceKind: true, sourceId: true, contentHash: true },
@@ -47,7 +52,6 @@ export async function syncNovelStoryRetrievalIndexes(prisma: PrismaClient, novel
             searchText: [
                 entity.name,
                 ...entity.aliases.map((alias) => alias.alias),
-                entity.kind,
                 entity.summary,
             ].filter(Boolean).join(' '),
         })),
@@ -57,8 +61,8 @@ export async function syncNovelStoryRetrievalIndexes(prisma: PrismaClient, novel
             searchText: [
                 fact.factText,
                 fact.subjectEntity.name,
-                fact.predicateKey,
-                fact.objectEntity?.name ?? fact.objectValue,
+                fact.objectEntity?.name,
+                fact.objectValue,
             ].filter(Boolean).join(' '),
         })),
         ...episodes.map((episode) => normalizedDocument({

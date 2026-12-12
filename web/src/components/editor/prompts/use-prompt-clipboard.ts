@@ -6,10 +6,11 @@ import { ApiError, promptApi, type Prompt } from '@/lib/api'
 import {
     flattenIncludesInText,
     parsePromptBundleFromText,
+    PROMPT_BUNDLE_VERSION,
     serializePromptBundle,
     serializePromptBundleJson,
-    type PromptBundleV1,
-    type PromptBundlePromptV1,
+    type PromptBundleV2,
+    type PromptBundlePromptV2,
 } from '@/lib/prompt-bundle'
 import type { PromptCategory } from '@/lib/prompts'
 
@@ -59,7 +60,7 @@ export function usePromptClipboard(params: {
 
     const [clipboardImportOpen, setClipboardImportOpen] = useState(false)
     const [clipboardImportText, setClipboardImportText] = useState('')
-    const [clipboardImportBundle, setClipboardImportBundle] = useState<PromptBundleV1 | null>(null)
+    const [clipboardImportBundle, setClipboardImportBundle] = useState<PromptBundleV2 | null>(null)
     const [clipboardImportMode, setClipboardImportMode] = useState<'entry_only' | 'all'>('all')
     const [clipboardImportBusy, setClipboardImportBusy] = useState(false)
     const [clipboardImportError, setClipboardImportError] = useState<string | null>(null)
@@ -104,10 +105,10 @@ export function usePromptClipboard(params: {
             const entryKey = normalizeKey(entry.name)
             const dependencyPrompts = clipboardExportAnalysis.dependencyPrompts
                 .map((prompt) => toPromptBundlePrompt(prompt))
-                .filter((prompt): prompt is PromptBundlePromptV1 => Boolean(prompt))
+                .filter((prompt): prompt is PromptBundlePromptV2 => Boolean(prompt))
                 .filter((prompt) => normalizeKey(prompt.name) !== entryKey)
 
-            let promptsForBundle: PromptBundlePromptV1[] = [entry]
+            let promptsForBundle: PromptBundlePromptV2[] = [entry]
 
             if (format === 'bundle') {
                 promptsForBundle = [entry, ...dependencyPrompts]
@@ -117,6 +118,7 @@ export function usePromptClipboard(params: {
                 if (
                     clipboardExportAnalysis.flattenMissingIncludes.length > 0 ||
                     clipboardExportAnalysis.flattenCycles.length > 0 ||
+                    clipboardExportAnalysis.flattenImports.length > 0 ||
                     clipboardExportAnalysis.flattenDepthExceeded
                 ) {
                     throw new Error(t('clipboard.errors.flattenUnavailable'))
@@ -128,7 +130,7 @@ export function usePromptClipboard(params: {
                     return componentContentByNameKey.get(key) ?? null
                 }
 
-                const flattened: PromptBundlePromptV1 = {
+                const flattened: PromptBundlePromptV2 = {
                     ...entry,
                     messages: (entry.messages ?? []).map((message) => {
                         const result = flattenIncludesInText({ text: message.content ?? '', resolveInclude, maxDepth: 10 })
@@ -140,7 +142,7 @@ export function usePromptClipboard(params: {
 
             await navigator.clipboard.writeText(serializePromptBundle({
                 schema: 'open-novel-writer/prompt-bundle',
-                version: 1,
+                version: PROMPT_BUNDLE_VERSION,
                 exportedAt: new Date().toISOString(),
                 entryName: entry.name,
                 prompts: promptsForBundle,
@@ -176,7 +178,7 @@ export function usePromptClipboard(params: {
             const entryKey = normalizeKey(entry.name)
             const dependencyPrompts = clipboardExportAnalysis.dependencyPrompts
                 .map((prompt) => toPromptBundlePrompt(prompt))
-                .filter((prompt): prompt is PromptBundlePromptV1 => Boolean(prompt))
+                .filter((prompt): prompt is PromptBundlePromptV2 => Boolean(prompt))
                 .filter((prompt) => normalizeKey(prompt.name) !== entryKey)
 
             const exportedAt = new Date().toISOString()
@@ -187,7 +189,7 @@ export function usePromptClipboard(params: {
                 filename,
                 content: serializePromptBundleJson({
                     schema: 'open-novel-writer/prompt-bundle',
-                    version: 1,
+                    version: PROMPT_BUNDLE_VERSION,
                     exportedAt,
                     entryName: entry.name,
                     prompts: [entry, ...dependencyPrompts],
@@ -218,7 +220,7 @@ export function usePromptClipboard(params: {
         setClipboardImportError(null)
         const parsed = parsePromptBundleFromText(text)
         if (!parsed.ok) {
-            setClipboardImportError(parsed.detail)
+            setClipboardImportError(parsed.code === 'outdated_version' ? t('clipboard.errors.outdatedBundle') : parsed.detail)
             return
         }
 

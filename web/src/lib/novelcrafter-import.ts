@@ -39,20 +39,21 @@ export type NovelCrafterImportResult = {
             number: number
             title?: string
         }>
-        chapters: Array<{
-            title: string
-            actNumber: number
-            order: number
-            scenes: Array<{
-                summary?: string
-                contentHtml: string
-            }>
-        }>
+        chapters: NovelCrafterChapter[]
     }
     importedTermCount: number
     importedSnippetCount: number
     importedChapterCount: number
-    importedSceneCount: number
+}
+
+export type NovelCrafterChapter = {
+    title: string
+    actNumber: number
+    order: number
+    /** Tiptap HTML; the chapter's NovelCrafter scenes, in order, with an `<hr>` between them. */
+    content: string
+    /** The scenes' summaries, in order, joined with a blank line. */
+    summary?: string
 }
 
 function createId() {
@@ -218,19 +219,14 @@ function toSnippetImport(markdown: string) {
     }
 }
 
-type ParsedNovelCrafterScene = {
-    summary?: string
+/** One NovelCrafter scene: the summary written above its `---` line, and its prose. */
+type NovelCrafterSection = {
+    summary: string
     contentHtml: string
 }
 
-type ParsedNovelCrafterChapter = {
-    title: string
-    actNumber: number
-    order: number
-    scenes: ParsedNovelCrafterScene[]
-}
-
-function isSceneDividerLine(line: string) {
+/** NovelCrafter separates the scenes of a chapter with a `* * *` line. */
+function isSectionDividerLine(line: string) {
     return /^\*\s*\*\s*\*$/.test(line.trim())
 }
 
@@ -238,13 +234,13 @@ function isSummaryDividerLine(line: string) {
     return /^---$/.test(line.trim())
 }
 
-function splitSceneBlocks(rawBody: string) {
+function splitSectionBlocks(rawBody: string) {
     const lines = rawBody.replace(/\r\n/g, '\n').split('\n')
     const blocks: string[] = []
     let current: string[] = []
 
     for (const line of lines) {
-        if (isSceneDividerLine(line)) {
+        if (isSectionDividerLine(line)) {
             const block = current.join('\n').trim()
             if (block) blocks.push(block)
             current = []
@@ -258,21 +254,25 @@ function splitSceneBlocks(rawBody: string) {
     return blocks
 }
 
-function parseSceneBlock(block: string): ParsedNovelCrafterScene | null {
+function parseSectionBlock(block: string): NovelCrafterSection {
     const lines = block.replace(/\r\n/g, '\n').split('\n')
     const dividerIndex = lines.findIndex((line) => isSummaryDividerLine(line))
-    const summaryText = dividerIndex >= 0 ? lines.slice(0, dividerIndex).join('\n').trim() : ''
+    const summary = dividerIndex >= 0 ? lines.slice(0, dividerIndex).join('\n').trim() : ''
     const contentText = dividerIndex >= 0 ? lines.slice(dividerIndex + 1).join('\n').trim() : block.trim()
-    const contentHtml = plainTextToTiptapHtml(contentText)
+    return { summary, contentHtml: plainTextToTiptapHtml(contentText) }
+}
 
-    if (!summaryText && !contentHtml) {
-        return null
-    }
-
-    return {
-        summary: summaryText || undefined,
-        contentHtml,
-    }
+/**
+ * A chapter's scenes as one chapter: prose with a section break between scenes, summaries joined.
+ * A break line inside a scene's text is a break too; the chapter neither starts nor ends with one,
+ * and never has two in a row. (Scene text is escaped, so every `<hr>` here is a break.)
+ */
+function joinSections(sections: NovelCrafterSection[]) {
+    const content = sections.map((section) => section.contentHtml).filter(Boolean).join('<hr>')
+        .replace(/(?:<hr>)+/g, '<hr>')
+        .replace(/^<hr>|<hr>$/g, '')
+    const summary = sections.map((section) => section.summary).filter(Boolean).join('\n\n')
+    return { content, summary: summary || undefined }
 }
 
 function parseChapterHeadingTitle(rawHeading: string) {
@@ -288,7 +288,7 @@ function parseNovelCrafterManuscript(markdown: string): NovelCrafterImportResult
     const normalized = markdown.replace(/\r\n/g, '\n')
     const lines = normalized.split('\n')
     const acts: Array<{ number: number; title?: string }> = []
-    const chapters: ParsedNovelCrafterChapter[] = []
+    const chapters: NovelCrafterChapter[] = []
 
     let currentActNumber = 1
     let currentActTitle: string | undefined
@@ -300,15 +300,11 @@ function parseNovelCrafterManuscript(markdown: string): NovelCrafterImportResult
     const flushChapter = () => {
         if (!chapterTitle) return
         const body = chapterBodyLines.join('\n').trim()
-        const scenes = splitSceneBlocks(body)
-            .map((block) => parseSceneBlock(block))
-            .filter((scene): scene is ParsedNovelCrafterScene => scene !== null)
-
         chapters.push({
             title: chapterTitle,
             actNumber: chapterActNumber,
             order: chapterOrder,
-            scenes: scenes.length > 0 ? scenes : [{ contentHtml: '' }],
+            ...joinSections(splitSectionBlocks(body).map(parseSectionBlock)),
         })
 
         chapterTitle = null
@@ -413,7 +409,6 @@ export async function importNovelCrafterProject(
     }
 
     const manuscript = novelMarkdown ? parseNovelCrafterManuscript(novelMarkdown) : { acts: [], chapters: [] }
-    const importedSceneCount = manuscript.chapters.reduce((sum, chapter) => sum + chapter.scenes.length, 0)
 
     if (termEntries.length === 0 && snippets.length === 0 && manuscript.chapters.length === 0) {
         throw new Error(labels.missingImportContent)
@@ -425,7 +420,6 @@ export async function importNovelCrafterProject(
         importedTermCount: termEntries.length,
         importedSnippetCount: snippets.length,
         importedChapterCount: manuscript.chapters.length,
-        importedSceneCount,
         snippets,
         manuscript,
         termState: {

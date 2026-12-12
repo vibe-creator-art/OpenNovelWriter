@@ -5,13 +5,16 @@ import { useTranslations } from 'next-intl'
 import { Leaf, Moon, Palette, RotateCcw, Settings, Sparkles, Sun } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type AppColorTheme } from '@/lib/app-theme'
 import { useAppThemeStore } from '@/lib/app-theme-store'
 import { cn } from '@/lib/utils'
 import {
+    WRITE_AI_OUTPUT_CARD_CLASS,
+    WRITE_FONT_FAMILIES,
     WRITE_FONT_FAMILY_STACK,
     useWriteFormatStore,
+    type WriteAiOutputPart,
     type WriteAiOutputStyle,
     type WriteFontFamily,
     type WriteLineHeight,
@@ -101,12 +104,15 @@ function OutputStyleCard({
     title,
     description,
     style,
+    part,
 }: {
     selected: boolean
     onClick: () => void
     title: string
     description: string
     style: WriteAiOutputStyle
+    /** Whose card the sample shows: each part has a tint of its own. */
+    part: WriteAiOutputPart
 }) {
     return (
         <button
@@ -125,9 +131,7 @@ function OutputStyleCard({
                 <div
                     className={cn(
                         'rounded-lg border px-3 py-2',
-                        style === 'card'
-                            ? 'border-amber-200/70 bg-gradient-to-br from-amber-50/80 via-background to-orange-50/60 dark:border-amber-900/50 dark:from-amber-950/30 dark:to-orange-950/20'
-                            : 'border-dashed bg-muted/20'
+                        style === 'card' ? WRITE_AI_OUTPUT_CARD_CLASS[part] : 'border-dashed bg-muted/20'
                     )}
                 >
                     <div className="space-y-1.5">
@@ -229,6 +233,7 @@ export function WriteFormatMenu() {
         textIndent,
         planningStyle,
         reasoningStyle,
+        contentStyle,
         jumpPosition,
         rememberCursor,
         typewriterMode,
@@ -240,6 +245,7 @@ export function WriteFormatMenu() {
         setTextIndent,
         setPlanningStyle,
         setReasoningStyle,
+        setContentStyle,
         setJumpPosition,
         setRememberCursor,
         setTypewriterMode,
@@ -318,44 +324,15 @@ export function WriteFormatMenu() {
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent align="start" className="z-[60]">
-                                        <SelectGroup>
-                                            <SelectLabel>{t('fontFamilyGroups.serif')}</SelectLabel>
-                                            {(['serif', 'times', 'georgia', 'palatino'] as const).map((value) => (
-                                                <SelectItem
-                                                    key={value}
-                                                    value={value}
-                                                    style={{ fontFamily: WRITE_FONT_FAMILY_STACK[value] }}
-                                                >
-                                                    {t(`fontFamilyOptions.${value}`)}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectGroup>
-                                        <SelectSeparator />
-                                        <SelectGroup>
-                                            <SelectLabel>{t('fontFamilyGroups.sans')}</SelectLabel>
-                                            {(['sans', 'arial', 'helvetica'] as const).map((value) => (
-                                                <SelectItem
-                                                    key={value}
-                                                    value={value}
-                                                    style={{ fontFamily: WRITE_FONT_FAMILY_STACK[value] }}
-                                                >
-                                                    {t(`fontFamilyOptions.${value}`)}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectGroup>
-                                        <SelectSeparator />
-                                        <SelectGroup>
-                                            <SelectLabel>{t('fontFamilyGroups.mono')}</SelectLabel>
-                                            {(['mono', 'menlo', 'consolas', 'courier'] as const).map((value) => (
-                                                <SelectItem
-                                                    key={value}
-                                                    value={value}
-                                                    style={{ fontFamily: WRITE_FONT_FAMILY_STACK[value] }}
-                                                >
-                                                    {t(`fontFamilyOptions.${value}`)}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectGroup>
+                                        {WRITE_FONT_FAMILIES.map((value) => (
+                                            <SelectItem
+                                                key={value}
+                                                value={value}
+                                                style={{ fontFamily: WRITE_FONT_FAMILY_STACK[value] }}
+                                            >
+                                                {t(`fontFamilyOptions.${value}`)}
+                                            </SelectItem>
+                                        ))}
                                     </SelectContent>
                                 </Select>
                             </div>
@@ -493,45 +470,28 @@ export function WriteFormatMenu() {
                                 <div className="text-sm text-muted-foreground">{t('aiOutputHint')}</div>
                             </div>
 
-                            <div className="space-y-2">
-                                <div className="text-sm font-medium">{t('planningStyle')}</div>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <OutputStyleCard
-                                        selected={planningStyle === 'none'}
-                                        onClick={() => setPlanningStyle('none')}
-                                        title={t('outputStyleOptions.none')}
-                                        description={t('planningStyleDescription.none')}
-                                        style="none"
-                                    />
-                                    <OutputStyleCard
-                                        selected={planningStyle === 'card'}
-                                        onClick={() => setPlanningStyle('card')}
-                                        title={t('outputStyleOptions.card')}
-                                        description={t('planningStyleDescription.card')}
-                                        style="card"
-                                    />
+                            {([
+                                { part: 'planning', value: planningStyle, onChange: setPlanningStyle },
+                                { part: 'reasoning', value: reasoningStyle, onChange: setReasoningStyle },
+                                { part: 'content', value: contentStyle, onChange: setContentStyle },
+                            ] as const).map(({ part, value, onChange }) => (
+                                <div key={part} className="space-y-2">
+                                    <div className="text-sm font-medium">{t(`${part}Style`)}</div>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        {(['none', 'card'] as const).map((style) => (
+                                            <OutputStyleCard
+                                                key={style}
+                                                selected={value === style}
+                                                onClick={() => onChange(style)}
+                                                title={t(`outputStyleOptions.${style}`)}
+                                                description={t(`${part}StyleDescription.${style}`)}
+                                                style={style}
+                                                part={part}
+                                            />
+                                        ))}
+                                    </div>
                                 </div>
-                            </div>
-
-                            <div className="space-y-2">
-                                <div className="text-sm font-medium">{t('reasoningStyle')}</div>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <OutputStyleCard
-                                        selected={reasoningStyle === 'none'}
-                                        onClick={() => setReasoningStyle('none')}
-                                        title={t('outputStyleOptions.none')}
-                                        description={t('reasoningStyleDescription.none')}
-                                        style="none"
-                                    />
-                                    <OutputStyleCard
-                                        selected={reasoningStyle === 'card'}
-                                        onClick={() => setReasoningStyle('card')}
-                                        title={t('outputStyleOptions.card')}
-                                        description={t('reasoningStyleDescription.card')}
-                                        style="card"
-                                    />
-                                </div>
-                            </div>
+                            ))}
                         </div>
                     ) : (
                         <div className="space-y-5">

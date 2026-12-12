@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Download, Loader2 } from 'lucide-react'
-import { actApi, chapterApi, novelApi, type Act, type Chapter, type Novel } from '@/lib/api'
-import { requestManuscriptFlush } from '@/lib/manuscript-flush-events'
-import type { NovelExportFormat, NovelExportSceneDivider } from '@/lib/export/types'
+import { actApi, chapterApi, novelApi, type Act, type ChapterListItem, type Novel } from '@/lib/api'
+import { ManuscriptNotSavedError, requestManuscriptFlush } from '@/lib/manuscript-flush-events'
+import type { NovelExportFormat } from '@/lib/export/types'
+import { SettingGroup, SettingRow, SettingSection, SettingsBody, SettingsFooter } from '@/components/settings/settings-shell'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
     Select,
@@ -16,10 +16,10 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 
 type NovelExportTabProps = {
     novel: Novel | null
-    active: boolean
 }
 
 function TreeCheckbox({
@@ -56,16 +56,16 @@ function TreeCheckbox({
     )
 }
 
-export function NovelExportTab({ novel, active }: NovelExportTabProps) {
+/** The export tab of the novel settings: its own body and footer, since its action is Export rather than Save. */
+export function NovelExportTab({ novel }: NovelExportTabProps) {
     const t = useTranslations('novelSettings.export')
     const tEditor = useTranslations('editor')
-    const [chapters, setChapters] = useState<Chapter[]>([])
+    const [chapters, setChapters] = useState<ChapterListItem[]>([])
     const [acts, setActs] = useState<Act[]>([])
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
     const [format, setFormat] = useState<NovelExportFormat>('txt')
     const [includeActTitles, setIncludeActTitles] = useState(true)
     const [numberedHeadings, setNumberedHeadings] = useState(true)
-    const [sceneDivider, setSceneDivider] = useState<NovelExportSceneDivider>('asterisks')
     const [loading, setLoading] = useState(false)
     const [exporting, setExporting] = useState(false)
     const [error, setError] = useState('')
@@ -94,9 +94,9 @@ export function NovelExportTab({ novel, active }: NovelExportTabProps) {
     }, [novel, t])
 
     useEffect(() => {
-        if (!active || !novel) return
+        if (!novel) return
         void loadOutline()
-    }, [active, loadOutline, novel])
+    }, [loadOutline, novel])
 
     const actNumbers = useMemo(() => {
         const numbers = new Set<number>()
@@ -106,7 +106,7 @@ export function NovelExportTab({ novel, active }: NovelExportTabProps) {
     }, [acts, chapters])
 
     const chaptersByAct = useMemo(() => {
-        const grouped: Record<number, Chapter[]> = {}
+        const grouped: Record<number, ChapterListItem[]> = {}
         for (const chapter of chapters) {
             if (!grouped[chapter.actNumber]) grouped[chapter.actNumber] = []
             grouped[chapter.actNumber].push(chapter)
@@ -166,7 +166,6 @@ export function NovelExportTab({ novel, active }: NovelExportTabProps) {
                 format,
                 includeActTitles,
                 numberedHeadings,
-                sceneDivider,
             })
             const url = URL.createObjectURL(blob)
             const link = document.createElement('a')
@@ -178,113 +177,106 @@ export function NovelExportTab({ novel, active }: NovelExportTabProps) {
             URL.revokeObjectURL(url)
         } catch (exportError) {
             console.error('Failed to export novel:', exportError)
-            setError(exportError instanceof Error ? exportError.message : t('failed'))
+            // The export reads the stored text: it stops when the latest text could not be saved first.
+            setError(exportError instanceof ManuscriptNotSavedError
+                ? t('manuscriptNotSaved')
+                : exportError instanceof Error ? exportError.message : t('failed'))
         } finally {
             setExporting(false)
         }
     }
 
     return (
-        <div className="space-y-4">
-            <div>
-                <h3 className="text-sm font-semibold">{t('title')}</h3>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">{t('description')}</p>
-            </div>
-
-            <div className="space-y-3">
-                <Button type="button" variant="outline" size="sm" onClick={toggleAll} disabled={loading || chapters.length === 0}>
-                    {allSelected ? t('toggleNone') : t('toggleAll')}
-                </Button>
-
-                <ScrollArea className="h-56 rounded-lg border">
-                    <div className="space-y-3 p-3">
-                        {loading && (
-                            <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                                {t('loading')}
+        <>
+            <SettingsBody>
+                <div className="space-y-6">
+                    <SettingSection title={t('title')} description={t('description')}>
+                        <div className="rounded-lg border">
+                            <div className="flex items-center justify-between gap-2 border-b py-1 pr-1 pl-3">
+                                <span className="text-xs text-muted-foreground">
+                                    {t('selectedCount', { selected: selectedIds.size, total: chapters.length })}
+                                </span>
+                                <Button type="button" variant="ghost" size="sm" onClick={toggleAll} disabled={loading || chapters.length === 0}>
+                                    {allSelected ? t('toggleNone') : t('toggleAll')}
+                                </Button>
                             </div>
-                        )}
-                        {!loading && chapters.length === 0 && (
-                            <p className="py-8 text-sm text-muted-foreground">{t('empty')}</p>
-                        )}
-                        {!loading && actNumbers.map((actNumber) => {
-                            const actChapters = chaptersByAct[actNumber] ?? []
-                            const selectedCount = actChapters.filter((chapter) => selectedIds.has(chapter.id)).length
-                            const actChecked = actChapters.length > 0 && selectedCount === actChapters.length
-                            const actIndeterminate = selectedCount > 0 && selectedCount < actChapters.length
-                            return (
-                                <div key={actNumber} className="space-y-1.5">
-                                    <TreeCheckbox
-                                        checked={actChecked}
-                                        indeterminate={actIndeterminate}
-                                        disabled={actChapters.length === 0}
-                                        onCheckedChange={(checked) => toggleAct(actNumber, checked)}
-                                    >
-                                        <span className="font-medium">{getActTitle(actNumber)}</span>
-                                    </TreeCheckbox>
-                                    {actChapters.map((chapter) => (
-                                        <div key={chapter.id} className="pl-6">
-                                            <TreeCheckbox
-                                                checked={selectedIds.has(chapter.id)}
-                                                onCheckedChange={(checked) => toggleChapter(chapter.id, checked)}
-                                            >
-                                                {chapter.title}
-                                            </TreeCheckbox>
+                            <ScrollArea className="h-56">
+                                <div className="space-y-3 p-3">
+                                    {loading && (
+                                        <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+                                            <Loader2 className="h-4 w-4 animate-spin" />
+                                            {t('loading')}
                                         </div>
-                                    ))}
+                                    )}
+                                    {!loading && chapters.length === 0 && (
+                                        <p className="py-8 text-sm text-muted-foreground">{t('empty')}</p>
+                                    )}
+                                    {!loading && actNumbers.map((actNumber) => {
+                                        const actChapters = chaptersByAct[actNumber] ?? []
+                                        const selectedCount = actChapters.filter((chapter) => selectedIds.has(chapter.id)).length
+                                        const actChecked = actChapters.length > 0 && selectedCount === actChapters.length
+                                        const actIndeterminate = selectedCount > 0 && selectedCount < actChapters.length
+                                        return (
+                                            <div key={actNumber} className="space-y-1.5">
+                                                <TreeCheckbox
+                                                    checked={actChecked}
+                                                    indeterminate={actIndeterminate}
+                                                    disabled={actChapters.length === 0}
+                                                    onCheckedChange={(checked) => toggleAct(actNumber, checked)}
+                                                >
+                                                    <span className="font-medium">{getActTitle(actNumber)}</span>
+                                                </TreeCheckbox>
+                                                {actChapters.map((chapter) => (
+                                                    <div key={chapter.id} className="pl-6">
+                                                        <TreeCheckbox
+                                                            checked={selectedIds.has(chapter.id)}
+                                                            onCheckedChange={(checked) => toggleChapter(chapter.id, checked)}
+                                                        >
+                                                            {chapter.title}
+                                                        </TreeCheckbox>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )
+                                    })}
                                 </div>
-                            )
-                        })}
-                    </div>
-                </ScrollArea>
-            </div>
+                            </ScrollArea>
+                        </div>
+                    </SettingSection>
 
-            <div className="space-y-2">
-                <Label>{t('formatLabel')}</Label>
-                <Select value={format} onValueChange={(value: NovelExportFormat) => setFormat(value)}>
-                    <SelectTrigger className="w-full">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="txt">{t('formatTxt')}</SelectItem>
-                        <SelectItem value="docx">{t('formatDocx')}</SelectItem>
-                    </SelectContent>
-                </Select>
-            </div>
+                    <SettingGroup>
+                        <SettingRow
+                            label={t('formatLabel')}
+                            htmlFor="export-format"
+                            control={(
+                                <Select value={format} onValueChange={(value: NovelExportFormat) => setFormat(value)}>
+                                    <SelectTrigger id="export-format" className="w-52">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="txt">{t('formatTxt')}</SelectItem>
+                                        <SelectItem value="docx">{t('formatDocx')}</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        />
+                        <SettingRow
+                            label={t('includeActTitles')}
+                            htmlFor="export-act-titles"
+                            description={t('includeActTitlesHint')}
+                            control={<Switch id="export-act-titles" checked={includeActTitles} onCheckedChange={setIncludeActTitles} />}
+                        />
+                        <SettingRow
+                            label={t('numberedHeadings')}
+                            htmlFor="export-numbered-headings"
+                            description={t('numberedHeadingsHint')}
+                            control={<Switch id="export-numbered-headings" checked={numberedHeadings} onCheckedChange={setNumberedHeadings} />}
+                        />
+                    </SettingGroup>
+                </div>
+            </SettingsBody>
 
-            <div className="space-y-3">
-                <TreeCheckbox checked={includeActTitles} onCheckedChange={setIncludeActTitles}>
-                    <span>
-                        <span className="block font-medium">{t('includeActTitles')}</span>
-                        <span className="block text-xs text-muted-foreground">{t('includeActTitlesHint')}</span>
-                    </span>
-                </TreeCheckbox>
-
-                <TreeCheckbox checked={numberedHeadings} onCheckedChange={setNumberedHeadings}>
-                    <span>
-                        <span className="block font-medium">{t('numberedHeadings')}</span>
-                        <span className="block text-xs text-muted-foreground">{t('numberedHeadingsHint')}</span>
-                    </span>
-                </TreeCheckbox>
-            </div>
-
-            <div className="space-y-2">
-                <Label>{t('sceneDividerLabel')}</Label>
-                <Select value={sceneDivider} onValueChange={(value: NovelExportSceneDivider) => setSceneDivider(value)}>
-                    <SelectTrigger className="w-full">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="asterisks">{t('sceneDividerAsterisks')}</SelectItem>
-                        <SelectItem value="headings">{t('sceneDividerHeadings')}</SelectItem>
-                        <SelectItem value="none">{t('sceneDividerNone')}</SelectItem>
-                    </SelectContent>
-                </Select>
-            </div>
-
-            {error && <p className="text-sm text-destructive">{error}</p>}
-
-            <div className="flex justify-end border-t pt-3">
+            <SettingsFooter status={error && <span className="text-destructive">{error}</span>}>
                 <Button
                     type="button"
                     onClick={() => void handleExport()}
@@ -293,7 +285,7 @@ export function NovelExportTab({ novel, active }: NovelExportTabProps) {
                     {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                     {exporting ? t('exporting') : t('export')}
                 </Button>
-            </div>
-        </div>
+            </SettingsFooter>
+        </>
     )
 }

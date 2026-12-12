@@ -31,6 +31,7 @@ export function TermEntryHistoryDialog({
             closeLabel={t('terms.panel.history.close')}
             emptyLabel={t('terms.panel.history.empty')}
             editedByLabel={t('terms.panel.history.editedByYou')}
+            markdown
         />
     )
 }

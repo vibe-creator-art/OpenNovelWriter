@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import { Novel } from '@/lib/api'
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
@@ -11,34 +12,19 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { MoreVertical, Edit, Trash2, BookOpen } from 'lucide-react'
-import { CroppedImage } from '@/components/image/cropped-image'
-import { parseImageCrop } from '@/lib/image-crop'
+import { MoreVertical, Edit, Trash2 } from 'lucide-react'
+import { NovelCover } from '@/components/novel-cover'
+import { measureCover, useNovelBookStore, type CoverPlace } from '@/lib/novel-book'
+import { cn } from '@/lib/utils'
 
 const CATEGORY_KEYS = ['fantasy', 'urban', 'scifi', 'wuxia', 'romance', 'mystery', 'history', 'game'] as const
-
-// Placeholder gradient (used when a novel has no cover) tinted by category.
-const CATEGORY_GRADIENTS: Record<string, string> = {
-    fantasy: 'from-purple-500 to-indigo-600',
-    urban: 'from-sky-500 to-blue-600',
-    scifi: 'from-cyan-500 to-blue-700',
-    wuxia: 'from-amber-500 to-orange-600',
-    romance: 'from-pink-500 to-rose-600',
-    mystery: 'from-slate-600 to-gray-800',
-    history: 'from-stone-500 to-amber-700',
-    game: 'from-emerald-500 to-teal-600',
-}
-const DEFAULT_COVER_GRADIENT = 'from-purple-500 to-indigo-600'
-
-function coverGradient(category: string | null) {
-    return (category && CATEGORY_GRADIENTS[category]) || DEFAULT_COVER_GRADIENT
-}
 
 interface NovelCardProps {
     novel: Novel
     onEdit: (novel: Novel) => void
     onDelete: (novel: Novel) => void
-    onClick?: (novel: Novel) => void
+    /** Called with the novel and where its cover sits on the shelf. */
+    onOpen: (novel: Novel, cover: CoverPlace) => void
 }
 
 function NovelCardMenu({
@@ -88,36 +74,49 @@ function NovelCardMenu({
     )
 }
 
-export function NovelCard({ novel, onEdit, onDelete, onClick }: NovelCardProps) {
+export function NovelCard({ novel, onEdit, onDelete, onOpen }: NovelCardProps) {
     const chapterCount = novel._count?.chapters ?? 0
     const tBookshelf = useTranslations('bookshelf')
     const tCategories = useTranslations('novel.categories')
+    const cardRef = useRef<HTMLDivElement>(null)
+    const coverRef = useRef<HTMLDivElement>(null)
+    // While this novel's book opens or closes, its cover is the book in NovelBookLayer.
+    const isBookOut = useNovelBookStore((state) => state.transition?.novel.novelId === novel.id)
+    const awaitsLanding = useNovelBookStore(
+        (state) =>
+            state.transition?.kind === 'closing' &&
+            state.transition.novel.novelId === novel.id &&
+            state.transition.landing === null,
+    )
+
+    // The book closing out of the editor lands on this card: bring it into view and say where it is.
+    useEffect(() => {
+        if (!awaitsLanding || !cardRef.current || !coverRef.current) return
+        cardRef.current.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+        useNovelBookStore.getState().setLanding(novel.id, measureCover(coverRef.current))
+    }, [awaitsLanding, novel.id])
 
     const handleClick = () => {
-        if (onClick) {
-            onClick(novel)
-        }
+        if (coverRef.current) onOpen(novel, measureCover(coverRef.current))
     }
 
     return (
-        <Card className="group overflow-hidden gap-0 py-0 transition-all hover:shadow-lg hover:-translate-y-1 md:gap-6 md:py-6">
+        <Card
+            ref={cardRef}
+            className="group overflow-hidden gap-0 py-0 transition-all hover:shadow-lg hover:-translate-y-1 md:gap-6 md:py-6"
+        >
             <div className="relative">
-                <div className="cursor-pointer" onClick={handleClick}>
-                    <div className={`aspect-[1/1.6] bg-gradient-to-br ${coverGradient(novel.category)} relative overflow-hidden`}>
-                        {novel.coverImage ? (
-                            <CroppedImage
-                                src={novel.coverImage}
-                                crop={parseImageCrop(novel.coverCrop)}
-                                aspectRatio={1 / 1.6}
-                                className="absolute inset-0 h-full w-full"
-                            />
-                        ) : (
-                            <div className="absolute inset-0 flex items-center justify-center">
-                                <BookOpen className="h-8 w-8 text-white/50 md:h-12 md:w-12" />
-                            </div>
-                        )}
-                        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
-                    </div>
+                <div
+                    ref={coverRef}
+                    className={cn('relative cursor-pointer', isBookOut && 'invisible')}
+                    onClick={handleClick}
+                >
+                    <NovelCover
+                        category={novel.category}
+                        coverImage={novel.coverImage}
+                        coverCrop={novel.coverCrop}
+                    />
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
                 </div>
                 <div className="absolute top-1.5 right-1.5 z-10 md:hidden">
                     <NovelCardMenu novel={novel} onEdit={onEdit} onDelete={onDelete} overlay />

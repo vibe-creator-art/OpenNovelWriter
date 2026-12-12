@@ -41,9 +41,10 @@ export function AttachmentStrip({
                         <button
                             type="button"
                             className={cn(
-                                'absolute right-0.5 top-0.5 flex h-4.5 w-4.5 items-center justify-center rounded-full',
+                                'absolute right-0.5 top-0.5 flex h-4.5 w-4.5 items-center justify-center rounded-full max-md:h-6 max-md:w-6',
                                 'bg-foreground/70 text-background opacity-0 transition-opacity',
-                                'group-hover:opacity-100 focus-visible:opacity-100'
+                                // A touch screen has no hover to reveal it.
+                                'group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
                             )}
                             onClick={() => onRemove(item.id)}
                         >

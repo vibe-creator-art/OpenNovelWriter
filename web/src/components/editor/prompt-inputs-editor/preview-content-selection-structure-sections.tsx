@@ -1,6 +1,5 @@
 'use client'
 
-import type { ContentSelectionTarget } from '@/lib/prompt-inputs'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
     DropdownMenuCheckboxItem,
@@ -38,7 +37,6 @@ export function PreviewContentSelectionStructureSections({
         fullNovelTreatLabel,
         actTreatLabel,
         chapterTreatLabel,
-        sceneTreatLabel,
         addOrRemove,
         selectSingle,
     } = controller
@@ -66,7 +64,7 @@ export function PreviewContentSelectionStructureSections({
 		                                                            </DropdownMenuCheckboxItem>
 		                                                        )}
 
-	                                                    {(enabled.act.enabled || enabled.chapter.enabled || enabled.scene.enabled) && (
+	                                                    {(enabled.act.enabled || enabled.chapter.enabled) && (
 	                                                        <DropdownMenuSeparator />
 	                                                    )}
 
@@ -294,85 +292,6 @@ export function PreviewContentSelectionStructureSections({
 			                                                            </DropdownMenuItem>
 			                                                            </DropdownMenuSubContent>
 			                                                        </DropdownMenuSub>
-		                                                    )}
-	
-		                                                    {enabled.scene.enabled && (
-		                                                        <DropdownMenuSub>
-		                                                            <DropdownMenuSubTrigger disabled={sortedChapters.length === 0}>
-		                                                                <div className="flex-1 flex items-center justify-between gap-2">
-		                                                                    <span>{t('advanced.contentSelection.scenePlural')}</span>
-		                                                                    <span className="text-xs text-muted-foreground">
-		                                                                        {sceneTreatLabel}
-		                                                                    </span>
-			                                                            </div>
-			                                                            </DropdownMenuSubTrigger>
-			                                                            <DropdownMenuSubContent className="min-w-[320px]">
-			                                                                <ScrollArea className="h-[360px]">
-		                                                                    <div className="p-1">
-		                                                                        {sortedChapters.map((chapter) => {
-			                                                                            const chapterLabelBase = t('advanced.contentSelection.chapterLabel', {
-			                                                                                number: chapter.displayNumber,
-			                                                                            })
-		                                                                            const chapterLabel = getChapterDisplayLabel({
-		                                                                                title: chapter.title,
-		                                                                                displayNumber: chapter.displayNumber,
-		                                                                                labelBase: chapterLabelBase,
-		                                                                                chapterWord: t('advanced.contentSelection.chapter'),
-		                                                                                separator: chapterTitleSeparator,
-		                                                                            })
-		                                                                            return (
-		                                                                                <div key={chapter.id} className="space-y-1">
-		                                                                                    <DropdownMenuLabel className="text-xs text-muted-foreground">
-		                                                                                        {chapterLabel}
-	                                                                                    </DropdownMenuLabel>
-	                                                                                    {chapter.scenes.length === 0 ? (
-	                                                                                        <DropdownMenuItem disabled>
-	                                                                                            {t('advanced.contentSelection.noScenes')}
-	                                                                                        </DropdownMenuItem>
-		                                                                                    ) : (
-		                                                                                        chapter.scenes.map((scene, index) => {
-		                                                                                            const target: ContentSelectionTarget = {
-		                                                                                                kind: 'scene',
-	                                                                                                sceneId: scene.id,
-	                                                                                            }
-	                                                                                            const key = `scene:${scene.id}`
-	                                                                                            const label = t('advanced.contentSelection.sceneLabel', {
-	                                                                                                number: index + 1,
-	                                                                                            })
-		                                                                                            if (!allowMultiple) {
-		                                                                                                return (
-		                                                                                                    <DropdownMenuItem
-		                                                                                                        key={key}
-		                                                                                                        className="py-2 font-medium"
-		                                                                                                        onSelect={() => selectSingle(target)}
-		                                                                                                    >
-		                                                                                                        {label}
-		                                                                                                    </DropdownMenuItem>
-	                                                                                                )
-	                                                                                            }
-		                                                                                            return (
-		                                                                                                <DropdownMenuCheckboxItem
-		                                                                                                    key={key}
-		                                                                                                    className="py-2 font-medium"
-		                                                                                                    checked={selectedKeys.has(key)}
-		                                                                                                    onSelect={(e) => e.preventDefault()}
-		                                                                                                    onCheckedChange={(next) =>
-		                                                                                                        addOrRemove(target, Boolean(next))
-	                                                                                                    }
-	                                                                                                >
-	                                                                                                    {label}
-	                                                                                                </DropdownMenuCheckboxItem>
-	                                                                                            )
-	                                                                                        })
-	                                                                                    )}
-	                                                                                    <DropdownMenuSeparator />
-		                                                                                </div>
-		                                                                            )
-		                                                                        })}
-		                                                                    </div>
-		                                                                </ScrollArea>
-		                                                            </DropdownMenuSubContent>
-		                                                        </DropdownMenuSub>
 		                                                    )}
         </>
     )

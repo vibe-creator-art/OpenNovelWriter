@@ -5,9 +5,9 @@
     "presetId": "skill-t4188q",
     "name": "预设-全书初始化",
     "description": "对于导入的小说进行全书的初始化",
-    "revision": 1.2,
+    "revision": 1.5,
     "enabled": true,
-    "exportedAt": "2026-06-29T05:05:29.159Z"
+    "exportedAt": "2026-12-11T12:00:00.000Z"
   },
   "entrySkill": "skill",
   "skills": [

@@ -14,7 +14,7 @@ function load(relative, mocks = {}, emptyServerImports = false) {
     const module = { exports: {} }
     new Function('require', 'module', 'exports', output)((name) => {
         if (Object.hasOwn(mocks, name)) return mocks[name]
-        if (emptyServerImports && name.startsWith('@/lib/server/') && name !== '@/lib/server/codex-session') return {}
+        if (emptyServerImports && name.startsWith('@/lib/server/') && name !== '@/lib/server/agent-session') return {}
         return name.startsWith('@/') ? jiti(name) : require(name)
     }, module, module.exports)
     return module.exports
@@ -22,53 +22,58 @@ function load(relative, mocks = {}, emptyServerImports = false) {
 const { createPromptContentSelectionInput, createPromptInput, createPromptCheckboxInput, renderPromptCustomInputValue, deduplicateContentSelections } = jiti('@/lib/prompt-inputs')
 const { parseContinuationInputs } = jiti('@/lib/continuation-inputs')
 const { continuationInputsFromValues } = jiti('@/lib/continuation-prompt')
-const { parseLlmConversation } = require('./llm-conversation.cjs')
+const { parseLlmConversation } = jiti('@/lib/server/llm-conversation')
 const { searchContent } = require('./content-search.cjs')
 function fixture() {
     const input = createPromptContentSelectionInput()
     input.name = '资料'; input.required = true
     const custom = createPromptInput(); custom.name = '字数'; custom.required = true
     const term = { id: 'term', title: '云依', categoryId: 'characters', description: 'KNOWLEDGE', aliases: '', tags: ['main'], archived: false }
-    const scene = { id: 'scene', content: '<p>BEFORE</p><p>AFTER</p>', order: 0, summary: 'SUMMARY', labelIdsJson: '["label"]', chapterId: 'chapter', chapter: { id: 'chapter', actNumber: 1 } }
+    const chapter = { id: 'chapter', title: 'CHAPTER', actNumber: 1, order: 0, summary: 'SUMMARY', content: '<p>BEFORE</p><p>AFTER</p>', labelIdsJson: '["label"]' }
     const novel = { language: 'zh-CN', termContextIncludesRelations: false, termContextIncludesExperiences: false,
         labels: [{ id: 'label' }], acts: [{ number: 1, title: 'ACT', summary: 'ACTSUMMARY', labelIdsJson: '["label"]' }],
-        chapters: [{ id: 'chapter', title: 'CHAPTER', actNumber: 1, order: 0, scenes: [scene] }],
+        chapters: [chapter],
     }
-    const template = `{% set selected = inputs["资料"].term | union(inputs["资料"].termTag) | union(termsfrom(scene.chapterOutline, inputs["资料"].snippet)) %}{{ selected.value }}\n{{ inputs["资料"].fullNovel.value }}\n{{ inputs["资料"].act.value }}\n{{ inputs["资料"].chapter.value }}\n{{ inputs["资料"].scene.value }}\n{{ inputs["资料"].actOutline.value }}\n{{ inputs["资料"].chapterOutline.value }}\n{{ inputs["资料"].snippet.value }}\n{{ scene.chapterOutline }}\n{{ scene.actOutline }}\n{{ scene.continue.previousText }}|{{ scene.continue.followText }}\n{{ inputs["字数"].value }}`
-    const prompt = { id: 'p', name: 'Writer', category: 'scene_continuation', inputs: [input, custom], messages: [{ role: 'user', content: template }], modelGroupIds: ['g2', 'g1'] }
+    const template = `{% set source = inputs["资料"] %}\n{{ terms(source, chapter.outline, source.snippets) }}\n{{ source.manuscript }}\n{{ source.actOutlines }}\n{{ source.chapterOutlines }}\n{{ source.snippets }}\n{{ chapter.outline }}\n{{ act.outline }}\n{{ chapter.textBefore }}|{{ chapter.textAfter }}\n{{ inputs["字数"] }}`
+    const prompt = { id: 'p', name: 'Writer', category: 'chapter_continuation', inputs: [input, custom], messages: [{ role: 'user', content: template }], modelRefs: [{ connectionId: 'c', modelId: 'm2' }, { connectionId: 'c', modelId: 'm1' }] }
     const queries = []
     const db = {
         prompt: { findMany: async () => [prompt] },
-        scene: { findFirst: async (query) => { queries.push(query); return scene } },
+        chapter: { findFirst: async (query) => { queries.push(query); return chapter } },
         novel: { findFirst: async (query) => { queries.push(query); return novel } },
         novelTermState: { findUnique: async () => ({ stateJson: JSON.stringify({ entries: [term] }) }) },
-        outline: { findMany: async () => [{ type: 'CHAPTER', chapterId: 'chapter', content: '<p>云依 CHAPTEROUTLINE</p>' }, { type: 'ACT', actNumber: 1, content: '<p>ACTOUTLINE</p>' }] },
-        snippet: { findMany: async () => [{ id: 'snippet', title: 'SNIPPET', content: '<p>云依 NOTE</p>' }] },
-        aiModelGroup: { findMany: async () => [{ id: 'g1', name: 'First' }, { id: 'g2', name: 'Second' }] },
+        outline: { findMany: async () => [{ type: 'CHAPTER', chapterId: 'chapter', content: '- 云依 CHAPTEROUTLINE\n- [ ] 收尾' }, { type: 'ACT', actNumber: 1, content: '## **ACTOUTLINE**' }] },
+        snippet: { findMany: async () => [{ id: 'snippet', title: 'SNIPPET', content: '| 角色 | 备注 |\n| --- | --- |\n| 云依 | NOTE |' }] },
     }
-    const service = load('lib/server/continuation-compose.ts', { '@/lib/db': { prisma: db }, '@/lib/server/prompt-helpers': { toPromptDto: (value) => value } })
-    const compose = (inputs = {}) => service.composeSceneContinuation({ ownerId: 'owner', novelId: 'novel', sceneId: 'scene', promptName: 'Writer', instruction: 'Write', afterParagraph: 'BEFORE', inputs })
+    const service = load('lib/server/continuation-compose.ts', {
+        '@/lib/db': { prisma: db },
+        '@/lib/server/prompt-helpers': { toPromptDto: (value) => value },
+        '@/lib/server/model-runner': { describeBoundModels: async (ownerId, refs) => refs.map((ref) => ({ model: `${ref.connectionId}:${ref.modelId}`, name: ref.modelId })) },
+    })
+    const compose = (inputs = {}) => service.composeContinuation({ ownerId: 'owner', novelId: 'novel', chapterId: 'chapter', promptName: 'Writer', instruction: 'Write', afterParagraph: 'BEFORE', inputs })
     return { compose, prompt, input, db, queries, service }
 }
 
 test('virtual continuation expands every selection kind and extracts outline/snippet terms once', async () => {
     const f = fixture()
-    const selections = [{ kind: 'full_novel' }, { kind: 'act', actNumber: 1 }, { kind: 'chapter', chapterId: 'chapter' }, { kind: 'scene', sceneId: 'scene' }, { kind: 'act_outline', actNumber: 1 }, { kind: 'chapter_outline', chapterId: 'chapter' }, { kind: 'snippet', snippetId: 'snippet' }, { kind: 'term', termId: 'term' }, { kind: 'label', labelId: 'label' }, { kind: 'term_tag', tag: 'main' }]
+    const selections = [{ kind: 'full_novel' }, { kind: 'act', actNumber: 1 }, { kind: 'chapter', chapterId: 'chapter' }, { kind: 'act_outline', actNumber: 1 }, { kind: 'chapter_outline', chapterId: 'chapter' }, { kind: 'snippet', snippetId: 'snippet' }, { kind: 'term', termId: 'term' }, { kind: 'label', labelId: 'label' }, { kind: 'term_tag', tag: 'main' }]
     const result = await f.compose(parseContinuationInputs({ custom: { 字数: { text: '2000' } }, contentSelection: { 资料: selections } }))
     assert.equal(result.ok, true)
     assert.deepEqual(result.result.missingInputs, [])
-    assert.deepEqual(result.result.groups.map((item) => item.id), ['g2', 'g1'])
+    assert.deepEqual(result.result.models.map((item) => item.model), ['c:m2', 'c:m1'])
     for (const value of ['KNOWLEDGE', 'ACTSUMMARY', 'CHAPTER', 'BEFORE', 'AFTER', 'ACTOUTLINE', 'CHAPTEROUTLINE', 'NOTE', '2000']) assert.ok(result.result.markdown.includes(value), value)
+    // Outlines and snippets reach the prompt as the Markdown they are stored in.
+    for (const markdown of ['- 云依 CHAPTEROUTLINE\n- [ ] 收尾', '## **ACTOUTLINE**', '| 角色 | 备注 |\n| --- | --- |\n| 云依 | NOTE |']) assert.ok(result.result.markdown.includes(markdown), markdown)
     assert.equal(result.result.markdown.match(/KNOWLEDGE/g).length, 1)
-    assert.deepEqual(f.queries[0].where.chapter, { novelId: 'novel', novel: { ownerId: 'owner' } })
+    assert.deepEqual(f.queries[0].where, { id: 'chapter', novelId: 'novel', novel: { ownerId: 'owner' } })
 })
 
 test('virtual continuation uses the same label/full-summary expansion as the panel', async () => {
     const f = fixture()
-    f.input.contentSelection.options.scene.treatAs = 'summary'
-    f.prompt.messages = [{ role: 'user', content: '{{ inputs["资料"].scene.value }}' }]
-    const result = await f.compose({ contentSelection: { 资料: [{ kind: 'label', labelId: 'label' }, { kind: 'scene', sceneId: 'scene' }] } })
-    assert.equal(result.result.markdown.match(/SUMMARY/g).length, 1)
+    f.input.contentSelection.options.chapter.treatAs = 'summary'
+    f.prompt.messages = [{ role: 'user', content: '{{ inputs["资料"].manuscript }}' }]
+    const result = await f.compose({ contentSelection: { 资料: [{ kind: 'label', labelId: 'label' }, { kind: 'chapter', chapterId: 'chapter' }] } })
+    assert.equal(result.result.markdown.match(/\bSUMMARY\b/g).length, 1)
     assert.doesNotMatch(result.result.markdown, /BEFORE|AFTER/)
 })
 
@@ -88,11 +93,11 @@ test('content search targets can be passed directly to virtual continuation inpu
     const prisma = { novel: { findFirst: async () => novel } }
     const selections = []
     for (const [kind, query] of [
-        ['full_novel', 'Book'], ['act', 'ACT'], ['chapter', 'CHAPTER'], ['scene', 'CHAPTER'],
+        ['full_novel', 'Book'], ['act', 'ACT'], ['chapter', 'CHAPTER'],
         ['act_outline', 'ACT'], ['chapter_outline', 'CHAPTER'], ['snippet', 'SNIPPET'],
         ['term', '云依'], ['label', 'Label'], ['term_tag', 'main'],
     ]) {
-        const result = await searchContent({ prisma, ownerId: 'owner', workspaceRoot: directory }, { novelId: 'novel', query, kinds: [kind] })
+        const result = await searchContent({ prisma, ownerId: 'owner', novelId: 'novel', workspaceRoot: directory }, { query, kinds: [kind] })
         assert.equal(result.items.length, 1, kind)
         selections.push(result.items[0].target)
     }
@@ -108,13 +113,13 @@ test('virtual continuation applies inclusion policy to manual, detected and aggr
         { id: 'term', title: '云依', categoryId: 'characters', aiContextPolicy: 'never', tags: ['main'], description: 'NEVER_KNOWLEDGE' },
         { id: 'always', title: '白帝', categoryId: 'characters', aiContextPolicy: 'always', description: 'ALWAYS_KNOWLEDGE' },
     ] }) })
-    for (const expression of ['instruction.terms.value', 'inputs["资料"].term.value', 'inputs["资料"].termTag.value', 'inputs["资料"].value', 'termsfrom(scene.chapterOutline).value', 'termsfrom().value']) {
+    for (const expression of ['terms(instruction)', 'terms(inputs["资料"])', 'inputs["资料"].all', 'terms(chapter.outline)', 'terms()']) {
         f.prompt.messages = [{ role: 'user', content: `{{ ${expression} }}` }]
         const result = await f.compose({ contentSelection: { 资料: [{ kind: 'term', termId: 'term' }, { kind: 'term_tag', tag: 'main' }] } })
         assert.match(result.result.markdown, /ALWAYS_KNOWLEDGE/, expression)
         assert.doesNotMatch(result.result.markdown, /NEVER_KNOWLEDGE/, expression)
     }
-    f.prompt.messages = [{ role: 'user', content: '{{ scene.chapterOutline }}' }]
+    f.prompt.messages = [{ role: 'user', content: '{{ chapter.outline }}' }]
     const plain = await f.compose()
     assert.match(plain.result.markdown, /云依/)
     assert.doesNotMatch(plain.result.markdown, /ALWAYS_KNOWLEDGE|NEVER_KNOWLEDGE/)
@@ -124,11 +129,11 @@ test('missing inputs are reported before generation; invalid, disabled and forei
     const f = fixture()
     assert.deepEqual((await f.compose()).result.missingInputs, ['资料', '字数'])
     assert.equal((await f.compose({ checkbox: { 字数: true } })).ok, false)
-    assert.equal((await f.compose({ contentSelection: { 资料: [{ kind: 'scene', sceneId: 'foreign-scene' }] } })).ok, false)
-    f.input.contentSelection.options.scene.enabled = false
-    assert.equal((await f.compose({ contentSelection: { 资料: [{ kind: 'scene', sceneId: 'scene' }] } })).ok, false)
+    assert.equal((await f.compose({ contentSelection: { 资料: [{ kind: 'chapter', chapterId: 'foreign-chapter' }] } })).ok, false)
+    f.input.contentSelection.options.chapter.enabled = false
+    assert.equal((await f.compose({ contentSelection: { 资料: [{ kind: 'chapter', chapterId: 'chapter' }] } })).ok, false)
     assert.throws(() => parseContinuationInputs({ contentSelection: { 资料: [{ kind: 'chapter' }] } }))
-    f.prompt.category = 'ai_chat'
+    f.prompt.category = 'component'
     assert.equal((await f.compose()).ok, false)
 })
 
@@ -136,10 +141,10 @@ test('required checks ignore unreferenced inputs of every type, including templa
     const f = fixture()
     const checkbox = createPromptCheckboxInput(); checkbox.name = 'Planning'; checkbox.required = true
     f.prompt.inputs.push(checkbox)
-    f.prompt.messages = [{ role: 'user', content: '{{ inputs["字数"].value }}' }]
+    f.prompt.messages = [{ role: 'user', content: '{{ inputs["字数"] }}' }]
     assert.deepEqual((await f.compose()).result.missingInputs, ['字数'])
     assert.deepEqual((await f.compose({ custom: { 字数: { text: '2000' } } })).result.missingInputs, [])
-    f.prompt.messages = [{ role: 'user', content: '{{ scene.text }}' }]
+    f.prompt.messages = [{ role: 'user', content: '{{ chapter.textBefore }}' }]
     assert.deepEqual((await f.compose()).result.missingInputs, [])
     f.prompt.messages = []
     assert.deepEqual((await f.compose()).result.missingInputs, [])
@@ -154,8 +159,8 @@ test('required checks follow nested includes and normalize names without checkin
     f.db.prompt.findMany = async () => [
         f.prompt,
         component('Outer', '{%- include "inner" %}'),
-        component('Inner', '{{ inputs["字数"].value }}{% if inputs.planning.value %}Plan{% endif %}'),
-        component('Unrelated', '{{ inputs["资料"].value }}'),
+        component('Inner', '{{ inputs["字数"] }}{% if inputs.planning %}Plan{% endif %}'),
+        component('Unrelated', '{{ inputs["资料"].all }}'),
     ]
     assert.deepEqual((await f.compose()).result.missingInputs, ['字数', 'Planning'])
     assert.deepEqual((await f.compose({ custom: { 字数: { text: '2000' } }, checkbox: { Planning: true } })).result.missingInputs, [])
@@ -177,8 +182,8 @@ test('virtual continuation inherits all three input types and defaults from nest
     f.prompt.messages = [{ role: 'user', content: '{% include "Outer" %}' }]
     f.db.prompt.findMany = async () => [
         f.prompt,
-        component('Outer', [checkbox, unused], '{{ inputs["测试"].value }}{% include "Inner" %}'),
-        component('Inner', [f.input, custom], '{{ inputs["字数"].value }}\n{{ inputs["资料"].value }}'),
+        component('Outer', [checkbox, unused], '{% if inputs["测试"] %}ENABLED{% endif %}{% include "Inner" %}'),
+        component('Inner', [f.input, custom], '{{ inputs["字数"] }}\n{{ inputs["资料"].all }}'),
     ]
     const defaults = await f.compose()
     assert.equal(defaults.ok, true)
@@ -192,7 +197,7 @@ test('virtual continuation inherits all three input types and defaults from nest
     }))
     assert.equal(result.ok, true)
     assert.match(result.result.markdown, /AUTHOR TEXT/)
-    assert.match(result.result.markdown, /云依 NOTE/)
+    assert.match(result.result.markdown, /\| 云依 \| NOTE \|/)
     assert.doesNotMatch(result.result.markdown, /ENABLED|WRITING RULE/)
     assert.deepEqual(result.result.missingInputs, ['测试'])
     const byId = await f.compose({ custom: { 字数: { dropdownOptionIds: ['opt'] } }, checkbox: { 测试: true } })
@@ -205,8 +210,8 @@ test('virtual continuation inherits all three input types and defaults from nest
 
 test('input conflicts use root definitions first, then the first recursively included component', async () => {
     const f = fixture()
-    const root = createPromptCheckboxInput(); root.name = 'Choice'
-    root.checkbox = { defaultChecked: true, displayName: 'ROOT' }
+    const root = createPromptInput(); root.name = 'Choice'
+    root.custom.defaultContent.text = 'ROOT'
     const choice = (text) => {
         const input = createPromptInput(); input.name = ' choice '; input.required = true
         input.custom.defaultContent.text = text
@@ -214,14 +219,14 @@ test('input conflicts use root definitions first, then the first recursively inc
     }
     const component = (name, inputs, content) => ({ id: name, name, category: 'component', inputs, messages: [{ role: 'assistant', content }] })
     const outer = component('Outer', [], '{% include "Inner" %}')
-    const inner = component('Inner', [choice('INNER')], '{{ inputs.Choice.value }}')
-    const later = component('Later', [choice('LATER')], '{{ inputs.Choice.value }}')
-    const unrelated = component('Unrelated', [choice('UNRELATED')], '{{ inputs.Choice.value }}')
+    const inner = component('Inner', [choice('INNER')], '{{ inputs.Choice }}')
+    const later = component('Later', [choice('LATER')], '{{ inputs.Choice }}')
+    const unrelated = component('Unrelated', [choice('UNRELATED')], '{{ inputs.Choice }}')
     f.prompt.inputs = [root]
     f.prompt.messages = [{ role: 'user', content: '{% include "Outer" %}|{% include "Later" %}' }]
     f.db.prompt.findMany = async () => [unrelated, later, f.prompt, inner, outer]
     assert.equal((await f.compose()).result.markdown, '## user\n\nROOT|ROOT\n')
-    assert.equal((await f.compose({ custom: { Choice: { text: 'Wrong type' } } })).ok, false)
+    assert.equal((await f.compose({ checkbox: { Choice: true } })).ok, false)
     f.prompt.inputs = []
     assert.equal((await f.compose()).result.markdown, '## user\n\nINNER|INNER\n')
     const empty = await f.compose({ custom: { CHOICE: {} } })
@@ -236,12 +241,12 @@ test('content selections deduplicate every target kind without merging different
     const targets = [
         { kind: 'full_novel' }, { kind: 'act', actNumber: 1 }, { kind: 'act_outline', actNumber: 1 },
         { kind: 'chapter', chapterId: 'same-id' }, { kind: 'chapter_outline', chapterId: 'same-id' },
-        { kind: 'scene', sceneId: 'same-id' }, { kind: 'snippet', snippetId: 'same-id' },
+        { kind: 'snippet', snippetId: 'same-id' },
         { kind: 'term', termId: 'same-id' }, { kind: 'label', labelId: 'same-id' }, { kind: 'term_tag', tag: 'same-id' },
     ]
     const repeated = [...targets, ...targets.map((target) => Object.fromEntries(Object.entries(target).reverse()))]
     assert.deepEqual(deduplicateContentSelections(repeated), targets)
-    assert.equal(repeated.length, 20)
+    assert.equal(repeated.length, 18)
 })
 
 test('content selection deduplication precedes single-select validation and does not cross inputs', async () => {
@@ -249,7 +254,7 @@ test('content selection deduplication precedes single-select validation and does
     const second = createPromptContentSelectionInput(); second.name = 'Other'
     f.prompt.inputs = [f.input, second]
     f.input.contentSelection.allowMultiple = false
-    f.prompt.messages = [{ role: 'user', content: '{{ inputs["资料"].value }}\n{{ inputs["Other"].value }}' }]
+    f.prompt.messages = [{ role: 'user', content: '{{ inputs["资料"].all }}\n{{ inputs["Other"].all }}' }]
     const snippet = { kind: 'snippet', snippetId: 'snippet' }
     const duplicate = [snippet, { snippetId: 'snippet', kind: 'snippet' }]
     const result = await f.compose(parseContinuationInputs({ contentSelection: { 资料: duplicate } }))
@@ -258,7 +263,7 @@ test('content selection deduplication precedes single-select validation and does
     assert.equal(result.result.markdown.match(/NOTE/g).length, 1)
     const acrossInputs = await f.compose({ contentSelection: { 资料: duplicate, Other: duplicate } })
     assert.equal(acrossInputs.result.markdown.match(/NOTE/g).length, 2)
-    assert.equal((await f.compose({ contentSelection: { 资料: [...duplicate, { kind: 'scene', sceneId: 'scene' }] } })).ok, false)
+    assert.equal((await f.compose({ contentSelection: { 资料: [...duplicate, { kind: 'chapter', chapterId: 'chapter' }] } })).ok, false)
     f.input.contentSelection.options.snippet.enabled = false
     assert.equal((await f.compose({ contentSelection: { 资料: duplicate } })).ok, false)
 })
@@ -273,7 +278,7 @@ function customFixture() {
     ]
     custom.custom.defaultContent = { dropdownOptionIds: ['short'], text: 'DEFAULT TEXT' }
     f.prompt.inputs = [custom]
-    f.prompt.messages = [{ role: 'user', content: '{{ inputs["字数"].value }}' }]
+    f.prompt.messages = [{ role: 'user', content: '{{ inputs["字数"] }}' }]
     return { ...f, custom }
 }
 
@@ -330,19 +335,18 @@ test('the input contract rejects final strings, checkbox strings and unrecognize
     ]) assert.throws(() => parseContinuationInputs(inputs))
 })
 
-test('checkbox defaults, explicit false, display labels and required checks match the panel', async () => {
+test('checkbox defaults, explicit false and required checks match the panel', async () => {
     const f = fixture()
     const checkbox = createPromptCheckboxInput()
     checkbox.name = 'Planning'; checkbox.required = true
     checkbox.checkbox = { displayName: 'Think first', defaultChecked: true }
     f.prompt.inputs = [checkbox]
-    f.prompt.messages = [{ role: 'user', content: '{% if inputs["Planning"].value %}{{ inputs["Planning"].value }}{% else %}NO PLANNING{% endif %}' }]
-    assert.equal((await f.compose()).result.markdown, '## user\n\nThink first\n')
+    f.prompt.messages = [{ role: 'user', content: '{% if inputs["Planning"] %}PLANNING{% else %}NO PLANNING{% endif %}' }]
+    assert.equal((await f.compose()).result.markdown, '## user\n\nPLANNING\n')
     const unchecked = await f.compose(parseContinuationInputs({ checkbox: { Planning: false } }))
     assert.equal(unchecked.result.markdown, '## user\n\nNO PLANNING\n')
     assert.deepEqual(unchecked.result.missingInputs, ['Planning'])
-    checkbox.checkbox.displayName = ''
-    assert.equal((await f.compose({ checkbox: { Planning: true } })).result.markdown, '## user\n\nPlanning\n')
+    assert.equal((await f.compose({ checkbox: { Planning: true } })).result.markdown, '## user\n\nPLANNING\n')
     checkbox.checkbox.defaultChecked = false
     checkbox.required = false
     assert.deepEqual((await f.compose()).result.missingInputs, [])
@@ -351,8 +355,8 @@ test('checkbox defaults, explicit false, display labels and required checks matc
 test('content selection respects cardinality, term categories, archived terms and clearing', async () => {
     const f = fixture()
     f.prompt.inputs = [f.input]
-    f.prompt.messages = [{ role: 'user', content: '{{ inputs["资料"].value }}' }]
-    const selections = [{ kind: 'scene', sceneId: 'scene' }, { kind: 'snippet', snippetId: 'snippet' }]
+    f.prompt.messages = [{ role: 'user', content: '{{ inputs["资料"].all }}' }]
+    const selections = [{ kind: 'chapter', chapterId: 'chapter' }, { kind: 'snippet', snippetId: 'snippet' }]
     assert.equal((await f.compose({ contentSelection: { 资料: selections } })).ok, true)
     f.input.contentSelection.allowMultiple = false
     assert.equal((await f.compose({ contentSelection: { 资料: selections } })).ok, false)
@@ -379,12 +383,19 @@ test('panel snapshots preserve the structured input state and compose to the sam
 test('initial handoff writes the saved configuration and current draft', async (t) => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'onw-handoff-'))
     t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
-    const snapshot = { promptName: 'Writer', instruction: 'Write', inputDefinitions: [], inputs: {}, messages: [{ role: 'system', content: 'STYLE' }, { role: 'user', content: 'CONTEXT' }], modelGroupIds: [], missingInputs: ['资料'] }
-    const draft = { panelId: 'panel', novelId: 'novel', chapterId: 'chapter', sceneId: 'scene', codexSessionId: 'session', content: 'AUTHOR DRAFT', planning: 'PLAN', updatedAt: new Date(), promptSnapshotJson: JSON.stringify(snapshot) }
+    const snapshot = { promptName: 'Writer', instruction: 'Write', inputDefinitions: [], inputs: {}, messages: [{ role: 'system', content: 'STYLE' }, { role: 'user', content: 'CONTEXT' }], modelRefs: [{ connectionId: 'c', modelId: 'gpt-x' }], missingInputs: ['资料'] }
+    const draft = { panelId: 'panel', novelId: 'novel', chapterId: 'chapter', agentSessionId: 'session', content: 'AUTHOR DRAFT', planning: 'PLAN', updatedAt: new Date(), promptSnapshotJson: JSON.stringify(snapshot) }
     const queries = []
     const { prepareContinuationHandoff } = load('lib/server/continuation-handoff.ts', {
-        '@/lib/db': { prisma: { sceneContinuationDraft: { findFirst: async (query) => { queries.push(query); return draft } }, aiModelGroup: { findMany: async () => [] } } },
-        '@/lib/server/codex-session-workspace': { ensureCodexSessionWorkspace: async () => directory },
+        '@/lib/db': { prisma: { continuationDraft: { findFirst: async (query) => { queries.push(query); return draft } } } },
+        '@/lib/server/agent-session-workspace': { ensureAgentSessionWorkspace: async () => directory },
+        '@/lib/server/model-runner': {
+            describeBoundModels: async (ownerId, refs) => {
+                assert.equal(ownerId, 'owner')
+                assert.deepEqual(refs, snapshot.modelRefs)
+                return [{ model: 'c:gpt-x', name: 'GPT-X · Relay' }]
+            },
+        },
     })
     const first = await prepareContinuationHandoff({ ownerId: 'owner', sessionId: 'session', novelId: 'novel', panelId: 'panel' })
     const firstPath = path.join(directory, 'artifacts', first.fileNames[0])
@@ -392,28 +403,36 @@ test('initial handoff writes the saved configuration and current draft', async (
         ...snapshot.messages,
         { role: 'assistant', content: '<Planning>\nPLAN\n</Planning>\n\n<Content>\nAUTHOR DRAFT\n</Content>' },
     ])
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(directory, 'artifacts', first.fileNames[1]))).missingInputs, ['资料'])
-    assert.match(first.instruction, /panelId=panel/)
-    assert.deepEqual(queries[0].where, { panelId: 'panel', codexSessionId: 'session', novelId: 'novel', novel: { ownerId: 'owner' } })
+    const attachment = JSON.parse(fs.readFileSync(path.join(directory, 'artifacts', first.fileNames[1])))
+    assert.deepEqual(attachment.missingInputs, ['资料'])
+    assert.deepEqual(attachment.models, [{ model: 'c:gpt-x', name: 'GPT-X · Relay' }])
+    assert.equal(Object.hasOwn(attachment, 'modelRefs'), false)
+    assert.match(first.instruction, /panelId=panel, chapterId=chapter\./)
+    assert.equal(attachment.chapterId, 'chapter')
+    assert.deepEqual(queries[0].where, { panelId: 'panel', agentSessionId: 'session', novelId: 'novel', novel: { ownerId: 'owner' } })
 })
 
 test('handoff refuses a missing or unrelated panel instead of running without its context', async () => {
-    const { prepareContinuationHandoff } = load('lib/server/continuation-handoff.ts', { '@/lib/db': { prisma: { sceneContinuationDraft: { findFirst: async () => null } } }, '@/lib/server/codex-session-workspace': {} })
+    const { prepareContinuationHandoff } = load('lib/server/continuation-handoff.ts', { '@/lib/db': { prisma: { continuationDraft: { findFirst: async () => null } } }, '@/lib/server/agent-session-workspace': {}, '@/lib/server/model-runner': {} })
     await assert.rejects(prepareContinuationHandoff({ ownerId: 'owner', sessionId: 'session', novelId: 'novel', panelId: 'foreign' }), /no prompt snapshot/)
 })
 
 test('creating a continuation session only links a saved panel; repeated handoff opens its existing session', async () => {
     let created = 0
     let linked = null
-    const saved = { id: 'session', category: 'scene_continuation', continuationPanelId: 'panel', messagesJson: '[]', draftArtifactsJson: '[]', draftAttachmentsJson: '[]', draftContent: '', createdAt: new Date(), updatedAt: new Date() }
+    const saved = { id: 'session', category: 'chapter_continuation', continuationPanelId: 'panel', messagesJson: '[]', draftArtifactsJson: '[]', draftAttachmentsJson: '[]', draftContent: '', createdAt: new Date(), updatedAt: new Date() }
     const db = {
-        novel: { findFirst: async () => ({ id: 'novel', codexSessionAutoCleanup: false }) },
-        codexConnection: { findFirst: async () => null },
-        sceneContinuationDraft: { findFirst: async () => ({ panelId: 'panel', codexSessionId: linked }), update: async ({ data }) => { linked = data.codexSessionId } },
-        codexSession: { create: async ({ data }) => { created++; return { ...saved, ...data, id: 'session' } }, findFirst: async () => saved },
+        novel: { findFirst: async () => ({ id: 'novel', agentSessionAutoCleanup: false }) },
+        continuationDraft: { findFirst: async () => ({ panelId: 'panel', agentSessionId: linked }), update: async ({ data }) => { linked = data.agentSessionId } },
+        agentSession: { create: async ({ data }) => { created++; return { ...saved, ...data, id: 'session' } }, findFirst: async () => saved },
     }
-    const route = load('app/api/novels/[id]/codex/sessions/route.ts', { '@/lib/auth': { getCurrentUser: async () => ({ userId: 'owner' }) }, '@/lib/db': { getPrismaClient: () => db } }, true)
-    const request = () => route.POST(new Request('http://localhost/sessions', { method: 'POST', body: JSON.stringify({ category: 'scene_continuation', panelId: 'panel' }) }), { params: Promise.resolve({ id: 'novel' }) })
+    const route = load('app/api/novels/[id]/agent/sessions/route.ts', {
+        '@/lib/auth': { getCurrentUser: async () => ({ userId: 'owner' }) },
+        '@/lib/db': { getPrismaClient: () => db },
+        '@/lib/server/agent/connection-admin': { AgentConnectionError: class extends Error {} },
+        '@/lib/server/agent/connections': { resolveNewSessionModel: async () => null },
+    }, true)
+    const request = () => route.POST(new Request('http://localhost/sessions', { method: 'POST', body: JSON.stringify({ category: 'chapter_continuation', panelId: 'panel' }) }), { params: Promise.resolve({ id: 'novel' }) })
     const first = await request()
     assert.equal(first.status, 201)
     assert.equal((await first.json()).session.continuationPanelId, 'panel')
@@ -424,20 +443,22 @@ test('creating a continuation session only links a saved panel; repeated handoff
     assert.equal(created, 1)
 })
 
-test('deleting a Codex session detaches its panel while retaining the draft', async () => {
-    const draft = { codexSessionId: 'session', content: 'KEEP AUTHOR DRAFT' }
-    const { deleteCodexSession } = load('lib/server/codex-session-deletion.ts', {
+test('deleting an Agent session detaches its panel while retaining the draft', async () => {
+    const draft = { agentSessionId: 'session', content: 'KEEP AUTHOR DRAFT' }
+    const { deleteAgentSession } = load('lib/server/agent-session-deletion.ts', {
         '@/lib/db': { prisma: {
-            codexSession: { findFirst: async () => ({ id: 'session', ownerId: 'owner' }), deleteMany: async () => ({ count: 1 }) },
-            sceneEdit: { updateMany: async () => ({ count: 0 }) },
-            sceneContinuationDraft: { updateMany: async ({ data }) => Object.assign(draft, data) },
+            agentSession: { findFirst: async () => ({ id: 'session', ownerId: 'owner' }), deleteMany: async () => ({ count: 1 }) },
+            manuscriptEdit: { findMany: async () => [] },
+            continuationDraft: { updateMany: async ({ data }) => Object.assign(draft, data) },
         } },
-        '@/lib/server/codex-app-server': { interruptAndWaitForActiveCodexRun: async () => {} },
-        '@/lib/server/codex-session-workspace': { deleteCodexSessionWorkspace: async () => {} },
+        '@/lib/server/agent/runtime': { stopAgentRun: async () => false, releaseAgentSession: async () => {} },
+        '@/lib/server/agent/paths': { deleteAgentSessionState: async () => {} },
+        '@/lib/server/agent-session-workspace': { deleteAgentSessionWorkspace: async () => {} },
         '@/lib/server/image-gc': { scheduleImageGcSweep() {} },
+        '@/lib/server/manuscript-edit-actions': { resolveManuscriptEdits: async () => assert.fail('the session left nothing to undo') },
     })
-    assert.equal(await deleteCodexSession('owner', 'session'), true)
-    assert.equal(draft.codexSessionId, null)
+    assert.deepEqual(await deleteAgentSession('owner', 'session'), { undoneEdits: 0, keptEdits: 0, chapters: [] })
+    assert.equal(draft.agentSessionId, null)
     assert.equal(draft.content, 'KEEP AUTHOR DRAFT')
 })
 
@@ -446,89 +467,99 @@ test('continuation sends artifacts only on its first turn; later turns and steer
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'onw-handoff-turns-'))
     t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
     const now = new Date()
-    let row = { id: 'session', ownerId: 'owner', novelId: 'novel', category: 'scene_continuation', continuationPanelId: 'panel', status: 'idle', composerMode: 'default', messagesJson: '[]', draftAttachmentsJson: '[]', draftArtifactsJson: '[]', createdAt: now, updatedAt: now }
-    const snapshot = { promptName: 'Writer', instruction: 'Write', inputDefinitions: [], inputs: {}, messages: [{ role: 'system', content: 'FROZEN STYLE' }], modelGroupIds: [], missingInputs: [] }
-    const draft = { panelId: 'panel', novelId: 'novel', chapterId: 'chapter', sceneId: 'scene', content: 'INITIAL DRAFT', planning: '', updatedAt: now, promptSnapshotJson: JSON.stringify(snapshot) }
+    let row = { id: 'session', ownerId: 'owner', novelId: 'novel', category: 'chapter_continuation', continuationPanelId: 'panel', status: 'idle', messagesJson: '[]', draftAttachmentsJson: '[]', draftArtifactsJson: '[]', createdAt: now, updatedAt: now }
+    const snapshot = { promptName: 'Writer', instruction: 'Write', inputDefinitions: [], inputs: {}, messages: [{ role: 'system', content: 'FROZEN STYLE' }], modelRefs: [], missingInputs: [] }
+    const draft = { panelId: 'panel', novelId: 'novel', chapterId: 'chapter', content: 'INITIAL DRAFT', planning: '', updatedAt: now, promptSnapshotJson: JSON.stringify(snapshot) }
     let handoffs = 0
     const db = {
-        codexSession: {
+        agentSession: {
             findFirst: async () => row,
             updateMany: async ({ data }) => { row = { ...row, ...data }; return { count: 1 } },
             update: async ({ data }) => { row = { ...row, ...data }; return row },
         },
-        sceneContinuationDraft: { findFirst: async () => { handoffs++; return draft } },
-        aiModelGroup: { findMany: async () => [] },
+        continuationDraft: { findFirst: async () => { handoffs++; return draft } },
     }
     const calls = [], steers = []
     const mocks = {
         '@/lib/auth': { getCurrentUser: async () => ({ userId: 'owner' }) },
         '@/lib/db': { prisma: db, getPrismaClient: () => db },
-        '@/lib/server/codex-session-workspace': { ensureCodexSessionWorkspace: async () => directory, getCodexSessionWorkspacePath: () => directory },
-        '@/lib/server/codex-session-skills': {
-            CodexSkillUnavailableError: class extends Error {},
-            resolveCodexSessionSkillReferences: async () => [], rewriteCodexSkillReferences: (content) => content,
+        '@/lib/server/agent-session-workspace': { ensureAgentSessionWorkspace: async () => directory, getAgentSessionWorkspacePath: () => directory },
+        '@/lib/server/agent-session-skills': {
+            AgentSkillUnavailableError: class extends Error {},
+            resolveAgentSessionSkillReferences: async () => [], rewriteAgentSkillReferences: (content) => content,
         },
-        '@/lib/server/codex-app-server': {
-            reserveActiveCodexRun: () => ({}), finishActiveCodexRun: () => {}, isCodexRunInterruptedError: () => false,
-            runNovelCodexTurn: async (input) => { calls.push(input); return { status: 'completed', threadId: 'thread', assistantMessages: [{ id: `reply-${calls.length}`, content: 'Received.', createdAt: now.toISOString() }] } },
-            steerActiveCodexRun: async (input) => { steers.push(input) },
+        '@/lib/server/agent/runtime': {
+            reserveAgentRun: () => ({}), finishAgentRun: () => {}, AgentRunStoppedError: class extends Error {},
+            runAgentPrompt: async (input) => {
+                calls.push(input)
+                input.messages.push({ id: `reply-${calls.length}`, role: 'assistant', content: 'Received.', createdAt: now.toISOString() })
+                return { recorder: { contextWindow: null }, connectionId: 'connection' }
+            },
+            steerAgentRun: async (input) => { steers.push(input); return true },
         },
-        ...Object.fromEntries(['storage', 'codex-assistant-text', 'codex-live-messages', 'codex-message-projection'].map((name) => [`@/lib/server/${name}`, jiti(`@/lib/server/${name}`)])),
+        '@/lib/server/agent/resources': { expandAgentSkillReferences: async (content) => content },
+        '@/lib/server/model-runner': { describeBoundModels: async () => [] },
+        ...Object.fromEntries(['storage', 'agent-artifact-files', 'agent-assistant-text', 'agent-live-messages', 'agent-message-projection', 'agent/sse-heartbeat'].map((name) => [`@/lib/server/${name}`, jiti(`@/lib/server/${name}`)])),
     }
     mocks['@/lib/server/continuation-handoff'] = load('lib/server/continuation-handoff.ts', mocks)
-    const route = load('app/api/codex/sessions/[id]/messages/route.ts', mocks, true)
+    const route = load('app/api/agent/sessions/[id]/messages/route.ts', mocks, true)
     const send = async (content, artifactFiles = []) => {
         const response = await route.POST(new Request('http://localhost/messages', { method: 'POST', body: JSON.stringify({ messageId: `message-${calls.length}`, content, artifactFiles }) }), { params: Promise.resolve({ id: 'session' }) })
         assert.equal(response.status, 200)
         assert.doesNotMatch(await response.text(), /event: error/)
     }
-    const codexTask = 'Check the prompt for missing inputs'
-    await send(codexTask)
+    const agentTask = 'Check the prompt for missing inputs'
+    await send(agentTask)
     const files = JSON.parse(row.messagesJson).find((message) => message.role === 'user').jsonArtifacts
     assert.equal(files.length, 2)
-    assert.match(calls[0].prompt, /panelId=panel/)
-    assert.ok(calls[0].prompt.startsWith(codexTask))
-    assert.ok(calls[0].prompt.includes(files[0]))
+    assert.match(calls[0].text, /panelId=panel/)
+    assert.ok(calls[0].text.startsWith(agentTask))
+    assert.ok(calls[0].text.includes(files[0]))
     const markdownPath = path.join(directory, 'artifacts', files[0])
-    assert.ok(!fs.readFileSync(markdownPath, 'utf8').includes(codexTask))
+    assert.ok(!fs.readFileSync(markdownPath, 'utf8').includes(agentTask))
     assert.deepEqual(parseLlmConversation(fs.readFileSync(markdownPath, 'utf8')).map((message) => message.role), ['system', 'assistant'])
-    fs.writeFileSync(markdownPath, 'CODEX EDIT')
+    fs.writeFileSync(markdownPath, 'AGENT EDIT')
     draft.content = 'AUTHOR EDIT'
     await send('Improve the dialogue')
-    assert.equal(calls[1].prompt, 'Improve the dialogue')
-    assert.equal(calls[1].codexThreadId, 'thread')
+    assert.equal(calls[1].text, 'Improve the dialogue')
     assert.deepEqual(JSON.parse(row.messagesJson).filter((message) => message.role === 'user')[1].jsonArtifacts, [])
     fs.writeFileSync(path.join(directory, 'artifacts', 'manual.md'), 'AUTHOR NOTES')
     await send('Use my notes', ['manual.md'])
-    assert.match(calls[2].prompt, /artifacts\/manual.md/)
-    assert.doesNotMatch(calls[2].prompt, /continuation-|panelId=/)
-    const steer = load('app/api/codex/sessions/[id]/steer/route.ts', mocks, true)
+    assert.match(calls[2].text, /artifacts\/manual.md/)
+    assert.doesNotMatch(calls[2].text, /continuation-|panelId=/)
+    // A link to the panel tells Agent where the result goes.
+    await send('写完[续写](continuation:chapter:panel)')
+    assert.equal(calls[3].text, '写完续写 (continuation panel — write your result here with set_continuation_draft: panelId=panel, chapterId=chapter)')
+    const steer = load('app/api/agent/sessions/[id]/steer/route.ts', mocks, true)
     row.status = 'running'
     const response = await steer.POST(new Request('http://localhost/steer', { method: 'POST', body: JSON.stringify({ content: 'Keep the ending', artifactFiles: ['manual.md'] }) }), { params: Promise.resolve({ id: 'session' }) })
     assert.equal(response.status, 200)
-    assert.equal(steers[0].message, 'Keep the ending')
-    assert.deepEqual(steers[0].artifactFiles, ['manual.md'])
+    assert.equal(steers[0].event.content, 'Keep the ending')
+    assert.deepEqual(steers[0].event.jsonArtifacts, ['manual.md'])
+    assert.match(steers[0].text, /artifacts\/manual.md/)
     assert.equal(handoffs, 1)
-    assert.equal(fs.readFileSync(markdownPath, 'utf8'), 'CODEX EDIT')
+    assert.equal(fs.readFileSync(markdownPath, 'utf8'), 'AGENT EDIT')
     assert.deepEqual(fs.readdirSync(path.join(directory, 'artifacts')).sort(), [...files, 'manual.md'].sort())
 })
 
 test('linked continuation configuration is immutable while its draft remains editable', async () => {
-    const row = { panelId: 'panel', novelId: 'novel', sceneId: 'scene', chapterId: 'chapter', codexSessionId: 'session', promptSnapshotJson: '{"instruction":"ORIGINAL"}', content: 'BEFORE', planning: '', createdAt: new Date(), updatedAt: new Date() }
+    const row = { panelId: 'panel', novelId: 'novel', chapterId: 'chapter', agentSessionId: 'session', promptSnapshotJson: '{"instruction":"ORIGINAL"}', content: 'BEFORE', planning: '', createdAt: new Date(), updatedAt: new Date() }
     let saves = 0
     const route = load('app/api/continuation-drafts/[panelId]/route.ts', {
         '@/lib/auth': { getCurrentUser: async () => ({ userId: 'owner' }) },
         '@/lib/db': { prisma: {
-            novel: { findFirst: async () => ({ id: 'novel' }) }, scene: { findFirst: async () => ({ id: 'scene' }) },
-            sceneContinuationDraft: { findUnique: async () => row, upsert: async ({ update }) => { saves++; Object.assign(row, update); return row } },
+            novel: { findFirst: async () => ({ id: 'novel' }) }, chapter: { findFirst: async () => ({ id: 'chapter' }) },
+            continuationDraft: { findUnique: async () => row, upsert: async ({ update }) => { saves++; Object.assign(row, update); return row } },
         } },
         '@/lib/server/continuation-draft': { serializeContinuationDraft: (draft) => draft },
     }, true)
-    const save = (extra) => route.PUT(new Request('http://localhost/draft', { method: 'PUT', body: JSON.stringify({ novelId: 'novel', sceneId: 'scene', chapterId: 'chapter', content: 'AFTER', planning: 'NEW PLAN', ...extra }) }), { params: Promise.resolve({ panelId: 'panel' }) })
+    const save = (extra) => route.PUT(new Request('http://localhost/draft', { method: 'PUT', body: JSON.stringify({ novelId: 'novel', chapterId: 'chapter', content: 'AFTER', planning: 'NEW PLAN', reasoning: 'WHY', ...extra }) }), { params: Promise.resolve({ panelId: 'panel' }) })
     assert.equal((await save({ promptSnapshotJson: '{"instruction":"CHANGED"}' })).status, 409)
     assert.equal(saves, 0)
     assert.equal((await save({})).status, 200)
     assert.equal(row.content, 'AFTER')
     assert.equal(row.planning, 'NEW PLAN')
+    // The run's reasoning is saved with the draft, so a reload of the panel still shows it.
+    assert.equal(row.reasoning, 'WHY')
     assert.equal(row.promptSnapshotJson, '{"instruction":"ORIGINAL"}')
 })

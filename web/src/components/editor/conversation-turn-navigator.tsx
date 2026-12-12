@@ -16,10 +16,13 @@ type ConversationTurnNavigatorProps = {
     activeIndex: number
     height: number
     onJump: (index: number) => void
+    /**
+     * For a conversation whose text runs to the left edge: the marks stay inside the margin and
+     * only that strip takes the pointer, so the text beside it can still be selected.
+     */
+    slim?: boolean
 }
 
-const BASE_MARK_WIDTH = 9
-const ACTIVE_MARK_WIDTH = 22
 const HOVER_MARK_WIDTH = 46
 const WAVE_RADIUS = 58
 
@@ -28,7 +31,10 @@ export function ConversationTurnNavigator({
     activeIndex,
     height,
     onJump,
+    slim = false,
 }: ConversationTurnNavigatorProps) {
+    const baseMarkWidth = slim ? 4 : 9
+    const activeMarkWidth = slim ? 8 : 22
     const t = useTranslations('editor.conversationNavigation')
     const [mouseY, setMouseY] = useState<number | null>(null)
     const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
@@ -68,7 +74,7 @@ export function ConversationTurnNavigator({
     return (
         <nav
             aria-label={t('label')}
-            className="pointer-events-auto absolute left-0 top-0 w-14 select-none"
+            className={cn('pointer-events-auto absolute left-0 top-0 select-none', slim ? 'w-4' : 'w-14')}
             style={{ height }}
             onMouseMove={updatePointer}
             onMouseLeave={() => {
@@ -80,10 +86,10 @@ export function ConversationTurnNavigator({
                 const position = markPositions[index] ?? 0
                 const distance = mouseY === null ? Number.POSITIVE_INFINITY : Math.abs(position - mouseY)
                 const influence = Math.max(0, 1 - distance / WAVE_RADIUS)
-                const waveWidth = BASE_MARK_WIDTH + (HOVER_MARK_WIDTH - BASE_MARK_WIDTH) * influence * influence
+                const waveWidth = baseMarkWidth + (HOVER_MARK_WIDTH - baseMarkWidth) * influence * influence
                 const width = index === hoveredIndex
                     ? HOVER_MARK_WIDTH
-                    : Math.max(index === activeIndex ? ACTIVE_MARK_WIDTH : BASE_MARK_WIDTH, waveWidth)
+                    : Math.max(index === activeIndex ? activeMarkWidth : baseMarkWidth, waveWidth)
                 const emphasized = index === hoveredIndex || index === activeIndex
 
                 return (
@@ -92,7 +98,7 @@ export function ConversationTurnNavigator({
                         type="button"
                         aria-label={t('jumpToTurn', { number: index + 1 })}
                         aria-current={index === activeIndex ? 'step' : undefined}
-                        className="group absolute left-0 flex h-5 w-14 -translate-y-1/2 items-center rounded-r-full outline-none"
+                        className={cn('group absolute left-0 flex h-5 -translate-y-1/2 items-center rounded-r-full outline-none', slim ? 'w-4' : 'w-14')}
                         style={{ top: position }}
                         onClick={() => onJump(index)}
                         onFocus={() => {
@@ -107,9 +113,11 @@ export function ConversationTurnNavigator({
                         <span
                             className={cn(
                                 'block h-[3px] rounded-r-full transition-[width,background-color,opacity] duration-100 ease-out',
-                                emphasized
+                                index === hoveredIndex || (emphasized && !slim)
                                     ? 'bg-foreground opacity-95'
-                                    : 'bg-muted-foreground/35 group-hover:bg-muted-foreground/60'
+                                    : emphasized
+                                        ? 'bg-muted-foreground/70'
+                                        : 'bg-muted-foreground/35 group-hover:bg-muted-foreground/60'
                             )}
                             style={{ width }}
                         />
@@ -119,7 +127,10 @@ export function ConversationTurnNavigator({
 
             {preview && (
                 <div
-                    className="pointer-events-none absolute left-14 z-50 w-[min(28rem,calc(100vw-8rem))] -translate-y-1/2 overflow-hidden rounded-2xl border border-border/80 bg-background/95 px-4 py-3 shadow-[0_18px_48px_-22px_rgba(15,23,42,0.55)] backdrop-blur-xl"
+                    className={cn(
+                        'pointer-events-none absolute z-50 w-[min(28rem,calc(100vw-8rem))] -translate-y-1/2 overflow-hidden rounded-2xl border border-border/80 bg-background/95 px-4 py-3 shadow-[0_18px_48px_-22px_rgba(15,23,42,0.55)] backdrop-blur-xl',
+                        slim ? 'left-16' : 'left-14'
+                    )}
                     style={{ top: previewTop }}
                 >
                     <div className="line-clamp-1 text-sm font-semibold leading-6 text-foreground">

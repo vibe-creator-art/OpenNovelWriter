@@ -3,7 +3,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/auth'
 import { isPresetAuthoringEnabled } from '@/lib/preset-authoring'
 import { normalizeSkillCategory } from '@/lib/skills'
-import { syncActiveCodexConnectionSkills } from '@/lib/server/codex-skill-sync'
 import {
     deleteSkill,
     DuplicateSkillNameError,
@@ -71,8 +70,6 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
             content,
             category,
         })
-        await syncActiveCodexConnectionSkills(user.userId)
-
         return NextResponse.json({ skill: toSkillDto(skill) })
     } catch (error) {
         console.error('Update skill error:', error)
@@ -102,8 +99,6 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         }
 
         const skill = await setSkillEnabled(user.userId, id, body.enabled)
-        await syncActiveCodexConnectionSkills(user.userId)
-
         return NextResponse.json({ skill: toSkillDto(skill) })
     } catch (error) {
         console.error('Toggle skill enabled error:', error)
@@ -121,7 +116,6 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
         const { id } = await params
         await deleteSkill(user.userId, id)
-        await syncActiveCodexConnectionSkills(user.userId)
         return NextResponse.json({ ok: true })
     } catch (error) {
         console.error('Delete skill error:', error)

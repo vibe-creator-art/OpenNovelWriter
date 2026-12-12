@@ -3,18 +3,18 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import {
-    Check,
     ChevronDown,
-    ChevronRight,
+    Copy,
     FolderOpen,
     List,
     MessageCircle,
     MoreVertical,
     PenLine,
     Plus,
-    Search,
     Sparkles,
-    X,
+    Trash2,
+    Upload,
+    Wand2,
     type LucideIcon,
 } from 'lucide-react'
 
@@ -25,8 +25,8 @@ import {
     type BuiltinSkillPreset,
     type Skill,
 } from '@/lib/api'
-import { normalizeSkillCategory, type SkillCategory } from '@/lib/skills'
-import { cn } from '@/lib/utils'
+import { findLibraryCleanupItems } from '@/lib/library-cleanup'
+import { isBuiltinSkillName, normalizeSkillCategory, type SkillCategory } from '@/lib/skills'
 import { Button } from '@/components/ui/button'
 import {
     DropdownMenu,
@@ -35,22 +35,44 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
-import { Separator } from '@/components/ui/separator'
-import { Textarea } from '@/components/ui/textarea'
-import { SkillPresetLibrarySection } from '@/components/editor/skills/skill-preset-library-section'
+import {
+    LIBRARY_CATEGORY_TONE,
+    LibraryChip,
+    LibraryChipButton,
+    LibraryDescriptionInput,
+    LibraryDetail,
+    LibraryDocEditor,
+    LibraryEmptyDetail,
+    LibraryHeader,
+    LibraryHeaderAction,
+    LibraryLayout,
+    LibraryLockMark,
+    LibraryPresetSource,
+    LibraryRow,
+    LibrarySaveStatus,
+    LibrarySection,
+    LibrarySectionEmpty,
+    LibrarySidebar,
+    LibrarySkeleton,
+    LibrarySwitch,
+    LibraryTitleInput,
+} from '@/components/editor/library/library-frame'
+import { LibraryCleanup, type LibraryCleanupEntry } from '@/components/editor/library/library-cleanup'
+import { LibraryPresetSection } from '@/components/editor/library/library-preset-section'
+import { PanelEmpty, PanelSearch } from '@/components/editor/panel-list'
+import { BuiltinSkillsSection } from '@/components/editor/skills/builtin-skills-section'
 import { SkillPresetPublishDialog } from '@/components/editor/skills/skill-preset-publish-dialog'
 import { SkillDirectoryBrowserDialog } from '@/components/editor/skills/skill-directory-browser-dialog'
 
 const CATEGORY_ITEMS: Array<{ id: SkillCategory; icon: LucideIcon; translationKey: string }> = [
-    { id: 'scene_continuation', icon: PenLine, translationKey: 'sceneContinuation' },
-    { id: 'scene_action', icon: List, translationKey: 'sceneAction' },
+    { id: 'chapter_continuation', icon: PenLine, translationKey: 'chapterContinuation' },
+    { id: 'chapter_action', icon: List, translationKey: 'chapterAction' },
     { id: 'ai_chat', icon: MessageCircle, translationKey: 'aiChat' },
 ]
 
 const DEFAULT_EXPANDED_CATEGORIES: Record<SkillCategory, boolean> = {
-    scene_continuation: true,
-    scene_action: true,
+    chapter_continuation: true,
+    chapter_action: true,
     ai_chat: true,
 }
 
@@ -180,7 +202,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
     const [error, setError] = useState<string | null>(null)
     const [skills, setSkills] = useState<Skill[]>([])
     const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null)
-    const [activeCategory, setActiveCategory] = useState<SkillCategory>('scene_continuation')
+    const [activeCategory, setActiveCategory] = useState<SkillCategory>('chapter_continuation')
     const [expandedCategories, setExpandedCategories] = useState<Record<SkillCategory, boolean>>(DEFAULT_EXPANDED_CATEGORIES)
     const [searchQuery, setSearchQuery] = useState('')
     const [draftContent, setDraftContent] = useState('')
@@ -221,6 +243,12 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
         category: SkillCategory
     } | null>(null)
     const saveRequestIdRef = useRef(0)
+    // One save at a time: a save that renames the skill gives it a new id, and the next save must use it.
+    // Holds the running save, for whoever has to wait for it.
+    const saveInFlightRef = useRef<Promise<boolean> | null>(null)
+    const [savesSettled, setSavesSettled] = useState(0)
+    // Set when a rename moved the skill being edited to a new id: its draft is newer than what was saved.
+    const keepDraftForSkillIdRef = useRef<string | null>(null)
     const hasRestoredViewStateRef = useRef(false)
     const hasInitializedPersistenceRef = useRef(false)
 
@@ -342,10 +370,10 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
     const skillPresetUpdate = useMemo(() => {
         const sourceId = selectedSkill?.sourcePresetId ?? null
         const clonedRevision = selectedSkill?.sourcePresetRevision ?? null
-        if (!sourceId) return { sourceId: null as string | null, clonedRevision: null as number | null, updateAvailable: false }
+        if (!sourceId) return { sourceId: null as string | null, clonedRevision: null as number | null, newerRevision: null as number | null }
         const current = builtinPresets.find((preset) => preset.presetId === sourceId) ?? null
-        const updateAvailable = current != null && clonedRevision != null && current.revision > clonedRevision
-        return { sourceId, clonedRevision, updateAvailable }
+        const newerRevision = current != null && clonedRevision != null && current.revision > clonedRevision ? current.revision : null
+        return { sourceId, clonedRevision, newerRevision }
     }, [builtinPresets, selectedSkill?.sourcePresetId, selectedSkill?.sourcePresetRevision])
     const draftSkillName = useMemo(
         () => extractSkillNameFromMarkdown(draftContent) ?? selectedSkill?.name ?? '',
@@ -355,12 +383,14 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
         () => extractSkillDescriptionFromMarkdown(draftContent) ?? selectedSkill?.description ?? '',
         [draftContent, selectedSkill?.description]
     )
-    // The textarea edits only the body. Official SKILL.md frontmatter (name/description) is hidden;
+    // The editor holds only the body. Official SKILL.md frontmatter (name/description) is hidden;
     // ONW-only category metadata is edited separately and stored in onw.json.
     const draftSkillBody = useMemo(() => extractSkillBodyFromMarkdown(draftContent), [draftContent])
     const draftSkillCategory = draftCategory
 
     useEffect(() => {
+        const keepDraftForSkillId = keepDraftForSkillIdRef.current
+        keepDraftForSkillIdRef.current = null
         if (!selectedSkill) {
             setDraftContent('')
             setDraftCategory(null)
@@ -372,6 +402,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
             setIsEditingName(false)
             return
         }
+        if (keepDraftForSkillId === selectedSkill.id) return
 
         const normalizedContent = normalizeSkillDraftContent(selectedSkill.content)
         const category = normalizeSkillCategory(selectedSkill.category)
@@ -401,6 +432,8 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
     const getSkillNameError = useCallback((content: string) => {
         const name = extractSkillNameFromMarkdown(content)?.trim() ?? ''
         if (!name) return t('errors.nameCannotBeEmpty')
+        // The server refuses it too: the Agent would load the built-in skill and never this one.
+        if (isBuiltinSkillName(name)) return t('errors.nameTakenByBuiltin')
 
         const nameKey = name.toLowerCase()
         const duplicate = skills.some(
@@ -408,6 +441,126 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
         )
         return duplicate ? t('errors.nameAlreadyExists') : null
     }, [selectedSkillId, skills, t])
+
+    /** Sends one state of the editor to the server. Resolves to whether it was saved. */
+    const saveDraft = useCallback((skillId: string, content: string, category: SkillCategory) => {
+        const save = (async () => {
+            const requestId = ++saveRequestIdRef.current
+            setSaveState('saving')
+            try {
+                const { skill } = await skillApi.update(skillId, { content, category })
+
+                if (latestDraftRef.current !== content || latestMetadataRef.current.category !== category) {
+                    // The editor went on while this was saving: the author typed more, or another skill is
+                    // open by now. A newer draft of this skill stays as it is. If the save renamed the
+                    // skill, the skill has a new id, and the list and the selection follow it.
+                    const stillEditing = lastSavedContentRef.current?.id === skillId
+                    if (stillEditing && skill.id !== skillId) {
+                        keepDraftForSkillIdRef.current = skill.id
+                        lastSavedContentRef.current = {
+                            id: skill.id,
+                            content: normalizeSkillDraftContent(skill.content),
+                            category: normalizeSkillCategory(skill.category) ?? category,
+                        }
+                        setDraftSkillId(skill.id)
+                    }
+                    // Putting the saved record in the list reloads the editor when it is the open skill
+                    // under the same id, which would drop the newer draft.
+                    if (!stillEditing || skill.id !== skillId) {
+                        setSkills((prev) => prev.map((item) => (item.id === skillId ? skill : item)))
+                        setSelectedSkillId((prev) => (prev === skillId ? skill.id : prev))
+                    }
+                    return true
+                }
+
+                setSkills((prev) => prev.map((item) => (item.id === skillId ? skill : item)))
+                setSelectedSkillId((prev) => (prev === skillId ? skill.id : prev))
+                const savedCategory = normalizeSkillCategory(skill.category) ?? category
+                lastSavedContentRef.current = {
+                    id: skill.id,
+                    content: skill.content,
+                    category: savedCategory,
+                }
+                setDraftContent(skill.content)
+                setDraftCategory(savedCategory)
+                latestDraftRef.current = skill.content
+                latestMetadataRef.current = { category: savedCategory }
+                setError(null)
+
+                const savedCategoryId = normalizeSkillCategory(skill.category)
+                if (savedCategoryId) {
+                    setActiveCategory(savedCategoryId)
+                    setExpandedCategories((prev) => ({ ...prev, [savedCategoryId]: true }))
+                }
+
+                setSaveState('saved')
+                window.setTimeout(() => {
+                    if (saveRequestIdRef.current === requestId) setSaveState('idle')
+                }, 900)
+                return true
+            } catch (err) {
+                console.error(err)
+                setSaveState('error')
+                const status = err && typeof err === 'object' && 'status' in err ? (err as { status?: unknown }).status : null
+                if (status === 409) {
+                    setError(t('errors.nameAlreadyExists'))
+                } else if (status === 400) {
+                    setError(t('errors.nameCannotBeEmpty'))
+                } else {
+                    setError(err instanceof Error ? err.message : t('errors.saveFailed'))
+                }
+                return false
+            } finally {
+                saveInFlightRef.current = null
+                // What was typed meanwhile is saved next. Nothing typed: nothing to send, and a save
+                // that failed is not sent again by itself.
+                if (latestDraftRef.current !== content || latestMetadataRef.current.category !== category) {
+                    setSavesSettled((count) => count + 1)
+                }
+            }
+        })()
+        saveInFlightRef.current = save
+        return save
+    }, [t])
+
+    /**
+     * Saves what is in the editor now instead of after the pause. Whatever takes the editor away from a
+     * skill (another skill is opened, the panel closes) or acts on the skill as it is saved (clone, turn
+     * on or off) calls this first, so what was just typed is neither dropped nor left out. Resolves to
+     * false when it could not be saved; the skill's id is then `lastSavedContentRef.current.id`, which a
+     * save that renamed the skill has changed.
+     */
+    const flushDraft = useCallback(async () => {
+        if (saveTimerRef.current) {
+            clearTimeout(saveTimerRef.current)
+            saveTimerRef.current = null
+        }
+        for (;;) {
+            if (saveInFlightRef.current) await saveInFlightRef.current
+            const lastSaved = lastSavedContentRef.current
+            const content = latestDraftRef.current
+            const category = latestMetadataRef.current.category
+            if (!lastSaved || !category || editorReadOnly) return true
+            if (content === lastSaved.content && category === lastSaved.category) return true
+            if (getSkillNameError(content)) return false
+            if (!(await saveDraft(lastSaved.id, content, category))) return false
+        }
+    }, [editorReadOnly, getSkillNameError, saveDraft])
+
+    const flushDraftRef = useRef(flushDraft)
+    useEffect(() => {
+        flushDraftRef.current = flushDraft
+    }, [flushDraft])
+    // The panel closing (another tab of the editor) is one of the ways out of a skill.
+    useEffect(() => () => {
+        void flushDraftRef.current()
+    }, [])
+
+    const handleSelectSkill = useCallback(async (skillId: string) => {
+        if (skillId === selectedSkillId) return
+        if (!(await flushDraft())) return
+        setSelectedSkillId(skillId)
+    }, [flushDraft, selectedSkillId])
 
     useEffect(() => {
         if (!selectedSkill) return
@@ -425,6 +578,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
             && draftCategory === lastSaved.category
         ) return
         if (!draftCategory) return
+        if (saveInFlightRef.current) return
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
         if (isEditingName) {
             const draftName = extractSkillNameFromMarkdown(draftContent)?.trim() ?? ''
@@ -444,65 +598,16 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
             return
         }
 
-        saveTimerRef.current = setTimeout(async () => {
-            const requestId = ++saveRequestIdRef.current
-            const previousSkillId = selectedSkill.id
-            setSaveState('saving')
-            try {
-                const { skill } = await skillApi.update(previousSkillId, {
-                    content: draftContent,
-                    category: draftCategory,
-                })
-
-                if (requestId !== saveRequestIdRef.current) return
-                if (latestDraftRef.current !== draftContent) return
-                if (
-                    latestMetadataRef.current.category !== draftCategory
-                ) return
-
-                setSkills((prev) => prev.map((item) => (item.id === previousSkillId ? skill : item)))
-                setSelectedSkillId((prev) => (prev === previousSkillId ? skill.id : prev))
-                const savedCategory = normalizeSkillCategory(skill.category) ?? draftCategory
-                lastSavedContentRef.current = {
-                    id: skill.id,
-                    content: skill.content,
-                    category: savedCategory,
-                }
-                setDraftContent(skill.content)
-                setDraftCategory(savedCategory)
-                latestDraftRef.current = skill.content
-                latestMetadataRef.current = { category: savedCategory }
-                setError(null)
-
-                const category = normalizeSkillCategory(skill.category)
-                if (category) {
-                    setActiveCategory(category)
-                    setExpandedCategories((prev) => ({ ...prev, [category]: true }))
-                }
-
-                setSaveState('saved')
-                window.setTimeout(() => {
-                    if (saveRequestIdRef.current === requestId) setSaveState('idle')
-                }, 900)
-            } catch (err) {
-                console.error(err)
-                if (requestId !== saveRequestIdRef.current) return
-                setSaveState('error')
-                const status = err && typeof err === 'object' && 'status' in err ? (err as { status?: unknown }).status : null
-                if (status === 409) {
-                    setError(t('errors.nameAlreadyExists'))
-                } else if (status === 400) {
-                    setError(t('errors.nameCannotBeEmpty'))
-                } else {
-                    setError(err instanceof Error ? err.message : t('errors.saveFailed'))
-                }
-            }
+        const skillId = selectedSkill.id
+        saveTimerRef.current = setTimeout(() => {
+            saveTimerRef.current = null
+            void saveDraft(skillId, draftContent, draftCategory)
         }, 650)
 
         return () => {
             if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
         }
-    }, [draftCategory, draftContent, draftSkillId, editorReadOnly, getSkillNameError, isEditingName, selectedSkill, t])
+    }, [draftCategory, draftContent, draftSkillId, editorReadOnly, getSkillNameError, isEditingName, saveDraft, savesSettled, selectedSkill])
 
     const filteredSkills = useMemo(() => {
         const normalized = searchQuery.trim().toLowerCase()
@@ -518,8 +623,8 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
 
     const skillsByCategory = useMemo(() => {
         const grouped: Record<SkillCategory, Skill[]> = {
-            scene_continuation: [],
-            scene_action: [],
+            chapter_continuation: [],
+            chapter_action: [],
             ai_chat: [],
         }
 
@@ -542,6 +647,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
 
     const handleCreate = useCallback(async (category?: SkillCategory) => {
         const nextCategory = category ?? activeCategory
+        if (!(await flushDraft())) return
         try {
             setError(null)
             const { skill } = await skillApi.create({
@@ -557,16 +663,22 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
             const detail = err instanceof Error ? err.message : ''
             setError(detail ? `${t('errors.createFailed')}: ${detail}` : t('errors.createFailed'))
         }
-    }, [activeCategory, t])
+    }, [activeCategory, flushDraft, t])
 
     const handleSetEnabled = useCallback(async (skill: Skill, enabled: boolean) => {
         if (skill.enabled === enabled) return
+        // The answer reloads the editor when this is the open skill: its draft is saved first.
+        let skillId = skill.id
+        if (selectedSkillId === skill.id) {
+            if (!(await flushDraft())) return
+            skillId = lastSavedContentRef.current?.id ?? skill.id
+        }
 
         try {
             setError(null)
-            // Enabled state lives outside SKILL.md: toggling adds/removes the CODEX_HOME symlink.
-            const { skill: updated } = await skillApi.setEnabled(skill.id, enabled)
-            setSkills((prev) => prev.map((item) => (item.id === skill.id ? updated : item)))
+            // Enabled state lives outside SKILL.md (in the skills root's .disabled-skills.json).
+            const { skill: updated } = await skillApi.setEnabled(skillId, enabled)
+            setSkills((prev) => prev.map((item) => (item.id === skillId ? updated : item)))
             if (selectedSkillId === skill.id) {
                 const normalizedContent = normalizeSkillDraftContent(updated.content)
                 const updatedCategory = normalizeSkillCategory(updated.category) ?? 'ai_chat'
@@ -584,7 +696,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
             console.error(err)
             setError(err instanceof Error ? err.message : t('errors.saveFailed'))
         }
-    }, [selectedSkillId, t])
+    }, [flushDraft, selectedSkillId, t])
 
     const handleDelete = useCallback(async () => {
         if (!selectedSkill) return
@@ -606,10 +718,11 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
 
     const handleCloneSkill = useCallback(async () => {
         if (!selectedSkill) return
+        if (!(await flushDraft())) return
         try {
             setError(null)
             // Produces an editable copy with the preset-origin marker stripped (the "clone to edit" path).
-            const { skill } = await skillApi.clone(selectedSkill.id)
+            const { skill } = await skillApi.clone(lastSavedContentRef.current?.id ?? selectedSkill.id)
             setSkills((prev) => [skill, ...prev])
             const category = normalizeSkillCategory(skill.category)
             if (category) {
@@ -622,9 +735,10 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
             const detail = err instanceof Error ? err.message : ''
             setError(detail ? `${t('errors.cloneFailed')}: ${detail}` : t('errors.cloneFailed'))
         }
-    }, [selectedSkill, t])
+    }, [flushDraft, selectedSkill, t])
 
     const handleClonePreset = useCallback(async (presetId: string, overwriteExisting = false) => {
+        if (!(await flushDraft())) return
         setCloningPresetId(presetId)
         setBuiltinPresetsError(null)
         try {
@@ -668,7 +782,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
         } finally {
             setCloningPresetId((prev) => (prev === presetId ? null : prev))
         }
-    }, [builtinPresets, t])
+    }, [builtinPresets, flushDraft, t])
 
     const handleConfirmCloneOverwrite = useCallback(async () => {
         if (!cloneOverwritePresetId) return
@@ -771,34 +885,68 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
         return ''
     }, [saveState, t])
 
-    if (loading) {
-        return (
-            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                {t('library.loading')}
-            </div>
-        )
-    }
+    const presetItems = useMemo(
+        () => builtinPresets
+            .filter((preset) => preset.skillCount > 0)
+            .map((preset) => ({
+                id: preset.presetId,
+                name: preset.name,
+                description: preset.description,
+                meta: t('presets.revision', { revision: preset.revision.toFixed(1) }),
+            })),
+        [builtinPresets, t]
+    )
+
+    // What the clean-up would delete: every skill that is not a clone of what the official presets ship now.
+    const cleanupEntries = useMemo<LibraryCleanupEntry[]>(
+        () => findLibraryCleanupItems(skills, builtinPresets.flatMap((preset) => preset.skillNames)).map(({ item, reason }) => {
+            const category = CATEGORY_ITEMS.find((entry) => entry.id === normalizeSkillCategory(item.category))
+            return {
+                id: item.id,
+                name: item.name,
+                reason,
+                icon: category?.icon ?? Wand2,
+                tone: category && LIBRARY_CATEGORY_TONE[category.id],
+                detail: item.description,
+            }
+        }),
+        [builtinPresets, skills]
+    )
+
+    const handleCleaned = useCallback((deletedIds: string[]) => {
+        const deleted = new Set(deletedIds)
+        const remaining = skills.filter((skill) => !deleted.has(skill.id))
+        setSkills(remaining)
+        setSelectedSkillId((prevSelected) => (prevSelected && !deleted.has(prevSelected) ? prevSelected : remaining[0]?.id ?? null))
+    }, [skills])
+
+    if (loading) return <LibrarySkeleton label={t('library.loading')} width="doc" />
+
+    const draftCategoryItem = categories.find((item) => item.id === draftSkillCategory) ?? null
+    const isSearching = searchQuery.trim() !== ''
 
     return (
         <>
-        <div className="flex h-full min-h-0 w-full min-w-0 overflow-hidden">
-            <section className="flex w-[340px] max-w-[340px] min-w-0 shrink-0 flex-col overflow-hidden border-r bg-card">
-                <div className="border-b p-3">
-                    <div className="flex items-center gap-2">
-                        <div className="relative flex-1">
-                            <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                            <Input
-                                value={searchQuery}
-                                onChange={(event) => setSearchQuery(event.target.value)}
-                                placeholder={t('library.searchPlaceholder')}
-                                className="pl-8"
-                            />
-                        </div>
+        <LibraryLayout>
+            <LibrarySidebar
+                error={error}
+                toolbar={
+                    <>
+                        <PanelSearch
+                            value={searchQuery}
+                            onChange={setSearchQuery}
+                            placeholder={t('library.searchPlaceholder')}
+                        />
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button variant="outline" size="sm" className="gap-1">
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-8 w-8 shrink-0"
+                                    title={t('actions.new')}
+                                    aria-label={t('actions.new')}
+                                >
                                     <Plus className="h-4 w-4" />
-                                    {t('actions.new')}
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-56">
@@ -810,177 +958,145 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
                                 ))}
                             </DropdownMenuContent>
                         </DropdownMenu>
-                    </div>
-                </div>
-
-                <SkillPresetLibrarySection
-                    presets={builtinPresets}
-                    loading={builtinPresetsLoading}
-                    error={builtinPresetsError}
-                    cloningPresetId={cloningPresetId}
-                    cloningAll={cloningAllPresets}
-                    cloneConflictNames={cloneConflictNames}
-                    cloneOverwriteConfirmOpen={cloneOverwriteConfirmOpen}
-                    onClonePreset={(presetId, overwriteExisting) => void handleClonePreset(presetId, overwriteExisting)}
-                    onCloneAllPresets={() => void handleCloneAllPresets()}
-                    onCloneOverwriteConfirmOpenChange={(open) => {
-                        setCloneOverwriteConfirmOpen(open)
-                        if (!open) {
-                            setCloneOverwritePresetId(null)
-                            setCloneConflictNames([])
+                    </>
+                }
+                footer={
+                    <>
+                        <LibraryPresetSection
+                            title={t('presets.title')}
+                            description={t('presets.description')}
+                            presets={presetItems}
+                            loading={builtinPresetsLoading}
+                            error={builtinPresetsError}
+                            cloningId={cloningPresetId}
+                            cloningAll={cloningAllPresets}
+                            labels={{
+                                loading: t('presets.loading'),
+                                empty: t('presets.empty'),
+                                clone: t('presets.clone'),
+                                cloneAll: t('presets.cloneAll'),
+                            }}
+                            onClone={(presetId) => void handleClonePreset(presetId, false)}
+                            onCloneAll={() => void handleCloneAllPresets()}
+                            overwrite={{
+                                open: cloneOverwriteConfirmOpen,
+                                names: cloneConflictNames,
+                                title: t('presets.overwriteDialog.title'),
+                                description: t('presets.overwriteDialog.description'),
+                                confirm: t('presets.overwriteDialog.confirm'),
+                                confirming: t('presets.cloning'),
+                                cancel: t('presets.cancel'),
+                                onOpenChange: (open) => {
+                                    setCloneOverwriteConfirmOpen(open)
+                                    if (!open) {
+                                        setCloneOverwritePresetId(null)
+                                        setCloneConflictNames([])
+                                    }
+                                },
+                                onConfirm: () => void handleConfirmCloneOverwrite(),
+                            }}
+                        />
+                        <BuiltinSkillsSection />
+                        {builtinPresets.length > 0 && (
+                            <LibraryCleanup
+                                kind="skills"
+                                entries={cleanupEntries}
+                                keptCount={skills.length - cleanupEntries.length}
+                                // A save that renames a skill gives it a new id: the list is drawn after it.
+                                onBeforeOpen={flushDraft}
+                                onCleaned={handleCleaned}
+                            />
+                        )}
+                    </>
+                }
+            >
+                {skills.length === 0 && presetItems.length > 0 ? (
+                    <PanelEmpty
+                        icon={<Wand2 />}
+                        title={t('library.empty')}
+                        description={t('presets.description')}
+                        action={
+                            <Button
+                                size="sm"
+                                className="gap-1.5"
+                                disabled={cloningAllPresets}
+                                onClick={() => void handleCloneAllPresets()}
+                            >
+                                <Sparkles className="h-4 w-4" />
+                                {t('presets.cloneAll')}
+                            </Button>
                         }
-                    }}
-                    onConfirmCloneOverwrite={() => void handleConfirmCloneOverwrite()}
-                />
+                    />
+                ) : isSearching && filteredSkills.length === 0 ? (
+                    <PanelEmpty description={t('library.noMatches')} />
+                ) : (
+                    categories.map((category) => {
+                        const items = skillsByCategory[category.id]
+                        if (isSearching && items.length === 0) return null
 
-                {error && <div className="border-b px-3 py-2 text-sm text-destructive">{error}</div>}
-
-                <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden onw-editor-scrollbar">
-                    <div className="min-w-0 max-w-full py-2">
-                        {categories.map((category) => {
-                            const expanded = expandedCategories[category.id]
-                            const items = skillsByCategory[category.id]
-
-                            return (
-                                <div key={category.id} className="mb-1 min-w-0 max-w-full">
-                                    <div
-                                        className={cn(
-                                            'w-full flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors',
-                                            activeCategory === category.id ? 'bg-muted text-foreground' : 'hover:bg-muted'
-                                        )}
+                        return (
+                            <LibrarySection
+                                key={category.id}
+                                icon={category.icon}
+                                tone={LIBRARY_CATEGORY_TONE[category.id]}
+                                label={category.label}
+                                count={items.length}
+                                expanded={isSearching || expandedCategories[category.id]}
+                                onToggle={() => {
+                                    setActiveCategory(category.id)
+                                    if (!isSearching) handleToggleCategory(category.id)
+                                }}
+                                actions={
+                                    <LibraryHeaderAction
+                                        label={t('actions.newInCategory')}
+                                        onClick={() => void handleCreate(category.id)}
                                     >
-                                        <button
-                                            type="button"
-                                            className="flex-1 px-3 py-2 flex items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                                            onClick={() => {
-                                                setActiveCategory(category.id)
-                                                handleToggleCategory(category.id)
-                                            }}
-                                        >
-                                            {expanded ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
-                                            <category.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                            <span className="truncate">{category.label}</span>
-                                            <span className="ml-auto text-xs text-muted-foreground">
-                                                {t('library.entries', { count: items.length })}
-                                            </span>
-                                        </button>
-                                        <Button
-                                            variant="ghost"
-                                            size="icon-sm"
-                                            className="mr-2"
-                                            onClick={() => void handleCreate(category.id)}
-                                            title={t('actions.newInCategory')}
-                                        >
-                                            <Plus className="h-4 w-4" />
-                                        </Button>
-                                    </div>
+                                        <Plus />
+                                    </LibraryHeaderAction>
+                                }
+                            >
+                                {items.length === 0 ? (
+                                    <LibrarySectionEmpty>{t('library.empty')}</LibrarySectionEmpty>
+                                ) : (
+                                    items.map((skill) => {
+                                        const toggleLabel = skill.enabled ? t('actions.disableSkill') : t('actions.enableSkill')
+                                        return (
+                                            <LibraryRow
+                                                key={skill.id}
+                                                title={skill.name}
+                                                tooltip={skill.description || skill.name}
+                                                titleClassName={skill.enabled ? undefined : 'text-muted-foreground'}
+                                                selected={skill.id === selectedSkillId}
+                                                onSelect={() => void handleSelectSkill(skill.id)}
+                                                badge={skill.sourcePresetId && <LibraryLockMark label={t('editor.presetChip')} />}
+                                                secondary={skill.description || undefined}
+                                                trailing={
+                                                    <LibrarySwitch
+                                                        checked={skill.enabled}
+                                                        onCheckedChange={(next) => void handleSetEnabled(skill, next)}
+                                                        aria-label={toggleLabel}
+                                                        title={toggleLabel}
+                                                    />
+                                                }
+                                            />
+                                        )
+                                    })
+                                )}
+                            </LibrarySection>
+                        )
+                    })
+                )}
+            </LibrarySidebar>
 
-                                    {expanded && (
-                                        <div className="min-w-0 max-w-full px-2 pb-2">
-                                            {items.length === 0 ? (
-                                                <div className="px-2 py-2 text-xs text-muted-foreground">{t('library.empty')}</div>
-                                            ) : (
-                                                items.map((skill) => {
-                                                    const isActive = skill.id === selectedSkillId
-                                                    return (
-                                                        <div
-                                                            key={skill.id}
-                                                            role="button"
-                                                            tabIndex={0}
-                                                            className={cn(
-                                                                'group mb-1 box-border w-full max-w-full min-w-0 overflow-hidden rounded-xl border px-3 py-2 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/70 focus-visible:ring-offset-1',
-                                                                isActive
-                                                                    ? 'border-primary/40 bg-muted'
-                                                                    : skill.enabled
-                                                                        ? 'border-emerald-200/80 bg-emerald-50/40 hover:border-emerald-300 hover:bg-emerald-50/60 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:hover:border-emerald-800 dark:hover:bg-emerald-950/30'
-                                                                        : 'border-border hover:border-sky-200/60 hover:bg-muted'
-                                                            )}
-                                                            onClick={() => setSelectedSkillId(skill.id)}
-                                                            onKeyDown={(event) => {
-                                                                if (event.key === 'Enter' || event.key === ' ') {
-                                                                    event.preventDefault()
-                                                                    setSelectedSkillId(skill.id)
-                                                                }
-                                                            }}
-                                                        >
-                                                            <div className="grid min-w-0 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 overflow-hidden">
-                                                                <category.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                                                <span
-                                                                    title={skill.name}
-                                                                    className={cn(
-                                                                        'block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium',
-                                                                        !skill.enabled && 'text-muted-foreground',
-                                                                        skill.sourcePresetId && 'italic text-muted-foreground'
-                                                                    )}
-                                                                >
-                                                                    {skill.name}
-                                                                </span>
-                                                                <div className="flex shrink-0 items-center gap-1">
-                                                                    <button
-                                                                        type="button"
-                                                                        className={cn(
-                                                                            'inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors',
-                                                                            skill.enabled
-                                                                                ? 'border-emerald-500 bg-emerald-500 text-white'
-                                                                                : 'border-border bg-background text-muted-foreground hover:bg-muted'
-                                                                        )}
-                                                                        onClick={(event) => {
-                                                                            event.stopPropagation()
-                                                                            void handleSetEnabled(skill, true)
-                                                                        }}
-                                                                        title={t('actions.enableSkill')}
-                                                                        aria-label={t('actions.enableSkill')}
-                                                                    >
-                                                                        <Check className="h-4 w-4" />
-                                                                    </button>
-                                                                    <button
-                                                                        type="button"
-                                                                        className={cn(
-                                                                            'inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors',
-                                                                            !skill.enabled
-                                                                                ? 'border-destructive bg-destructive text-destructive-foreground'
-                                                                                : 'border-border bg-background text-muted-foreground hover:bg-muted'
-                                                                        )}
-                                                                        onClick={(event) => {
-                                                                            event.stopPropagation()
-                                                                            void handleSetEnabled(skill, false)
-                                                                        }}
-                                                                        title={t('actions.disableSkill')}
-                                                                        aria-label={t('actions.disableSkill')}
-                                                                    >
-                                                                        <X className="h-4 w-4" />
-                                                                    </button>
-                                                                </div>
-                                                            </div>
-                                                            {skill.description ? (
-                                                                <p className="mt-1 line-clamp-2 break-words text-xs text-muted-foreground">
-                                                                    {skill.description}
-                                                                </p>
-                                                            ) : null}
-                                                        </div>
-                                                    )
-                                                })
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-                            )
-                        })}
-                    </div>
-                </div>
-            </section>
-
-            <section className="flex-1 min-w-0 flex flex-col">
+            <LibraryDetail>
                 {!selectedSkill ? (
-                    <div className="flex-1 flex items-center justify-center text-muted-foreground">
-                        {t('editor.emptyState')}
-                    </div>
+                    <LibraryEmptyDetail icon={<Wand2 />} title={t('editor.emptyState')} />
                 ) : (
                     <>
-                        <div className="px-5 pt-3 pb-2">
-                            <div className="mb-2 flex items-center gap-3">
-                                <div className="shrink-0 text-sm font-medium">{t('editor.name')}</div>
-                                <Input
+                        <LibraryHeader
+                            width="doc"
+                            title={
+                                <LibraryTitleInput
                                     value={draftSkillName}
                                     disabled={editorReadOnly}
                                     onFocus={() => {
@@ -990,149 +1106,154 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
                                     onBlur={() => setIsEditingName(false)}
                                     onChange={(event) => {
                                         setError(null)
-                                        setDraftContent((prev) =>
-                                            replaceSkillNameInMarkdown(prev, event.target.value)
-                                        )
+                                        setDraftContent((prev) => replaceSkillNameInMarkdown(prev, event.target.value))
                                     }}
                                     placeholder={t('editor.namePlaceholder')}
+                                    aria-label={t('editor.name')}
                                 />
-                                <div className="flex shrink-0 items-center gap-2">
-                                    {saveLabel && (
-                                        <span className={cn('text-xs', saveState === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
-                                            {saveLabel}
-                                        </span>
-                                    )}
+                            }
+                            status={<LibrarySaveStatus state={saveState} label={saveLabel} />}
+                            actions={
+                                <>
+                                    <LibrarySwitch
+                                        size="default"
+                                        checked={selectedSkill.enabled}
+                                        onCheckedChange={(next) => void handleSetEnabled(selectedSkill, next)}
+                                        aria-label={selectedSkill.enabled ? t('actions.disableSkill') : t('actions.enableSkill')}
+                                        title={selectedSkill.enabled ? t('actions.disableSkill') : t('actions.enableSkill')}
+                                    />
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
-                                            <Button variant="outline" size="icon-sm" title={t('actions.more')}>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                className="h-8 w-8"
+                                                title={t('actions.more')}
+                                                aria-label={t('actions.more')}
+                                            >
                                                 <MoreVertical className="h-4 w-4" />
                                             </Button>
                                         </DropdownMenuTrigger>
                                         <DropdownMenuContent align="end">
                                             <DropdownMenuItem onClick={() => setDirectoryBrowserOpen(true)}>
-                                                <FolderOpen className="h-4 w-4" />
+                                                <FolderOpen />
                                                 {t('actions.browseDirectory')}
                                             </DropdownMenuItem>
                                             <DropdownMenuSeparator />
                                             {presetAuthoringEnabled && (
                                                 <>
                                                     <DropdownMenuItem onClick={() => handleOpenPublishDialog('create')}>
+                                                        <Upload />
                                                         {t('presets.publish.createMenu')}
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem onClick={() => handleOpenPublishDialog('overwrite')}>
+                                                        <Upload />
                                                         {t('presets.publish.overwriteMenu')}
                                                     </DropdownMenuItem>
                                                     <DropdownMenuSeparator />
                                                 </>
                                             )}
                                             <DropdownMenuItem onClick={() => void handleCloneSkill()}>
+                                                <Copy />
                                                 {t('actions.cloneSkill')}
                                             </DropdownMenuItem>
-                                            <DropdownMenuItem className="text-destructive" onClick={() => void handleDelete()}>
+                                            <DropdownMenuItem variant="destructive" onClick={() => void handleDelete()}>
+                                                <Trash2 />
                                                 {t('actions.deleteSkill')}
                                             </DropdownMenuItem>
                                         </DropdownMenuContent>
                                     </DropdownMenu>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center gap-3">
-                                <div className="shrink-0 text-sm font-medium">{t('editor.description')}</div>
-                                <Input
-                                    value={draftSkillDescription}
-                                    disabled={editorReadOnly}
-                                    onChange={(event) => {
-                                        setError(null)
-                                        setDraftContent((prev) =>
-                                            replaceSkillDescriptionInMarkdown(prev, event.target.value)
-                                        )
-                                    }}
-                                    placeholder={t('editor.descriptionPlaceholder')}
-                                />
-                            </div>
-
-                            <div className="mt-2 flex items-center gap-3">
-                                <div className="shrink-0 text-sm font-medium">{t('editor.category')}</div>
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button variant="outline" size="sm" className="min-w-[180px] justify-between gap-2" disabled={editorReadOnly}>
-                                            <span className="truncate">
-                                                {categories.find((item) => item.id === draftSkillCategory)?.label ?? '—'}
-                                            </span>
-                                            <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />
-                                        </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="start" className="w-56">
-                                        {categories.map((item) => (
-                                            <DropdownMenuItem
-                                                key={item.id}
-                                                onClick={() => {
-                                                    setError(null)
-                                                    setDraftCategory(item.id)
-                                                }}
-                                            >
-                                                <item.icon className="h-4 w-4" />
-                                                <span className="truncate">{item.label}</span>
-                                            </DropdownMenuItem>
-                                        ))}
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            </div>
-
-
-                        </div>
-
-                        <Separator />
-
-                        {editorReadOnly && (
-                            <div className="mx-5 mt-3 rounded-md border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-400/30 dark:bg-amber-950/30 dark:text-amber-300">
-                                <div>
-                                    {skillPresetUpdate.clonedRevision != null
-                                        ? t('editor.presetReadOnlyNoticeVersioned', { revision: skillPresetUpdate.clonedRevision.toFixed(1) })
-                                        : t('editor.presetReadOnlyNotice')}
-                                </div>
-                                {skillPresetUpdate.updateAvailable && (
-                                    <div className="mt-2 flex items-center gap-2">
-                                        <span className="font-medium">{t('editor.presetUpdateAvailable')}</span>
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="h-7 gap-1 border-amber-400/60 bg-background/60"
-                                            onClick={() => {
+                                </>
+                            }
+                            description={
+                                editorReadOnly && !draftSkillDescription ? undefined : (
+                                    <LibraryDescriptionInput
+                                        value={draftSkillDescription}
+                                        disabled={editorReadOnly}
+                                        onChange={(event) => {
+                                            setError(null)
+                                            setDraftContent((prev) => replaceSkillDescriptionInMarkdown(prev, event.target.value))
+                                        }}
+                                        placeholder={t('editor.descriptionPlaceholder')}
+                                        aria-label={t('editor.description')}
+                                    />
+                                )
+                            }
+                            meta={
+                                <>
+                                    {draftCategoryItem && (editorReadOnly ? (
+                                        <LibraryChip tone={LIBRARY_CATEGORY_TONE[draftCategoryItem.id]}>
+                                            <draftCategoryItem.icon />
+                                            {draftCategoryItem.label}
+                                        </LibraryChip>
+                                    ) : (
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                                <LibraryChipButton
+                                                    tone={LIBRARY_CATEGORY_TONE[draftCategoryItem.id]}
+                                                    title={t('editor.category')}
+                                                    aria-label={`${t('editor.category')}: ${draftCategoryItem.label}`}
+                                                >
+                                                    <draftCategoryItem.icon />
+                                                    {draftCategoryItem.label}
+                                                    <ChevronDown className="opacity-60" />
+                                                </LibraryChipButton>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="start" className="w-56">
+                                                {categories.map((item) => (
+                                                    <DropdownMenuItem
+                                                        key={item.id}
+                                                        onClick={() => {
+                                                            setError(null)
+                                                            setDraftCategory(item.id)
+                                                        }}
+                                                    >
+                                                        <item.icon />
+                                                        <span className="truncate">{item.label}</span>
+                                                    </DropdownMenuItem>
+                                                ))}
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                    ))}
+                                    {editorReadOnly && (
+                                        <LibraryPresetSource
+                                            label={
+                                                skillPresetUpdate.clonedRevision != null
+                                                    ? t('editor.presetChipVersioned', { revision: skillPresetUpdate.clonedRevision.toFixed(1) })
+                                                    : t('editor.presetChip')
+                                            }
+                                            hint={t('editor.presetReadOnlyNotice')}
+                                            cloneLabel={t('editor.cloneToEdit')}
+                                            onClone={() => void handleCloneSkill()}
+                                            updateLabel={
+                                                skillPresetUpdate.newerRevision != null
+                                                    ? t('editor.presetUpdate', { revision: skillPresetUpdate.newerRevision.toFixed(1) })
+                                                    : undefined
+                                            }
+                                            onUpdate={() => {
                                                 if (skillPresetUpdate.sourceId) void handleClonePreset(skillPresetUpdate.sourceId, true)
                                             }}
-                                        >
-                                            <Sparkles className="h-3.5 w-3.5" />
-                                            {t('editor.presetUpdateClone')}
-                                        </Button>
-                                    </div>
-                                )}
-                            </div>
-                        )}
+                                        />
+                                    )}
+                                </>
+                            }
+                        />
 
-                        <div className="px-5 py-3">
-                            <div className="text-base font-semibold">{t('editor.sectionTitle')}</div>
-                        </div>
-
-                        <div className="flex-1 min-h-0 px-5 pb-5">
-                            <Textarea
-                                value={draftSkillBody}
-                                readOnly={editorReadOnly}
-                                onChange={(event) => {
-                                    setError(null)
-                                    setDraftContent((prev) => replaceSkillBodyInMarkdown(prev, event.target.value))
-                                }}
-                                className={cn(
-                                    'h-full min-h-[420px] resize-none font-mono text-sm leading-6',
-                                    editorReadOnly && 'bg-muted/40 text-muted-foreground'
-                                )}
-                                placeholder={t('editor.placeholder')}
-                            />
-                        </div>
+                        <LibraryDocEditor
+                            fileName="SKILL.md"
+                            countLabel={t('editor.charCount', { count: draftSkillBody.replace(/\s/g, '').length })}
+                            value={draftSkillBody}
+                            readOnly={editorReadOnly}
+                            onChange={(body) => {
+                                setError(null)
+                                setDraftContent((prev) => replaceSkillBodyInMarkdown(prev, body))
+                            }}
+                            placeholder={t('editor.placeholder')}
+                        />
                     </>
                 )}
-            </section>
-        </div>
+            </LibraryDetail>
+        </LibraryLayout>
 
         <SkillDirectoryBrowserDialog
             open={directoryBrowserOpen}

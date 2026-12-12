@@ -1,32 +1,26 @@
-import type { ModelAssignment, ModelGroup, ModelSet } from '@/lib/ai-store'
-import { detectCherryStudioModelTypes } from '@/lib/cherrystudio-model-config'
+/**
+ * Editing a prompt's model bindings: the models it runs on (ordered; the first is the current one)
+ * and the model sets it is tagged with. Binding a set copies its members into the models; the tag
+ * lets later member changes reach the prompt. Shared by the prompt editor and the server sync.
+ */
 
-type ModelBindingSelection = {
-    modelGroupIds?: string[] | null
+import { modelRefKey, normalizeModelRef, normalizeModelRefs, type ModelRef } from '@/lib/model-refs'
+
+export type ModelBindingSelection = {
+    modelRefs?: ModelRef[] | null
     modelSetIds?: string[] | null
 }
 
-type ModelSetLike = Pick<ModelSet, 'id' | 'members'>
-type ModelGroupLike = {
-    id: string
-    modelTypes: ModelGroup['modelTypes']
-    assignments: Array<Pick<ModelAssignment, 'modelId'>>
+export type ModelBindingResult = {
+    modelRefs: ModelRef[]
+    modelSetIds: string[]
+    changed: boolean
 }
 
-export function isModelGroupBindableToLlm(
-    group: Pick<ModelGroupLike, 'modelTypes' | 'assignments'> | null | undefined
-) {
-    if (!group) return true
-    if (group.modelTypes) return !group.modelTypes.reranker && !group.modelTypes.embedding
-    return !group.assignments.some((assignment) => {
-        const detected = detectCherryStudioModelTypes({ modelId: assignment.modelId })
-        return detected.reranker || detected.embedding
-    })
-}
+type ModelSetLike = { id: string; members: readonly ModelRef[] }
 
-export function getLlmBindableModelGroups<T extends ModelGroupLike>(modelGroups: readonly T[]) {
-    return modelGroups.filter((group) => isModelGroupBindableToLlm(group))
-}
+/** Members of each set by set id. */
+export type ModelSetMembersById = Map<string, ModelRef[]>
 
 function normalizeIdList(value: string[] | null | undefined) {
     if (!Array.isArray(value)) return []
@@ -43,226 +37,218 @@ function normalizeIdList(value: string[] | null | undefined) {
     return result
 }
 
-function getAllowedMemberGroupIds(
-    members: ModelSet['members'] | undefined,
-    allowedGroupIds?: ReadonlySet<string>
-) {
-    const seen = new Set<string>()
-    const groupIds: string[] = []
-    for (const member of members ?? []) {
-        const groupId = typeof member.groupId === 'string' ? member.groupId.trim() : ''
-        if (!groupId || seen.has(groupId)) continue
-        if (allowedGroupIds && !allowedGroupIds.has(groupId)) continue
-        seen.add(groupId)
-        groupIds.push(groupId)
+function normalizeSelection(selection: ModelBindingSelection) {
+    return {
+        modelRefs: normalizeModelRefs(selection.modelRefs),
+        modelSetIds: normalizeIdList(selection.modelSetIds),
     }
-    return groupIds
 }
 
-export function buildModelSetGroupIdsById(modelSets: readonly ModelSetLike[], allowedGroupIds?: ReadonlySet<string>) {
-    const map = new Map<string, string[]>()
+function hasRef(refs: readonly ModelRef[], key: string) {
+    return refs.some((ref) => modelRefKey(ref) === key)
+}
+
+function getAllowedMembers(members: readonly ModelRef[] | undefined, allowedKeys?: ReadonlySet<string>) {
+    return normalizeModelRefs(members).filter((ref) => !allowedKeys || allowedKeys.has(modelRefKey(ref)))
+}
+
+/** `allowedKeys` (modelRefKey values) drops members the caller cannot bind. */
+export function buildModelSetMembersById(modelSets: readonly ModelSetLike[], allowedKeys?: ReadonlySet<string>): ModelSetMembersById {
+    const map: ModelSetMembersById = new Map()
     for (const setItem of modelSets) {
-        map.set(setItem.id, getAllowedMemberGroupIds(setItem.members, allowedGroupIds))
+        map.set(setItem.id, getAllowedMembers(setItem.members, allowedKeys))
     }
     return map
 }
 
-export function getLlmBindableModelSetIds(modelSets: readonly ModelSetLike[], allowedGroupIds: ReadonlySet<string>) {
+/** Sets with at least one member the caller can bind. */
+export function getBindableModelSetIds(modelSets: readonly ModelSetLike[], allowedKeys: ReadonlySet<string>) {
     const allowedSetIds = new Set<string>()
-
     for (const setItem of modelSets) {
-        if (getAllowedMemberGroupIds(setItem.members, allowedGroupIds).length > 0) {
-            allowedSetIds.add(setItem.id)
-        }
+        if (getAllowedMembers(setItem.members, allowedKeys).length > 0) allowedSetIds.add(setItem.id)
     }
-
     return allowedSetIds
 }
 
-export function attachModelGroupSelection(params: {
+/** Appends the model; a set whose members are now all bound is tagged too. */
+export function attachModelRefSelection(params: {
     selection: ModelBindingSelection
-    groupId: string
-    modelSets: ModelSetLike[]
-    modelSetGroupIdsById: Map<string, string[]>
-    allowedGroupIds?: ReadonlySet<string>
+    ref: ModelRef
+    modelSets: readonly ModelSetLike[]
+    setMembersById: ModelSetMembersById
+    allowedKeys?: ReadonlySet<string>
     allowedSetIds?: ReadonlySet<string>
-}) {
-    const groupId = params.groupId.trim()
-    const modelGroupIds = normalizeIdList(params.selection.modelGroupIds)
-    const modelSetIds = normalizeIdList(params.selection.modelSetIds)
-    if (!groupId || modelGroupIds.includes(groupId) || (params.allowedGroupIds && !params.allowedGroupIds.has(groupId))) {
-        return { modelGroupIds, modelSetIds, changed: false }
+}): ModelBindingResult {
+    const { modelRefs, modelSetIds } = normalizeSelection(params.selection)
+    const ref = normalizeModelRef(params.ref)
+    const key = ref ? modelRefKey(ref) : ''
+    if (!ref || hasRef(modelRefs, key) || (params.allowedKeys && !params.allowedKeys.has(key))) {
+        return { modelRefs, modelSetIds, changed: false }
     }
 
-    const nextGroupIds = [...modelGroupIds, groupId]
+    const nextRefs = [...modelRefs, ref]
+    const nextKeys = new Set(nextRefs.map(modelRefKey))
     const nextSetIds = [...modelSetIds]
     for (const setItem of params.modelSets) {
         if (nextSetIds.includes(setItem.id)) continue
         if (params.allowedSetIds && !params.allowedSetIds.has(setItem.id)) continue
-        const memberGroupIds = params.modelSetGroupIdsById.get(setItem.id) ?? []
-        if (memberGroupIds.length === 0) continue
-        if (memberGroupIds.every((memberId) => nextGroupIds.includes(memberId))) {
-            nextSetIds.push(setItem.id)
-        }
+        const members = params.setMembersById.get(setItem.id) ?? []
+        if (members.length === 0) continue
+        if (members.every((member) => nextKeys.has(modelRefKey(member)))) nextSetIds.push(setItem.id)
     }
 
-    return {
-        modelGroupIds: nextGroupIds,
-        modelSetIds: nextSetIds,
-        changed: true,
-    }
+    return { modelRefs: nextRefs, modelSetIds: nextSetIds, changed: true }
 }
 
+/** Tags the set and appends its members that are not bound yet, in member order. */
 export function attachModelSetSelection(params: {
     selection: ModelBindingSelection
     setId: string
-    modelSetGroupIdsById: Map<string, string[]>
-    allowedGroupIds?: ReadonlySet<string>
+    setMembersById: ModelSetMembersById
+    allowedKeys?: ReadonlySet<string>
     allowedSetIds?: ReadonlySet<string>
-}) {
+}): ModelBindingResult {
     const setId = params.setId.trim()
-    const modelGroupIds = normalizeIdList(params.selection.modelGroupIds)
-    const modelSetIds = normalizeIdList(params.selection.modelSetIds)
+    const { modelRefs, modelSetIds } = normalizeSelection(params.selection)
     if (!setId || modelSetIds.includes(setId) || (params.allowedSetIds && !params.allowedSetIds.has(setId))) {
-        return { modelGroupIds, modelSetIds, changed: false }
+        return { modelRefs, modelSetIds, changed: false }
     }
 
-    const nextGroupIds = [...modelGroupIds]
-    for (const groupId of params.modelSetGroupIdsById.get(setId) ?? []) {
-        if (params.allowedGroupIds && !params.allowedGroupIds.has(groupId)) continue
-        if (!nextGroupIds.includes(groupId)) nextGroupIds.push(groupId)
+    const nextRefs = [...modelRefs]
+    const nextKeys = new Set(nextRefs.map(modelRefKey))
+    for (const member of params.setMembersById.get(setId) ?? []) {
+        const key = modelRefKey(member)
+        if (nextKeys.has(key) || (params.allowedKeys && !params.allowedKeys.has(key))) continue
+        nextKeys.add(key)
+        nextRefs.push(member)
     }
 
-    return {
-        modelGroupIds: nextGroupIds,
-        modelSetIds: [...modelSetIds, setId],
-        changed: true,
-    }
+    return { modelRefs: nextRefs, modelSetIds: [...modelSetIds, setId], changed: true }
 }
 
+/**
+ * Untags the set and removes its members, except those another tagged set also has. A model bound
+ * by hand that is also in the set goes too: bindings do not record where they came from.
+ */
 export function detachModelSetSelection(params: {
     selection: ModelBindingSelection
     setId: string
-    modelSetGroupIdsById: Map<string, string[]>
-}) {
+    setMembersById: ModelSetMembersById
+}): ModelBindingResult {
     const setId = params.setId.trim()
-    const modelGroupIds = normalizeIdList(params.selection.modelGroupIds)
-    const modelSetIds = normalizeIdList(params.selection.modelSetIds)
+    const { modelRefs, modelSetIds } = normalizeSelection(params.selection)
     if (!setId || !modelSetIds.includes(setId)) {
-        return { modelGroupIds, modelSetIds, changed: false }
+        return { modelRefs, modelSetIds, changed: false }
     }
 
     const remainingSetIds = modelSetIds.filter((item) => item !== setId)
-    const removedGroupIds = new Set(params.modelSetGroupIdsById.get(setId) ?? [])
-    const keepGroupIds = new Set<string>()
-    for (const remainingSetId of remainingSetIds) {
-        for (const groupId of params.modelSetGroupIdsById.get(remainingSetId) ?? []) {
-            keepGroupIds.add(groupId)
-        }
-    }
+    const removedKeys = new Set((params.setMembersById.get(setId) ?? []).map(modelRefKey))
+    const keptKeys = collectMemberKeys(remainingSetIds, params.setMembersById)
 
     return {
-        modelGroupIds: modelGroupIds.filter((groupId) => !removedGroupIds.has(groupId) || keepGroupIds.has(groupId)),
+        modelRefs: modelRefs.filter((ref) => !removedKeys.has(modelRefKey(ref)) || keptKeys.has(modelRefKey(ref))),
         modelSetIds: remainingSetIds,
         changed: true,
     }
 }
 
-export function detachModelGroupSelection(params: {
+/** Removes the model and untags every set that has it; the sets' other members stay bound. */
+export function detachModelRefSelection(params: {
     selection: ModelBindingSelection
-    groupId: string
-    modelSetGroupIdsById: Map<string, string[]>
-}) {
-    const groupId = params.groupId.trim()
-    const modelGroupIds = normalizeIdList(params.selection.modelGroupIds)
-    const modelSetIds = normalizeIdList(params.selection.modelSetIds)
-    if (!groupId || !modelGroupIds.includes(groupId)) {
-        return { modelGroupIds, modelSetIds, changed: false }
+    ref: ModelRef
+    setMembersById: ModelSetMembersById
+}): ModelBindingResult {
+    const { modelRefs, modelSetIds } = normalizeSelection(params.selection)
+    const ref = normalizeModelRef(params.ref)
+    const key = ref ? modelRefKey(ref) : ''
+    if (!ref || !hasRef(modelRefs, key)) {
+        return { modelRefs, modelSetIds, changed: false }
     }
 
     return {
-        modelGroupIds: modelGroupIds.filter((item) => item !== groupId),
-        modelSetIds: modelSetIds.filter((setId) => !(params.modelSetGroupIdsById.get(setId) ?? []).includes(groupId)),
+        modelRefs: modelRefs.filter((item) => modelRefKey(item) !== key),
+        modelSetIds: modelSetIds.filter((setId) => !hasRef(params.setMembersById.get(setId) ?? [], key)),
         changed: true,
     }
 }
 
-export function setPrimaryModelGroupSelection(params: {
+/** Moves a bound model to the front: the prompt's current model. */
+export function setPrimaryModelRefSelection(params: {
     selection: ModelBindingSelection
-    groupId: string
-}) {
-    const groupId = params.groupId.trim()
-    const modelGroupIds = normalizeIdList(params.selection.modelGroupIds)
-    const modelSetIds = normalizeIdList(params.selection.modelSetIds)
-    if (!groupId) {
-        return { modelGroupIds, modelSetIds, changed: false }
-    }
-
-    const currentIndex = modelGroupIds.indexOf(groupId)
+    ref: ModelRef
+}): ModelBindingResult {
+    const { modelRefs, modelSetIds } = normalizeSelection(params.selection)
+    const ref = normalizeModelRef(params.ref)
+    const key = ref ? modelRefKey(ref) : ''
+    const currentIndex = ref ? modelRefs.findIndex((item) => modelRefKey(item) === key) : -1
     if (currentIndex <= 0) {
-        return { modelGroupIds, modelSetIds, changed: false }
+        return { modelRefs, modelSetIds, changed: false }
     }
 
     return {
-        modelGroupIds: [groupId, ...modelGroupIds.filter((item) => item !== groupId)],
+        modelRefs: [modelRefs[currentIndex], ...modelRefs.filter((_, index) => index !== currentIndex)],
         modelSetIds,
         changed: true,
     }
 }
 
-function collectBoundMemberIds(
-    setIds: readonly string[],
-    modelSetGroupIdsById: Map<string, string[]>,
-    allowedGroupIds?: ReadonlySet<string>
-) {
-    const memberIds = new Set<string>()
+function collectMemberKeys(setIds: readonly string[], setMembersById: ModelSetMembersById, allowedKeys?: ReadonlySet<string>) {
+    const keys = new Set<string>()
     for (const setId of setIds) {
-        for (const groupId of modelSetGroupIdsById.get(setId) ?? []) {
-            if (allowedGroupIds && !allowedGroupIds.has(groupId)) continue
-            memberIds.add(groupId)
+        for (const member of setMembersById.get(setId) ?? []) {
+            const key = modelRefKey(member)
+            if (allowedKeys && !allowedKeys.has(key)) continue
+            keys.add(key)
         }
     }
-    return memberIds
+    return keys
 }
 
-function sameIdList(left: readonly string[], right: readonly string[]) {
-    return left.length === right.length && left.every((id, index) => id === right[index])
+function sameList(left: readonly string[], right: readonly string[]) {
+    return left.length === right.length && left.every((item, index) => item === right[index])
 }
 
+/**
+ * Brings a selection in line with the current sets: models not in `allowedKeys` and tags of deleted
+ * sets are dropped, missing members of tagged sets are appended, and, given the sets as they were
+ * before, members that left a tagged set are removed.
+ */
 export function syncModelBindingSelection(params: {
     selection: ModelBindingSelection
-    modelSetGroupIdsById: Map<string, string[]>
-    previousModelSetGroupIdsById?: Map<string, string[]>
-    allowedGroupIds?: ReadonlySet<string>
-}) {
-    const modelGroupIds = normalizeIdList(params.selection.modelGroupIds)
-    const modelSetIds = normalizeIdList(params.selection.modelSetIds)
-    const knownSetIds = new Set(params.modelSetGroupIdsById.keys())
+    setMembersById: ModelSetMembersById
+    previousSetMembersById?: ModelSetMembersById
+    allowedKeys?: ReadonlySet<string>
+}): ModelBindingResult {
+    const { modelRefs, modelSetIds } = normalizeSelection(params.selection)
+    const knownSetIds = new Set(params.setMembersById.keys())
 
-    let nextGroupIds = params.allowedGroupIds
-        ? modelGroupIds.filter((groupId) => params.allowedGroupIds?.has(groupId))
-        : [...modelGroupIds]
+    let nextRefs = params.allowedKeys
+        ? modelRefs.filter((ref) => params.allowedKeys?.has(modelRefKey(ref)))
+        : [...modelRefs]
     const nextSetIds = modelSetIds.filter((setId) => knownSetIds.has(setId))
-    const currentBoundMemberIds = collectBoundMemberIds(nextSetIds, params.modelSetGroupIdsById, params.allowedGroupIds)
+    const currentMemberKeys = collectMemberKeys(nextSetIds, params.setMembersById, params.allowedKeys)
 
-    for (const groupId of currentBoundMemberIds) {
-        if (!nextGroupIds.includes(groupId)) nextGroupIds.push(groupId)
+    const nextKeys = new Set(nextRefs.map(modelRefKey))
+    for (const setId of nextSetIds) {
+        for (const member of params.setMembersById.get(setId) ?? []) {
+            const key = modelRefKey(member)
+            if (!currentMemberKeys.has(key) || nextKeys.has(key)) continue
+            nextKeys.add(key)
+            nextRefs.push(member)
+        }
     }
 
-    if (params.previousModelSetGroupIdsById) {
-        const previousBoundMemberIds = collectBoundMemberIds(
-            modelSetIds,
-            params.previousModelSetGroupIdsById,
-            params.allowedGroupIds
-        )
-        nextGroupIds = nextGroupIds.filter(
-            (groupId) => !previousBoundMemberIds.has(groupId) || currentBoundMemberIds.has(groupId)
-        )
+    if (params.previousSetMembersById) {
+        const previousMemberKeys = collectMemberKeys(modelSetIds, params.previousSetMembersById, params.allowedKeys)
+        nextRefs = nextRefs.filter((ref) => {
+            const key = modelRefKey(ref)
+            return !previousMemberKeys.has(key) || currentMemberKeys.has(key)
+        })
     }
 
     return {
-        modelGroupIds: nextGroupIds,
+        modelRefs: nextRefs,
         modelSetIds: nextSetIds,
-        changed: !sameIdList(modelGroupIds, nextGroupIds) || !sameIdList(modelSetIds, nextSetIds),
+        changed: !sameList(modelRefs.map(modelRefKey), nextRefs.map(modelRefKey)) || !sameList(modelSetIds, nextSetIds),
     }
 }

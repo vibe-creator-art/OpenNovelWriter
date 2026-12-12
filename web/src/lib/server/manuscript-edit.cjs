@@ -1,15 +1,25 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-// Block-level search/replace for manuscript (scene) HTML.
+// Block-level search/replace for manuscript (chapter) HTML.
 //
-// Scene content is stored as TipTap HTML (a flat sequence of block elements such
-// as <p>, <h2>, <blockquote>). Codex reads a Markdown projection that preserves
-// bold and italic marks, then proposes { old_text -> new_text } search/replace
-// hunks against it. This module performs the matching and the limited
-// HTML/Markdown round trip while leaving untouched blocks byte-identical.
+// Chapter content is stored as TipTap HTML (a flat sequence of block elements such
+// as <p>, <h2>, <blockquote>, <hr>). Agent reads a Markdown projection that preserves
+// bold and italic marks and shows a section break (<hr>) as a line `* * *`, then
+// proposes { old_text -> new_text } search/replace hunks against it. This module
+// performs the matching and the limited HTML/Markdown round trip while leaving
+// untouched blocks byte-identical.
 
-const crypto = require('crypto')
+const BLOCK_RE = /<(p|h[1-6]|blockquote|pre|ul|ol|figure|table)\b[^>]*>[\s\S]*?<\/\1>|<hr\b[^>]*>/gi
 
-const BLOCK_RE = /<(p|h[1-6]|blockquote|pre|ul|ol|figure|table)\b[^>]*>[\s\S]*?<\/\1>|<hr\s*\/?>/gi
+const HR_TAG_RE = /<hr\b[^>]*>/gi
+
+// How a section break (<hr>) reads, in the plain text and in the Markdown projection.
+const SECTION_BREAK = '* * *'
+
+// A Markdown thematic break: three or more of the same `*`, `-` or `_`, spaces allowed.
+const THEMATIC_BREAK_RE = /^[ \t]*([*_-])(?:[ \t]*\1){2,}[ \t]*$/
+
+// A line of the projection that is a section break.
+const SECTION_BREAK_LINE_RE = /^\* \* \*$/m
 
 function decodeEntities(value) {
     return String(value)
@@ -38,8 +48,17 @@ function escapeMarkdownText(value) {
         .replace(/_/g, '\\_')
 }
 
-// Split scene HTML into an ordered list of top-level block strings. Whitespace-only
+// A paragraph or heading with nothing in it, as TipTap writes one.
+const EMPTY_TEXTBLOCK_RE = /^<(p|h[1-6])\b[^>]*><\/\1>$/i
+
+function isEmptyTextblock(block) {
+    return EMPTY_TEXTBLOCK_RE.test(block)
+}
+
+// Split chapter HTML into an ordered list of top-level block strings. Whitespace-only
 // gaps between blocks are dropped, so blocks.join('') reproduces clean TipTap output.
+// A chapter that is one empty paragraph has no blocks: the editor saves a chapter emptied by
+// hand that way, and counts its blocks the same way (documentBlocks in manuscript-revisions).
 function splitBlocks(html) {
     const src = String(html ?? '')
     const blocks = []
@@ -60,12 +79,14 @@ function splitBlocks(html) {
         if (tail.trim()) blocks.push(tail)
     }
     if (blocks.length === 0 && src.trim()) blocks.push(src)
+    if (blocks.length === 1 && isEmptyTextblock(blocks[0])) return []
     return blocks
 }
 
 // Plain text of a single block, matching how the workspace projection degrades HTML.
 function blockText(blockHtml) {
     const stripped = String(blockHtml)
+        .replace(HR_TAG_RE, `\n${SECTION_BREAK}\n`)
         .replace(/<br\s*\/?>/gi, '\n')
         .replace(/<\/(p|h[1-6]|blockquote|pre)\s*>/gi, '\n')
         .replace(/<\/(li|tr)\s*>/gi, '\n')
@@ -79,9 +100,21 @@ function blockText(blockHtml) {
 }
 
 // Markdown for a single block. Only bold and italic are projected as formatting;
-// every other inline tag is intentionally flattened to its text content.
+// every other inline tag is intentionally flattened to its text content. A section
+// break is the line `* * *`.
 function blockMarkdown(blockHtml) {
-    const tokens = String(blockHtml).match(/<[^>]+>|[^<]+/g) ?? []
+    return String(blockHtml)
+        .split(HR_TAG_RE)
+        .map(textMarkdown)
+        .join(`\n${SECTION_BREAK}\n`)
+        .replace(/\n{2,}/g, '\n')
+        .trim()
+}
+
+// Markdown for HTML without section breaks. A line of text that would read as a
+// thematic break keeps its first character escaped, so it stays text.
+function textMarkdown(html) {
+    const tokens = html.match(/<[^>]+>|[^<]+/g) ?? []
     let markdown = ''
 
     for (const token of tokens) {
@@ -112,6 +145,9 @@ function blockMarkdown(blockHtml) {
         .replace(/\t+\n/g, '\n')
         .replace(/\n{2,}/g, '\n')
         .trim()
+        .split('\n')
+        .map((line) => (THEMATIC_BREAK_RE.test(line) ? line.replace(/[*_-]/, '\\$&') : line))
+        .join('\n')
 }
 
 // Build the projection text plus, for each block, the [start, end) range it occupies.
@@ -149,12 +185,17 @@ function htmlToManuscriptMarkdown(html) {
     return buildMarkdownProjection(splitBlocks(html)).text
 }
 
-// A regex that matches old_text with flexible whitespace (Codex may copy it with
-// different spacing/newlines than the projection produced).
-function buildFlexibleMatcher(oldText, flags) {
-    const escaped = oldText.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const pattern = escaped.replace(/\s+/g, '\\s+')
-    return new RegExp(pattern, flags)
+// A regex that matches old_text with flexible whitespace (Agent may copy it with
+// different spacing/newlines than the projection produced). A section break line in
+// old_text only matches a whole `* * *` line, never the asterisks of an italic mark
+// next to it.
+function buildFlexibleMatcher(oldText, flags = '') {
+    const pattern = oldText
+        .trim()
+        .split(SECTION_BREAK_LINE_RE)
+        .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'))
+        .join(SECTION_BREAK_LINE_RE.source)
+    return new RegExp(pattern, `${flags}m`)
 }
 
 function tokenizeInlineMarkdown(value) {
@@ -290,45 +331,57 @@ function inlineMarkdownToHtml(value) {
     return html
 }
 
+// Paragraphs are separated by a blank line. A line that is a thematic break (`* * *`,
+// `***`, `---`, `___`, ...) is a section break, with or without blank lines around it.
 function manuscriptMarkdownToHtml(markdown) {
-    return String(markdown)
-        .replace(/\r\n?/g, '\n')
-        .split(/\n{2,}/)
-        .map((paragraph) => paragraph.trim())
-        .filter((paragraph) => paragraph.length > 0)
-        .map((paragraph) => `<p>${inlineMarkdownToHtml(paragraph)}</p>`)
-        .join('')
+    const blocks = []
+    for (const paragraph of String(markdown).replace(/\r\n?/g, '\n').split(/\n{2,}/)) {
+        let lines = []
+        const flush = () => {
+            const text = lines.join('\n').trim()
+            if (text) blocks.push(`<p>${inlineMarkdownToHtml(text)}</p>`)
+            lines = []
+        }
+        for (const line of paragraph.split('\n')) {
+            if (THEMATIC_BREAK_RE.test(line)) {
+                flush()
+                blocks.push('<hr>')
+            } else {
+                lines.push(line)
+            }
+        }
+        flush()
+    }
+    return blocks.join('')
 }
 
-function anchorHashOf(value) {
-    return crypto.createHash('sha256').update(String(value)).digest('hex').slice(0, 16)
+// Each line of old_text that is a thematic break, written as the projection writes a section break.
+function normalizeSectionBreaks(markdown) {
+    return markdown
+        .split('\n')
+        .map((line) => (THEMATIC_BREAK_RE.test(line) ? SECTION_BREAK : line))
+        .join('\n')
 }
 
-// Apply one { oldText -> newText } hunk to scene HTML.
-// Returns { ok: true, newHtml, beforeHtml, afterHtml, beforeText, afterText, anchorHash }
-// or { ok: false, error }.
+// Apply one { oldText -> newText } hunk to chapter HTML.
+// Returns { ok: true, newHtml } or { ok: false, error }.
 function applyHunk(html, oldText, newText) {
-    const rawOld = typeof oldText === 'string' ? oldText.trim() : ''
+    const rawOld = typeof oldText === 'string' ? normalizeSectionBreaks(oldText.replace(/\r\n?/g, '\n')).trim() : ''
     const rawNew = typeof newText === 'string' ? newText : ''
 
-    // Empty old_text = append new_text as new paragraph(s) at the end of the scene.
-    // This is also the only way to write into an empty scene (there is no anchor to match).
+    // Empty old_text = append new_text as new paragraph(s) at the end of the chapter.
+    // This is also the only way to write into an empty chapter (there is no anchor to match).
+    // The new text follows the last block that holds something: empty paragraphs at the end
+    // stay after it, so it does not open with a blank line.
     if (!rawOld) {
         const appended = manuscriptMarkdownToHtml(rawNew)
         if (!appended) {
             return { ok: false, error: 'old_text 与 new_text 不能同时为空。' }
         }
-        const base = String(html ?? '')
-        const newHtml = base + appended
-        return {
-            ok: true,
-            newHtml,
-            beforeHtml: '',
-            afterHtml: appended,
-            beforeText: '',
-            afterText: htmlToText(appended),
-            anchorHash: anchorHashOf(appended),
-        }
+        const blocks = splitBlocks(html)
+        let end = blocks.length
+        while (end > 0 && isEmptyTextblock(blocks[end - 1])) end -= 1
+        return { ok: true, newHtml: [...blocks.slice(0, end), appended, ...blocks.slice(end)].join('') }
     }
 
     const blocks = splitBlocks(html)
@@ -343,10 +396,10 @@ function applyHunk(html, oldText, newText) {
 
     const matches = [...projection.text.matchAll(matcher)]
     if (matches.length === 0) {
-        return { ok: false, error: '在该场景里找不到 old_text（可能已被改动，或空白/标点不一致）。' }
+        return { ok: false, error: '在该章节里找不到 old_text（可能已被改动，或空白/标点不一致）。' }
     }
     if (matches.length > 1) {
-        return { ok: false, error: 'old_text 在该场景里出现多次，请补充上下文让它唯一。' }
+        return { ok: false, error: 'old_text 在该章节里出现多次，请补充上下文让它唯一。' }
     }
 
     const match = matches[0]
@@ -362,8 +415,6 @@ function applyHunk(html, oldText, newText) {
 
     const sourceText = blocks.slice(firstBlock, lastBlock + 1).map(blockMarkdown).filter(Boolean).join('\n\n')
     const replacedText = sourceText.replace(buildFlexibleMatcher(rawOld), () => rawNew.trim())
-
-    const beforeHtml = blocks.slice(firstBlock, lastBlock + 1).join('')
     const afterHtml = manuscriptMarkdownToHtml(replacedText)
 
     const newHtml = [
@@ -372,17 +423,7 @@ function applyHunk(html, oldText, newText) {
         ...blocks.slice(lastBlock + 1),
     ].join('')
 
-    return {
-        ok: true,
-        newHtml,
-        beforeHtml,
-        afterHtml,
-        // Report the texts exactly as stored (derived from the HTML), so what Codex sees
-        // back matches the saved content and it doesn't try to "fix" phantom whitespace.
-        beforeText: htmlToText(beforeHtml),
-        afterText: htmlToText(afterHtml),
-        anchorHash: anchorHashOf(afterHtml || beforeHtml),
-    }
+    return { ok: true, newHtml }
 }
 
 // LCS-based block diff: which original blocks were deleted, which final blocks inserted.
@@ -419,94 +460,158 @@ function diffBlockOps(aKeys, bKeys) {
     return ops
 }
 
-// Diff original vs final scene HTML and coalesce contiguous changed blocks into regions.
-// Adjacent changes (no unchanged paragraph between) merge into one region; changes split
-// by an unchanged paragraph become separate regions — clean, reviewable diff hunks.
-function diffRegions(originalHtml, finalHtml) {
-    const origBlocks = splitBlocks(originalHtml)
-    const finalBlocks = splitBlocks(finalHtml)
-    const ops = diffBlockOps(origBlocks.map(blockMarkdown), finalBlocks.map(blockMarkdown))
-
-    const regions = []
+// One side's changes against the base, as runs of replaced base blocks. `start`/`end` are base
+// block positions (end exclusive; equal for a pure insertion), `blocks` is what the side has there,
+// starting at the side's own block `at`. `kept[i]` is the side's own block for base block i when
+// the side left it alone.
+function changeHunks(baseKeys, sideBlocks) {
+    const hunks = []
+    const kept = []
     let current = null
-    for (const op of ops) {
+    let basePos = 0
+    let sidePos = 0
+    for (const op of diffBlockOps(baseKeys, sideBlocks.map(blockMarkdown))) {
         if (op.type === 'equal') {
-            if (current) {
-                // The unchanged block that closed the region is its position anchor.
-                current.afterAnchorHtml = finalBlocks[op.b] ?? ''
-                regions.push(current)
-                current = null
-            }
+            if (current) hunks.push(current)
+            current = null
+            kept[basePos] = sideBlocks[op.b]
+            basePos += 1
+            sidePos += 1
             continue
         }
-        if (!current) current = { del: [], ins: [], afterAnchorHtml: '' }
-        if (op.type === 'delete') current.del.push(origBlocks[op.a])
-        else current.ins.push(finalBlocks[op.b])
+        if (!current) current = { start: basePos, end: basePos, blocks: [], at: sidePos }
+        if (op.type === 'delete') {
+            basePos += 1
+            current.end = basePos
+        } else {
+            current.blocks.push(sideBlocks[op.b])
+            sidePos += 1
+        }
     }
-    if (current) regions.push(current) // region runs to the end of the scene (anchor stays '')
-
-    return regions
-        .map((region) => {
-            const beforeHtml = region.del.join('')
-            const afterHtml = region.ins.join('')
-            return {
-                beforeHtml,
-                afterHtml,
-                beforeText: htmlToText(beforeHtml),
-                afterText: htmlToText(afterHtml),
-                anchorHash: anchorHashOf(afterHtml || beforeHtml),
-                afterAnchorHtml: region.afterAnchorHtml,
-            }
-        })
-        .filter((region) => region.beforeHtml || region.afterHtml)
+    if (current) hunks.push(current)
+    return { hunks, kept }
 }
 
-// Undo a previously applied hunk by swapping afterHtml back to beforeHtml in the
-// current scene HTML. Fails (by design) when the region was changed again afterwards.
-function revertHunk(currentHtml, beforeHtml, afterHtml, afterAnchorHtml) {
-    const src = String(currentHtml ?? '')
-    const after = String(afterHtml ?? '')
-    const before = String(beforeHtml ?? '')
+function sameBlocks(a, b) {
+    return a.length === b.length && a.every((block, index) => blockMarkdown(block) === blockMarkdown(b[index]))
+}
 
-    // Replacement or insertion: swap the new content back to the original.
-    if (after) {
-        const first = src.indexOf(after)
-        if (first < 0) {
-            return { ok: false, error: '该改动之后内容又有变化，无法自动撤销。' }
-        }
-        if (src.indexOf(after, first + 1) >= 0) {
-            return { ok: false, error: '该改动之后内容又有变化，无法精确撤销。' }
-        }
-        return { ok: true, newHtml: src.slice(0, first) + before + src.slice(first + after.length) }
-    }
+/**
+ * Three-way merge of chapter HTML by block. `mine` (the author's editor) and `theirs` (what is
+ * stored now, changed by Agent since) both started from `base`. Changes to different blocks are
+ * both kept, and so are insertions at the same place (the author's first). Where both changed
+ * the same blocks differently the author's version stays and Agent's goes into `dropped`:
+ * `afterHtml` is what Agent had there, which stood at blocks `[start, end)` of `theirs` (equal
+ * for a removal: the removed blocks stood in front of block `start`), and `beforeHtml` the base
+ * blocks it replaced.
+ */
+function mergeChapterContent(baseHtml, mineHtml, theirsHtml) {
+    const base = splitBlocks(baseHtml)
+    const baseKeys = base.map(blockMarkdown)
+    const mine = changeHunks(baseKeys, splitBlocks(mineHtml))
+    const theirs = changeHunks(baseKeys, splitBlocks(theirsHtml))
+    const merged = []
+    const dropped = []
+    let pos = 0
+    let i = 0
+    let j = 0
 
-    // Pure deletion: re-insert the removed blocks at their stored position anchor.
-    if (!before) {
-        return { ok: false, error: '没有可恢复的内容。' }
+    // Blocks neither side touched, up to base position `to`.
+    const emitKept = (to) => {
+        for (; pos < to; pos += 1) merged.push(mine.kept[pos])
     }
-    const anchor = String(afterAnchorHtml ?? '')
-    if (!anchor) {
-        // The region sat at the end of the scene (or the whole scene was deleted): append.
-        return { ok: true, newHtml: src + before }
+    // One side's version of base[lo, hi) given its hunks inside that range.
+    const render = (side, hunks, lo, hi) => {
+        const out = []
+        let at = lo
+        for (const hunk of hunks) {
+            for (; at < hunk.start; at += 1) out.push(side.kept[at])
+            out.push(...hunk.blocks)
+            at = hunk.end
+        }
+        for (; at < hi; at += 1) out.push(side.kept[at])
+        return out
     }
-    const at = src.indexOf(anchor)
-    if (at < 0) {
-        return { ok: false, error: '该改动之后内容又有变化，无法自动撤销。' }
+    // Hunks whose ends only touch do not collide, except two insertions at the same place.
+    const before = (a, b) => a.end <= b.start && !(a.start === a.end && b.start === b.end && a.start === b.start)
+
+    while (i < mine.hunks.length || j < theirs.hunks.length) {
+        const a = mine.hunks[i]
+        const b = theirs.hunks[j]
+        if (!b || (a && before(a, b))) {
+            emitKept(a.start)
+            merged.push(...a.blocks)
+            pos = a.end
+            i += 1
+            continue
+        }
+        if (!a || before(b, a)) {
+            emitKept(b.start)
+            merged.push(...b.blocks)
+            pos = b.end
+            j += 1
+            continue
+        }
+
+        // The two hunks cover common base blocks. Pull in every later hunk that reaches into the range.
+        const lo = Math.min(a.start, b.start)
+        let hi = Math.max(a.end, b.end)
+        const mineHunks = [a]
+        const theirHunks = [b]
+        i += 1
+        j += 1
+        for (;;) {
+            if (i < mine.hunks.length && mine.hunks[i].start < hi) {
+                hi = Math.max(hi, mine.hunks[i].end)
+                mineHunks.push(mine.hunks[i])
+                i += 1
+            } else if (j < theirs.hunks.length && theirs.hunks[j].start < hi) {
+                hi = Math.max(hi, theirs.hunks[j].end)
+                theirHunks.push(theirs.hunks[j])
+                j += 1
+            } else {
+                break
+            }
+        }
+
+        emitKept(lo)
+        const mineBlocks = render(mine, mineHunks, lo, hi)
+        const theirBlocks = render(theirs, theirHunks, lo, hi)
+        merged.push(...mineBlocks)
+        if (lo === hi) {
+            if (!sameBlocks(mineBlocks, theirBlocks)) merged.push(...theirBlocks)
+        } else if (!sameBlocks(mineBlocks, theirBlocks)) {
+            for (const hunk of theirHunks) {
+                dropped.push({
+                    beforeHtml: base.slice(hunk.start, hunk.end).join(''),
+                    afterHtml: hunk.blocks.join(''),
+                    start: hunk.at,
+                    end: hunk.at + hunk.blocks.length,
+                })
+            }
+        }
+        pos = hi
     }
-    if (src.indexOf(anchor, at + 1) >= 0) {
-        return { ok: false, error: '该改动位置已不唯一，无法精确撤销。' }
-    }
-    return { ok: true, newHtml: src.slice(0, at) + before + src.slice(at) }
+    emitKept(base.length)
+
+    return { html: merged.join(''), dropped }
+}
+
+// Whether a line of plain text reads as a section break: `* * *` once its spaces are evened out.
+// That is how an <hr> reads, and a paragraph typed that way stands for a break just the same:
+// neither is text, and neither counts words.
+function isSectionBreakLine(line) {
+    return String(line).replace(/\s+/g, ' ').trim() === SECTION_BREAK
 }
 
 module.exports = {
     applyHunk,
-    revertHunk,
-    diffRegions,
+    mergeChapterContent,
     htmlToText,
     htmlToManuscriptMarkdown,
     manuscriptMarkdownToHtml,
     splitBlocks,
     blockText,
     blockMarkdown,
+    isSectionBreakLine,
 }

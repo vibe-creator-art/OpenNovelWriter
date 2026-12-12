@@ -65,24 +65,20 @@ export function PreviewContentSelectionInputCard({
         enabled.chapter.treatAs === 'full_text'
             ? t('advanced.contentSelection.fullText')
             : t('advanced.contentSelection.summary')
-    const sceneTreatLabel =
-        enabled.scene.treatAs === 'full_text'
-            ? t('advanced.contentSelection.fullText')
-            : t('advanced.contentSelection.summary')
     const labelActTreatLabel =
         enabled.label.actTreatAs === 'full_text'
             ? t('advanced.contentSelection.fullText')
             : t('advanced.contentSelection.summary')
-    const labelSceneTreatLabel =
-        enabled.label.sceneTreatAs === 'full_text'
+    const labelChapterTreatLabel =
+        enabled.label.chapterTreatAs === 'full_text'
             ? t('advanced.contentSelection.fullText')
             : t('advanced.contentSelection.summary')
     const labelTreatSummary =
-        enabled.label.actTreatAs === enabled.label.sceneTreatAs
+        enabled.label.actTreatAs === enabled.label.chapterTreatAs
             ? labelActTreatLabel
             : `${t('advanced.contentSelection.act')}: ${labelActTreatLabel} · ${t(
-                  'advanced.contentSelection.scene'
-              )}: ${labelSceneTreatLabel}`
+                  'advanced.contentSelection.chapter'
+              )}: ${labelChapterTreatLabel}`
     const buttonLabel =
         input.contentSelection.displayName.trim() || input.name.trim() || t('advanced.inputs.untitled')
 
@@ -96,7 +92,6 @@ export function PreviewContentSelectionInputCard({
         fullNovelTreatLabel,
         actTreatLabel,
         chapterTreatLabel,
-        sceneTreatLabel,
         labelTreatSummary,
         buttonLabel,
         addOrRemove,

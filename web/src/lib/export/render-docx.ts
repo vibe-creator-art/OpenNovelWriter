@@ -1,5 +1,5 @@
 import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx'
-import { SCENE_ASTERISK_DIVIDER } from './labels'
+import { SECTION_BREAK_TEXT } from '@/lib/html-to-text'
 import type { ManuscriptBlock } from './types'
 
 function runsFromText(text: string, extras?: ConstructorParameters<typeof TextRun>[0]) {
@@ -33,14 +33,11 @@ export async function renderDocx(blocks: ManuscriptBlock[]) {
             case 'chapter-title':
                 children.push(headingParagraph(block.text, HeadingLevel.HEADING_2, children.length === 0 ? 0 : 280))
                 break
-            case 'scene-heading':
-                children.push(headingParagraph(block.text, HeadingLevel.HEADING_3, 200))
-                break
-            case 'scene-divider':
+            case 'section-break':
                 children.push(new Paragraph({
                     alignment: AlignmentType.CENTER,
                     spacing: { before: 240, after: 240 },
-                    children: [new TextRun({ text: SCENE_ASTERISK_DIVIDER })],
+                    children: [new TextRun({ text: SECTION_BREAK_TEXT })],
                 }))
                 break
             case 'paragraphs':

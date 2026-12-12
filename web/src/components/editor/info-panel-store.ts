@@ -1,50 +1,44 @@
 import { create } from 'zustand'
-import type { InputsEditorModel } from '@/components/editor/prompt-inputs-editor/model'
 
-export type InfoPanelTab = 'preview' | 'codex' | 'chat' | 'materials' | 'storyState'
+export const INFO_PANEL_TABS = ['agent', 'materials', 'storyState'] as const
+export type InfoPanelTab = (typeof INFO_PANEL_TABS)[number]
 
-export type InfoPanelPreviewPayload =
-    | {
-          kind: 'prompt_render'
-          sourceId: string
-          title: string
-          model: InputsEditorModel
-      }
+/** Text on its way into one novel's Agent message box. */
+export type AgentComposerInsert = { novelId: string; text: string }
 
 type InfoPanelState = {
     activeTab: InfoPanelTab
-    preview: InfoPanelPreviewPayload | null
     // Which material doc is open in the Materials tab, per novel. Kept here (not
     // in the tab component) so it survives the component unmounting when the user
     // switches to another tab and comes back.
     materialsOpenId: Record<string, string | null>
+    // Kept here because the Agent panel is not mounted while another tab is shown: it takes the
+    // text once it is open and has its message box.
+    agentComposerInsert: AgentComposerInsert | null
     setActiveTab: (tab: InfoPanelTab) => void
-    showPreview: (payload: InfoPanelPreviewPayload) => void
-    updatePreview: (payload: InfoPanelPreviewPayload) => void
-    clearPreview: (sourceId?: string) => void
     setMaterialsOpenId: (novelId: string, id: string | null) => void
+    /** Add text to the end of the Agent tab's message box, and show the Agent tab. */
+    insertIntoAgentComposer: (novelId: string, text: string) => void
+    clearAgentComposerInsert: () => void
 }
 
-export const useInfoPanelStore = create<InfoPanelState>()((set, get) => ({
-    activeTab: 'preview',
-    preview: null,
+/** A message box's text with more added at its end, after a blank line when it already holds something. */
+export function appendToComposerDraft(draft: string, text: string): string {
+    const kept = draft.trimEnd()
+    return kept ? `${kept}\n\n${text}` : text
+}
+
+export const useInfoPanelStore = create<InfoPanelState>()((set) => ({
+    activeTab: 'agent',
     materialsOpenId: {},
+    agentComposerInsert: null,
     setActiveTab: (activeTab) => set({ activeTab }),
     setMaterialsOpenId: (novelId, id) =>
         set((state) => ({ materialsOpenId: { ...state.materialsOpenId, [novelId]: id } })),
-    showPreview: (payload) => set({ activeTab: 'preview', preview: payload }),
-    updatePreview: (payload) => {
-        const current = get().preview
-        if (!current) return
-        if (current.kind !== payload.kind) return
-        if (current.sourceId !== payload.sourceId) return
-        if (current.title === payload.title && current.model === payload.model) return
-        set({ preview: payload })
-    },
-    clearPreview: (sourceId) => {
-        const current = get().preview
-        if (!current) return
-        if (sourceId && current.sourceId !== sourceId) return
-        set({ preview: null })
-    },
+    insertIntoAgentComposer: (novelId, text) =>
+        set((state) => {
+            const waiting = state.agentComposerInsert?.novelId === novelId ? state.agentComposerInsert.text : ''
+            return { agentComposerInsert: { novelId, text: appendToComposerDraft(waiting, text) }, activeTab: 'agent' }
+        }),
+    clearAgentComposerInsert: () => set({ agentComposerInsert: null }),
 }))

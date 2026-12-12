@@ -3,6 +3,13 @@ import path from 'path'
 
 import { getOpenNovelWriterDataDir } from '@/lib/server/data-dir'
 import {
+    parseFrontmatterFields,
+    pickSkillDirectoryName,
+    sanitizeSkillDirectoryName,
+    splitFrontmatter,
+} from '@/lib/server/skill-document.cjs'
+import {
+    isBuiltinSkillName,
     isReservedSkillSlashCommand,
     SKILL_CATEGORIES,
     normalizeSkillCategory,
@@ -31,10 +38,9 @@ export type SkillRecord = {
     description: string | null
     category: SkillCategory
     /**
-     * Enabled state is NOT stored in SKILL.md frontmatter. A skill is "enabled" when it is synced
-     * into CODEX_HOME/skills (so Codex can discover it); disabling removes that symlink. The choice
-     * is persisted out-of-band in `.disabled-skills.json` at the user's skills root so it survives
-     * re-syncs (the symlink alone can't distinguish "new skill" from "user-disabled").
+     * Enabled state is NOT stored in SKILL.md frontmatter. Disabled skill ids are persisted
+     * out-of-band in `.disabled-skills.json` at the user's skills root, so a new skill starts enabled;
+     * only enabled skills are handed to Agent sessions.
      */
     enabled: boolean
     /**
@@ -156,7 +162,7 @@ export async function createSkill(input: {
     name: string
     category: SkillCategory
 }) {
-    assertSkillNameAvailableForCategory(input.name, input.category)
+    assertSkillNameAvailable(input.name, input.category)
     const root = getUserSkillsRoot(input.ownerId)
     await fs.mkdir(root, { recursive: true })
 
@@ -213,7 +219,7 @@ export async function createSkillFromDirectory(input: { ownerId: string; sourceD
     return readSkill(input.ownerId, directoryName)
 }
 
-/** Replace an owned skill with a complete folder while keeping its stable id and enabled state. */
+/** Replace an owned skill with a complete folder. It keeps its enabled state; its id follows the folder's name. */
 export async function replaceSkillFromDirectory(input: {
     ownerId: string
     skillId: string
@@ -247,7 +253,7 @@ export async function replaceSkillFromDirectory(input: {
     }
     await fs.rm(backup, { recursive: true, force: true })
 
-    return readSkill(input.ownerId, directoryName)
+    return readSkill(input.ownerId, await moveSkillDirectoryToName(input.ownerId, directoryName, source.name))
 }
 
 /**
@@ -291,7 +297,7 @@ export async function updateSkill(input: {
     const directory = getSkillDirectory(input.ownerId, directoryName)
     const content = normalizeDocumentContent(input.content)
     const parsed = parseSkillDocument(content)
-    assertSkillNameAvailableForCategory(parsed.name, input.category)
+    assertSkillNameAvailable(parsed.name, input.category)
     await ensureSkillExists(directory)
 
     const existingKeys = await loadSkillNameKeys(input.ownerId, directoryName)
@@ -300,13 +306,48 @@ export async function updateSkill(input: {
         throw new DuplicateSkillNameError('Skill name already exists')
     }
 
-    // The directory name is a stable id: renaming a skill only rewrites frontmatter, it never moves the
-    // directory. This removes the autosave race where a debounced save targeted a just-renamed directory.
     await Promise.all([
         fs.writeFile(path.join(directory, SKILL_FILE_NAME), content, 'utf8'),
         writeSkillOnwMetadata(directory, { category: input.category }),
     ])
-    return readSkill(input.ownerId, directoryName)
+    // A new name moves the folder, so the record comes back under a new id: callers go on with that one.
+    return readSkill(input.ownerId, await moveSkillDirectoryToName(input.ownerId, directoryName, parsed.name))
+}
+
+/**
+ * A skill's folder is named after the skill, so the skills directory reads the same as the Skills
+ * panel to whoever looks in it, Agent included. After a write that may have changed the name the
+ * folder moves to match, and the disabled list and the preset origins, both keyed by folder, move
+ * with it. Returns the folder, and so the id, the skill has from now on.
+ */
+async function moveSkillDirectoryToName(ownerId: string, directoryName: string, name: string) {
+    const root = getUserSkillsRoot(ownerId)
+    const others = (await fs.readdir(root, { withFileTypes: true }))
+        .filter((entry) => entry.isDirectory() && entry.name !== directoryName)
+        .map((entry) => entry.name)
+    const nextName = pickSkillDirectoryName(name, directoryName, others)
+    if (nextName === directoryName) return directoryName
+
+    try {
+        await fs.rename(path.join(root, directoryName), path.join(root, nextName))
+    } catch (error) {
+        // Windows refuses while a file in the folder is open. The skill itself is saved; the folder
+        // follows at the next save, or when the launcher puts skill folders right at the next start.
+        console.warn(`Could not move skill folder "${directoryName}" to "${nextName}":`, error)
+        return directoryName
+    }
+    const [disabled, origins] = await Promise.all([getDisabledSkillIds(ownerId), getPresetOrigins(ownerId)])
+    if (disabled.delete(directoryName)) {
+        disabled.add(nextName)
+        await writeDisabledSkillIds(ownerId, disabled)
+    }
+    const origin = origins.get(directoryName)
+    if (origin) {
+        origins.delete(directoryName)
+        origins.set(nextName, origin)
+        await writePresetOrigins(ownerId, origins)
+    }
+    return nextName
 }
 
 export async function deleteSkill(ownerId: string, skillId: string) {
@@ -378,9 +419,8 @@ async function writePresetOrigins(ownerId: string, origins: Map<string, SkillPre
 }
 
 /**
- * Toggle a skill's enabled state. Enabled skills get synced into CODEX_HOME/skills; disabled ones
- * are recorded here and skipped by the sync (which then removes their symlink). The caller is
- * responsible for re-running the Codex skill sync afterwards.
+ * Toggle a skill's enabled state. Disabled skills are recorded here and left out of the skill
+ * paths of Agent sessions that start afterwards.
  */
 export async function setSkillEnabled(ownerId: string, skillId: string, enabled: boolean) {
     const directoryName = normalizeSkillId(skillId)
@@ -452,16 +492,6 @@ async function getUniqueSkillDirectoryName(root: string, name: string) {
             return candidate
         }
     }
-}
-
-export function sanitizeSkillDirectoryName(name: string) {
-    return name
-        .trim()
-        .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
-        .replace(/\s+/g, '-')
-        .replace(/-+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 64)
 }
 
 function escapeFrontmatterScalar(value: string) {
@@ -610,7 +640,7 @@ export async function validateSkillDirectory(directory: string) {
     const metadata = await readSkillDirectoryMetadata(directory).catch((error) => {
         throw new InvalidSkillDirectoryError(error instanceof Error ? error.message : 'Invalid skill directory.')
     })
-    assertSkillNameAvailableForCategory(metadata.name, metadata.category)
+    assertSkillNameAvailable(metadata.name, metadata.category)
     return metadata
 }
 
@@ -769,10 +799,13 @@ function toSkillNameKey(name: string) {
     return name.trim().toLowerCase()
 }
 
-function assertSkillNameAvailableForCategory(name: string, category: SkillCategory) {
+function assertSkillNameAvailable(name: string, category: SkillCategory) {
+    if (isBuiltinSkillName(name)) {
+        throw new ReservedSkillNameError(`Skill name \`${name.trim()}\` belongs to a built-in skill. Pick another name.`)
+    }
     if (category === 'ai_chat' && isReservedSkillSlashCommand(name)) {
         throw new ReservedSkillNameError(
-            `AI-chat skill name \`${name.trim()}\` is reserved for a built-in slash command.`
+            `General skill name \`${name.trim()}\` is reserved for a built-in slash command.`
         )
     }
 }
@@ -783,83 +816,4 @@ async function ensureSkillExists(directory: string) {
     } catch {
         throw new SkillNotFoundError('Skill not found')
     }
-}
-
-function splitFrontmatter(markdown: string) {
-    const normalized = markdown.replace(/\r\n/g, '\n')
-    if (!normalized.startsWith('---\n')) return { frontmatter: '', body: normalized }
-
-    const closingIndex = normalized.indexOf('\n---\n', 4)
-    if (closingIndex === -1) return { frontmatter: '', body: normalized }
-
-    return {
-        frontmatter: normalized.slice(4, closingIndex).trim(),
-        body: normalized.slice(closingIndex + 5),
-    }
-}
-
-function parseFrontmatterFields(frontmatter: string) {
-    const result: Record<string, string> = {}
-    const lines = frontmatter.split('\n')
-
-    let blockKey: string | null = null
-    let blockFolded = false
-    let blockLines: string[] = []
-
-    const flushBlock = () => {
-        if (!blockKey) return
-        result[blockKey] = blockFolded
-            ? blockLines.map((line) => line.trim()).join(' ').replace(/\s+/g, ' ').trim()
-            : blockLines.join('\n').trim()
-        blockKey = null
-        blockFolded = false
-        blockLines = []
-    }
-
-    for (const rawLine of lines) {
-        if (blockKey) {
-            if (rawLine.trim() === '') {
-                blockLines.push('')
-                continue
-            }
-            if (/^\s/.test(rawLine)) {
-                blockLines.push(rawLine.replace(/^\s+/, ''))
-                continue
-            }
-            flushBlock()
-        }
-
-        const line = rawLine.trim()
-        if (!line) continue
-
-        const separatorIndex = line.indexOf(':')
-        if (separatorIndex === -1) continue
-
-        const key = line.slice(0, separatorIndex).trim()
-        const rawValue = line.slice(separatorIndex + 1).trim()
-        if (!key) continue
-
-        if (rawValue === '|' || rawValue === '|-' || rawValue === '>' || rawValue === '>-') {
-            blockKey = key
-            blockFolded = rawValue.startsWith('>')
-            blockLines = []
-            continue
-        }
-
-        result[key] = stripScalarQuotes(rawValue)
-    }
-
-    flushBlock()
-    return result
-}
-
-function stripScalarQuotes(value: string) {
-    const trimmed = value.trim()
-    if (
-        (trimmed.startsWith('"') && trimmed.endsWith('"'))
-        || (trimmed.startsWith("'") && trimmed.endsWith("'"))
-    ) {
-        return trimmed.slice(1, -1)
-    }
-    return trimmed
 }

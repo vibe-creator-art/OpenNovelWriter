@@ -1,18 +1,50 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Copy, History as HistoryIcon, MoreVertical, Plus, Sparkles, X, type LucideIcon } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+    AlertTriangle,
+    Braces,
+    Check,
+    ChevronDown,
+    ChevronRight,
+    Clipboard,
+    Copy,
+    FileJson,
+    History as HistoryIcon,
+    Link2,
+    MoreVertical,
+    Plus,
+    ScrollText,
+    Sparkles,
+    Trash2,
+    Upload,
+    type LucideIcon,
+} from 'lucide-react'
 import { DndContext, closestCenter, type DragEndEvent, useSensors } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 
-import type { Prompt } from '@/lib/api'
-import type { ModelGroup, ModelSet } from '@/lib/ai-store'
-import type { PromptCategory, PromptMessage } from '@/lib/prompts'
-import type { PromptTemplateRenderWarning } from '@/lib/prompt-template-render'
+import type { ModelSet, Prompt } from '@/lib/api'
+import type { ModelOption, ModelRef } from '@/lib/model-refs'
+import type { PromptMessage } from '@/lib/prompts'
+import { hasPromptTemplateErrors, type PromptLibraryIssues } from '@/lib/prompt-validation'
 import { cn } from '@/lib/utils'
-import { ModelGroupLogoIcon } from '@/components/ai/model-group-logo-icon'
 import { InputsEditor } from '@/components/editor/inputs-editor'
-import { Badge } from '@/components/ui/badge'
+import {
+    LIBRARY_CATEGORY_TONE,
+    LibraryBody,
+    LibraryChip,
+    LibraryDetail,
+    LibraryEmptyDetail,
+    LibraryHeader,
+    LibraryMark,
+    LibraryPresetSource,
+    LibrarySaveStatus,
+    LibraryTabs,
+    LibraryTitleInput,
+    type LibrarySaveState,
+} from '@/components/editor/library/library-frame'
+import { PanelEmpty } from '@/components/editor/panel-list'
+import { SettingGroup, SettingSection } from '@/components/settings/settings-shell'
 import { Button } from '@/components/ui/button'
 import {
     DropdownMenu,
@@ -21,50 +53,53 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { PromptHistoryDialog } from '@/components/editor/prompts/prompt-history-dialog'
+import { PromptModelBindings } from '@/components/editor/prompts/prompt-model-bindings'
 import { PromptTemplateEditor } from '@/components/editor/prompts/prompt-template-editor'
+import { ComponentInputsNote, PromptTemplateIssueList } from '@/components/editor/prompts/prompt-template-issue-list'
 import { SortableMessageCard } from '@/components/editor/prompts/prompt-message-card'
 import {
     coerceCategory,
-    getPromptWarningMessage,
     type PromptDraft,
     type PromptEditorTab,
     type PromptTranslateFn,
 } from '@/components/editor/prompts/middle-panel-prompts-shared'
 
-type CategoryItem = {
-    id: PromptCategory
-    label: string
-    Icon: LucideIcon
-}
+const SECTION_ACTION = 'h-7 gap-1.5 px-2 text-xs text-muted-foreground [&_svg]:size-3.5'
+const SETTING_LINE = 'flex min-h-12 items-center justify-between gap-3 px-3 py-2'
+// Marks the editor a click in the template reference writes into.
+const ACTIVE_EDITOR = 'border-ss-accent-border ring-2 ring-ss-accent/15'
 
-const EMPTY_MODEL_IDS: string[] = []
+/** Holds what a prompt cloned from a preset may not change: every control inside is switched off. */
+function Locked({ locked, className, children }: { locked: boolean; className?: string; children: ReactNode }) {
+    return (
+        <fieldset disabled={locked} className={cn('m-0 min-w-0 border-0 p-0', className)}>
+            {children}
+        </fieldset>
+    )
+}
 
 export function PromptEditorPanel({
     t,
     draft,
-    error,
     editorTab,
     tabs,
     saveLabel,
     saveState,
-    categories,
     isComponent,
-    includeWarnings,
+    templateIssues,
     includeUsages,
     categoryLabelById,
     categoryIconById,
     novelId,
     allPrompts,
-    modelGroups,
+    modelOptions,
     modelSets,
-    modelGroupsLoading,
+    modelOptionsLoading,
     modelSetsLoading,
-    modelGroupsError,
+    modelOptionsError,
     modelSetsError,
     systemMessage,
     additionalMessages,
@@ -83,20 +118,19 @@ export function PromptEditorPanel({
     onOpenPublishDialog,
     readOnly,
     presetSourceRevision,
-    presetUpdateAvailable,
+    presetNewerRevision,
     onClonePresetUpdate,
     onStartDraftNameEditing,
     onEndDraftNameEditing,
     onUpdateDraftName,
     onUpdateDraftDescription,
-    onUpdateDraftCategory,
     onUpdateDraftNsfw,
     onUpdateDraftInputs,
-    onAttachModelGroup,
+    onAttachModelRefs,
+    onDetachModelRefs,
+    onSetPrimaryModelRef,
     onAttachModelSet,
     onDetachModelSet,
-    onDetachModelGroup,
-    onSetPrimaryModelGroup,
     onUpdateSystemMessage,
     onCopySystemMessage,
     onUpdateComponentMessage,
@@ -112,24 +146,22 @@ export function PromptEditorPanel({
 }: {
     t: PromptTranslateFn
     draft: PromptDraft | null
-    error: string | null
     editorTab: PromptEditorTab
     tabs: Array<{ id: PromptEditorTab; label: string; count?: number }>
     saveLabel: string
-    saveState: 'idle' | 'saving' | 'saved' | 'error'
-    categories: readonly CategoryItem[]
+    saveState: LibrarySaveState
     isComponent: boolean
-    includeWarnings: PromptTemplateRenderWarning[]
+    templateIssues: PromptLibraryIssues
     includeUsages: { totalCalls: number; items: Array<{ prompt: Prompt; calls: number }> }
     categoryLabelById: Record<string, string>
     categoryIconById: Record<string, LucideIcon>
     novelId?: string
     allPrompts: Prompt[]
-    modelGroups: ModelGroup[]
+    modelOptions: ModelOption[] | null
     modelSets: ModelSet[]
-    modelGroupsLoading: boolean
+    modelOptionsLoading: boolean
     modelSetsLoading: boolean
-    modelGroupsError: string | null
+    modelOptionsError: string | null
     modelSetsError: string | null
     systemMessage: PromptMessage | null
     additionalMessages: PromptMessage[]
@@ -148,21 +180,21 @@ export function PromptEditorPanel({
     onOpenPublishDialog: (mode: 'create' | 'overwrite') => void | Promise<void>
     readOnly: boolean
     presetSourceRevision: number | null
-    presetUpdateAvailable: boolean
+    /** The official preset's revision when it is ahead of the one this prompt was cloned from. */
+    presetNewerRevision: number | null
     onClonePresetUpdate: () => void | Promise<void>
     onStartDraftNameEditing: () => void
     onEndDraftNameEditing: () => void
     onUpdateDraftName: (value: string) => void
     onUpdateDraftDescription: (value: string) => void
-    onUpdateDraftCategory: (category: PromptCategory) => void
     onUpdateDraftNsfw: (isNsfw: boolean) => void
     onUpdateDraftAgentCallMode: (agentCallMode: Prompt['agentCallMode']) => void
     onUpdateDraftInputs: (inputs: Prompt['inputs']) => void
-    onAttachModelGroup: (groupId: string) => void
+    onAttachModelRefs: (refs: ModelRef[]) => void
+    onDetachModelRefs: (refs: ModelRef[]) => void
+    onSetPrimaryModelRef: (ref: ModelRef) => void
     onAttachModelSet: (setId: string) => void
     onDetachModelSet: (setId: string) => void
-    onDetachModelGroup: (groupId: string) => void
-    onSetPrimaryModelGroup: (groupId: string) => void
     onUpdateSystemMessage: (content: string) => void
     onCopySystemMessage: () => void | Promise<void>
     onUpdateComponentMessage: (content: string) => void
@@ -219,91 +251,32 @@ export function PromptEditorPanel({
 
     const templateReferenceItems = [
         { key: '{{ novel.language }}', description: t('editor.templateReference.novelLanguage') },
-        { key: '{{ novel.outline }}', description: t('editor.templateReference.novelOutline') },
-        { key: '{{ novel.outline.storysofar }}', description: t('editor.templateReference.novelOutlineStorySoFar') },
-        { key: '{{ novel.outline.full }}', description: t('editor.templateReference.novelOutlineFull') },
-        { key: '{{ instruction.text }}', description: t('editor.templateReference.instructionText') },
-        { key: '{{ instruction.terms.text }}', description: t('editor.templateReference.instructionTermsText') },
-        { key: '{{ instruction.terms.value }}', description: t('editor.templateReference.instructionTermsValue') },
-        { key: '{% set wordsCloud = "不少于1000" %}', description: t('editor.templateReference.setVariable') },
-        { key: '{{ ["a", "b", "c"] | random }}', description: t('editor.templateReference.randomChoice') },
-        { key: '{% if "选项" in inputs["模式"].value %}...{% endif %}', description: t('editor.templateReference.membershipTest') },
-        { key: '{{ roll("1d6") }}', description: t('editor.templateReference.rollDice') },
-        { key: '{{ value | trim }}', description: t('editor.templateReference.trimValue') },
-        { key: '{# 注释不会发送给模型 #}', description: t('editor.templateReference.comment') },
-        { key: '{{ chat.userInput }}', description: t('editor.templateReference.chatUserInput') },
-        { key: '{{ chat.userInput.terms.text }}', description: t('editor.templateReference.chatUserInputTermsText') },
-        { key: '{{ chat.userInput.terms.value }}', description: t('editor.templateReference.chatUserInputTermsValue') },
-        { key: '{{ chat.history }}', description: t('editor.templateReference.chatHistory') },
-        { key: '{{ chat.history.terms.text }}', description: t('editor.templateReference.chatHistoryTermsText') },
-        { key: '{{ chat.history.terms.value }}', description: t('editor.templateReference.chatHistoryTermsValue') },
-        { key: '{{ scene.text }}', description: t('editor.templateReference.sceneText') },
-        { key: '{{ scene.previousText }}', description: t('editor.templateReference.scenePreviousText') },
-        { key: '{{ scene.followText }}', description: t('editor.templateReference.sceneFollowText') },
-        { key: '{% if scene.hasPreviousText %}...{% endif %}', description: t('editor.templateReference.sceneHasPreviousText') },
-        { key: '{{ scene.chapterOutline }}', description: t('editor.templateReference.sceneChapterOutline') },
-        { key: '{{ scene.actOutline }}', description: t('editor.templateReference.sceneActOutline') },
-        { key: '{{ termsfrom(scene.chapterOutline, inputs["额外信息"].chapter).value }}', description: t('editor.templateReference.termsFrom') },
-        { key: '{% if scene.hasChapterOutline %}...{% endif %}', description: t('editor.templateReference.sceneHasChapterOutline') },
-        { key: '{% if scene.hasActOutline %}...{% endif %}', description: t('editor.templateReference.sceneHasActOutline') },
-        { key: '{{ inputs["角色"].text }}', description: t('editor.templateReference.inputText') },
-        { key: '{{ inputs["角色"].value }}', description: t('editor.templateReference.inputValue') },
-        { key: '{{ inputs["角色"].term.text }}', description: t('editor.templateReference.inputTermText') },
-        { key: '{{ inputs["角色"].term.value }}', description: t('editor.templateReference.inputTermValue') },
-        { key: '{{ inputs["角色"].termTag.text }}', description: t('editor.templateReference.inputTermTagText') },
-        { key: '{{ inputs["角色"].termTag.value }}', description: t('editor.templateReference.inputTermTagValue') },
-        { key: '{{ inputs["额外信息"].snippet.text }}', description: t('editor.templateReference.inputSnippetText') },
-        { key: '{{ inputs["额外信息"].snippet.value }}', description: t('editor.templateReference.inputSnippetValue') },
-        { key: '{{ inputs["额外信息"].fullNovel.text }}', description: t('editor.templateReference.inputFullNovelText') },
-        { key: '{{ inputs["额外信息"].fullNovel.value }}', description: t('editor.templateReference.inputFullNovelValue') },
-        { key: '{{ inputs["额外信息"].act.text }}', description: t('editor.templateReference.inputActText') },
-        { key: '{{ inputs["额外信息"].act.value }}', description: t('editor.templateReference.inputActValue') },
-        { key: '{{ inputs["额外信息"].chapter.text }}', description: t('editor.templateReference.inputChapterText') },
-        { key: '{{ inputs["额外信息"].chapter.value }}', description: t('editor.templateReference.inputChapterValue') },
-        { key: '{{ inputs["额外信息"].scene.text }}', description: t('editor.templateReference.inputSceneText') },
-        { key: '{{ inputs["额外信息"].scene.value }}', description: t('editor.templateReference.inputSceneValue') },
-        { key: '{{ inputs["额外信息"].actOutline.text }}', description: t('editor.templateReference.inputActOutlineText') },
-        { key: '{{ inputs["额外信息"].actOutline.value }}', description: t('editor.templateReference.inputActOutlineValue') },
-        { key: '{{ inputs["额外信息"].chapterOutline.text }}', description: t('editor.templateReference.inputChapterOutlineText') },
-        { key: '{{ inputs["额外信息"].chapterOutline.value }}', description: t('editor.templateReference.inputChapterOutlineValue') },
-        {
-            key: '{% set terms = instruction.terms | union(inputs["角色"].term) %}',
-            description: t('editor.templateReference.unionTerms'),
-        },
-        {
-            key: '{% set terms = chat.userInput.terms | union(chat.history.terms) | union(inputs["额外信息"].term) | union(inputs["额外信息"].termTag) %}',
-            description: t('editor.templateReference.chatUnionTerms'),
-        },
+        { key: '{{ novel.storySoFar }}', description: t('editor.templateReference.novelStorySoFar') },
+        { key: '{{ novel.fullSummary }}', description: t('editor.templateReference.novelFullSummary') },
+        { key: '{{ chapter.textBefore }}', description: t('editor.templateReference.chapterTextBefore') },
+        { key: '{{ chapter.textAfter }}', description: t('editor.templateReference.chapterTextAfter') },
+        { key: '{{ chapter.outline }}', description: t('editor.templateReference.chapterOutline') },
+        { key: '{{ act.outline }}', description: t('editor.templateReference.actOutline') },
+        { key: '{{ instruction }}', description: t('editor.templateReference.instruction') },
+        { key: '{{ inputs.目标字数 }}', description: t('editor.templateReference.inputText') },
+        { key: '{% if inputs.启用planning %}…{% endif %}', description: t('editor.templateReference.inputCheckbox') },
+        { key: '{{ inputs.额外信息.all }}', description: t('editor.templateReference.contentAll') },
+        { key: '{{ inputs.额外信息.manuscript }}', description: t('editor.templateReference.contentManuscript') },
+        { key: '{{ inputs.额外信息.snippets }}', description: t('editor.templateReference.contentSnippets') },
+        { key: '{{ inputs.额外信息.actOutlines }}', description: t('editor.templateReference.contentActOutlines') },
+        { key: '{{ inputs.额外信息.chapterOutlines }}', description: t('editor.templateReference.contentChapterOutlines') },
+        { key: '{{ terms(instruction, inputs.额外信息, chapter.outline) }}', description: t('editor.templateReference.terms') },
+        { key: '{% if chapter.textAfter %}…{% elif act.outline %}…{% else %}…{% endif %}', description: t('editor.templateReference.condition') },
+        { key: '{{ chapter.outline or "暂无细纲" }}', description: t('editor.templateReference.fallback') },
+        { key: '{% set style = "冷峻克制" %}', description: t('editor.templateReference.setVariable') },
+        { key: '{% set rules %}…{% endset %}', description: t('editor.templateReference.setCapture') },
         { key: '{% include "组件名" %}', description: t('editor.templateReference.includeComponent') },
+        { key: '{% from "组件名" import 变量名 %}', description: t('editor.templateReference.fromImport') },
+        { key: '{{ ["甲", "乙", "丙"] | random }}', description: t('editor.templateReference.filters') },
+        { key: '{{ range(1, 7) | random }}', description: t('editor.templateReference.range') },
+        { key: '{# 注释 #}', description: t('editor.templateReference.comment') },
+        { key: '{% raw %}…{% endraw %}', description: t('editor.templateReference.raw') },
     ]
-    const attachedModelGroupIds = draft?.modelGroupIds ?? EMPTY_MODEL_IDS
-    const attachedModelSetIds = draft?.modelSetIds ?? EMPTY_MODEL_IDS
-    const availableModelGroups = useMemo(
-        () => modelGroups.filter((group) => !attachedModelGroupIds.includes(group.id)),
-        [attachedModelGroupIds, modelGroups]
-    )
-    const availableModelSets = useMemo(
-        () => modelSets.filter((setItem) => !attachedModelSetIds.includes(setItem.id)),
-        [attachedModelSetIds, modelSets]
-    )
-    const attachedModelSets = useMemo(
-        () => attachedModelSetIds.map((setId) => modelSets.find((setItem) => setItem.id === setId) ?? { id: setId, name: setId, members: [] }),
-        [attachedModelSetIds, modelSets]
-    )
-    const boundModelGroups = useMemo(
-        () =>
-            attachedModelGroupIds.map((groupId, index) => {
-                const group = modelGroups.find((item) => item.id === groupId) ?? null
-                return {
-                    id: groupId,
-                    group,
-                    missing: !group,
-                    isPrimary: index === 0,
-                }
-            }),
-        [attachedModelGroupIds, modelGroups]
-    )
-
     const handleNavigateToPromptAdvanced = ({ promptId, inputId }: { promptId: string; inputId?: string }) => {
         if (typeof window !== 'undefined') {
             window.localStorage.setItem(
@@ -318,332 +291,184 @@ export function PromptEditorPanel({
         onEditorTabChange('advanced')
     }
 
+    const draftCategory = draft ? coerceCategory(String(draft.category)) : null
+    const DraftCategoryIcon = draftCategory ? categoryIconById[draftCategory] : null
+    const historyButton = historyEnabled && (
+        <Button variant="ghost" size="sm" className={SECTION_ACTION} disabled={readOnly} onClick={() => onSetHistoryOpen(true)}>
+            <HistoryIcon />
+            {t('actions.history')}
+        </Button>
+    )
+
+    if (!draft) {
+        return (
+            <LibraryDetail>
+                <LibraryEmptyDetail icon={<ScrollText />} description={t('editor.emptyState')} />
+            </LibraryDetail>
+        )
+    }
+
     return (
-        <section className="flex-1 min-w-0 flex flex-col">
-            {!draft ? (
-                <div className="flex-1 flex items-center justify-center text-muted-foreground">
-                    {t('editor.emptyState')}
-                </div>
-            ) : (
-                <div className="flex-1 min-w-0 overflow-auto p-5">
-                    <div className="mb-4 flex items-center gap-3">
-                        <div className="shrink-0 text-sm font-medium">{t('editor.name')}</div>
-                        <Input
-                            value={draft.name}
-                            disabled={readOnly}
-                            onFocus={onStartDraftNameEditing}
-                            onBlur={onEndDraftNameEditing}
-                            onChange={(event) => onUpdateDraftName(event.target.value)}
-                        />
-                    </div>
-
-                    {readOnly && (
-                        <div className="mb-4 rounded-md border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-400/30 dark:bg-amber-950/30 dark:text-amber-300">
-                            <div>
-                                {presetSourceRevision != null
-                                    ? t('editor.presetReadOnlyNoticeVersioned', { revision: presetSourceRevision.toFixed(1) })
-                                    : t('editor.presetReadOnlyNotice')}
-                            </div>
-                            {presetUpdateAvailable && (
-                                <div className="mt-2 flex items-center gap-2">
-                                    <span className="font-medium">{t('editor.presetUpdateAvailable')}</span>
-                                    <Button
-                                        size="sm"
-                                        variant="outline"
-                                        className="h-7 gap-1 border-amber-400/60 bg-background/60"
-                                        onClick={() => void onClonePresetUpdate()}
-                                    >
-                                        <Sparkles className="h-3.5 w-3.5" />
-                                        {t('editor.presetUpdateClone')}
-                                    </Button>
-                                </div>
-                            )}
-                        </div>
-                    )}
-
-                    {error && (
-                        <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-                            {error}
-                        </div>
-                    )}
-
-                    <div className="mb-3 flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2">
-                            {tabs.map((tab) => (
-                                <Button
-                                    key={tab.id}
-                                    variant="ghost"
-                                    size="sm"
-                                    className={cn('px-2 rounded-none', editorTab === tab.id && 'border-b-2 border-primary')}
-                                    onClick={() => onEditorTabChange(tab.id)}
-                                >
-                                    <span className="flex items-center gap-2">
-                                        <span>{tab.label}</span>
-                                        {tab.count ? (
-                                            <Badge variant="secondary" className="h-5 px-2 text-[11px]">
-                                                {tab.count}
-                                            </Badge>
-                                        ) : null}
-                                    </span>
-                                </Button>
-                            ))}
-                        </div>
-
-                        <div className="shrink-0 flex items-center gap-2">
-                            {includeWarnings.length > 0 && (
-                                <span
-                                    className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-destructive/10 text-destructive"
-                                    title={t('advanced.preview.warningsTitle')}
-                                    aria-label={t('advanced.preview.warningsTitle')}
-                                >
-                                    <AlertTriangle className="h-4 w-4" />
-                                </span>
-                            )}
-                            {saveLabel && (
-                                <span className={cn('text-xs', saveState === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
-                                    {saveLabel}
-                                </span>
-                            )}
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button variant="outline" size="icon-sm" title={t('actions.more')}>
-                                        <MoreVertical className="h-4 w-4" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                    {canPublishPresets && (
-                                        <>
-                                            <DropdownMenuItem onClick={() => void onOpenPublishDialog('create')}>
-                                                {t('presets.publish.createMenu')}
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem onClick={() => void onOpenPublishDialog('overwrite')}>
-                                                {t('presets.publish.overwriteMenu')}
-                                            </DropdownMenuItem>
-                                            <DropdownMenuSeparator />
-                                        </>
-                                    )}
-                                    <DropdownMenuItem onClick={() => void onClone()}>{t('actions.clonePrompt')}</DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => void onCopyPromptToClipboard()}>{t('actions.copyToClipboard')}</DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => void onExportPromptToJson()}>{t('actions.exportToJson')}</DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem className="text-destructive" onClick={() => void onDeletePrompt()}>
-                                        {t('actions.deletePrompt')}
+        <LibraryDetail>
+            <LibraryHeader
+                width="wide"
+                title={
+                    <LibraryTitleInput
+                        value={draft.name}
+                        disabled={readOnly}
+                        placeholder={t('library.untitled')}
+                        aria-label={t('editor.name')}
+                        onFocus={onStartDraftNameEditing}
+                        onBlur={onEndDraftNameEditing}
+                        onChange={(event) => onUpdateDraftName(event.target.value)}
+                    />
+                }
+                status={
+                    <>
+                        {hasPromptTemplateErrors(templateIssues) && (
+                            <button
+                                type="button"
+                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-destructive/10 text-destructive outline-none transition-colors hover:bg-destructive/15 focus-visible:ring-2 focus-visible:ring-ring/50"
+                                title={t('templateIssues.errorsTitle')}
+                                aria-label={t('templateIssues.errorsTitle')}
+                                onClick={() => onEditorTabChange('instructions')}
+                            >
+                                <AlertTriangle className="h-3.5 w-3.5" />
+                            </button>
+                        )}
+                        <LibrarySaveStatus state={saveState} label={saveLabel} />
+                    </>
+                }
+                actions={
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                title={t('actions.more')}
+                                aria-label={t('actions.more')}
+                            >
+                                <MoreVertical className="h-4 w-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            {canPublishPresets && (
+                                <>
+                                    <DropdownMenuItem onClick={() => void onOpenPublishDialog('create')}>
+                                        <Upload />
+                                        {t('presets.publish.createMenu')}
                                     </DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        </div>
-                    </div>
-                    <Separator className="mb-4" />
+                                    <DropdownMenuItem onClick={() => void onOpenPublishDialog('overwrite')}>
+                                        <Upload />
+                                        {t('presets.publish.overwriteMenu')}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                </>
+                            )}
+                            <DropdownMenuItem onClick={() => void onClone()}>
+                                <Copy />
+                                {t('actions.clonePrompt')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => void onCopyPromptToClipboard()}>
+                                <Clipboard />
+                                {t('actions.copyToClipboard')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => void onExportPromptToJson()}>
+                                <FileJson />
+                                {t('actions.exportToJson')}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem variant="destructive" onClick={() => void onDeletePrompt()}>
+                                <Trash2 />
+                                {t('actions.deletePrompt')}
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                }
+                meta={
+                    <>
+                        {draftCategory && DraftCategoryIcon && (
+                            <LibraryChip tone={LIBRARY_CATEGORY_TONE[draftCategory]}>
+                                <DraftCategoryIcon />
+                                {categoryLabelById[draftCategory]}
+                            </LibraryChip>
+                        )}
+                        {draft.isNsfw && (
+                            <LibraryChip className="bg-destructive/10 text-destructive">{t('badges.nsfw')}</LibraryChip>
+                        )}
+                        {readOnly && (
+                            <LibraryPresetSource
+                                label={
+                                    presetSourceRevision != null
+                                        ? t('editor.presetChipVersioned', { revision: presetSourceRevision.toFixed(1) })
+                                        : t('editor.presetChip')
+                                }
+                                hint={t('editor.presetReadOnlyNotice')}
+                                cloneLabel={t('editor.cloneToEdit')}
+                                onClone={() => void onClone()}
+                                updateLabel={
+                                    presetNewerRevision != null
+                                        ? t('editor.presetUpdate', { revision: presetNewerRevision.toFixed(1) })
+                                        : undefined
+                                }
+                                onUpdate={() => void onClonePresetUpdate()}
+                            />
+                        )}
+                    </>
+                }
+                tabs={<LibraryTabs tabs={tabs} value={editorTab} onChange={onEditorTabChange} />}
+            />
 
-                    {/* Model bindings are user-local, not preset content — kept outside the read-only
-                        fieldset so a preset-sourced prompt can still bind/unbind models in place. */}
-                    {editorTab === 'general' && (
-                        <div className="mb-4">
-                            <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(280px,1fr)]">
-                                <div className="flex h-full flex-col space-y-3 rounded-xl border bg-card p-4">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <div className="space-y-1">
-                                            <div className="text-sm font-medium">{t('general.modelGroups.title')}</div>
-                                            <div className="text-xs text-muted-foreground">{t('general.modelGroups.hint')}</div>
-                                        </div>
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    className="gap-1"
-                                                    disabled={modelGroupsLoading || availableModelGroups.length === 0}
-                                                >
-                                                    <Plus className="h-4 w-4" />
-                                                    {t('general.modelGroups.attach')}
-                                                </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end" className="min-w-[260px]">
-                                                {availableModelGroups.map((group) => (
-                                                    <DropdownMenuItem key={group.id} onClick={() => onAttachModelGroup(group.id)}>
-                                                        <div className="flex min-w-0 items-center gap-2">
-                                                            <ModelGroupLogoIcon group={group} fallbackLabel={group.name} />
-                                                            <span className="truncate">{group.name}</span>
-                                                        </div>
-                                                    </DropdownMenuItem>
-                                                ))}
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
-                                    </div>
+            {/* Keyed by tab, so each one opens at its top. */}
+            <LibraryBody key={editorTab} width="wide">
+                {editorTab === 'general' && (
+                    <div className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]">
+                        {/* Which models a prompt runs on is the user's own choice, not part of a preset,
+                            so it stays open on a prompt that is otherwise read-only. */}
+                        <PromptModelBindings
+                            t={t}
+                            modelRefs={draft.modelRefs}
+                            modelSetIds={draft.modelSetIds}
+                            modelOptions={modelOptions}
+                            modelSets={modelSets}
+                            modelOptionsLoading={modelOptionsLoading}
+                            modelSetsLoading={modelSetsLoading}
+                            modelOptionsError={modelOptionsError}
+                            modelSetsError={modelSetsError}
+                            onAttachModelRefs={onAttachModelRefs}
+                            onDetachModelRefs={onDetachModelRefs}
+                            onSetPrimaryModelRef={onSetPrimaryModelRef}
+                            onAttachModelSet={onAttachModelSet}
+                            onDetachModelSet={onDetachModelSet}
+                        />
 
-                                    {modelGroupsError && (
-                                        <div className="text-sm text-destructive">{modelGroupsError}</div>
-                                    )}
-
-                                    {modelGroupsLoading && (
-                                        <div className="text-sm text-muted-foreground">{t('general.modelGroups.loading')}</div>
-                                    )}
-
-                                    {boundModelGroups.length === 0 ? (
-                                        <div className="text-sm text-muted-foreground">{t('general.modelGroups.empty')}</div>
-                                    ) : (
-                                        <div className="grid gap-2 lg:grid-cols-2">
-                                            {boundModelGroups.map(({ id, group, missing, isPrimary }) => (
-                                                <div key={id} className="flex items-center justify-between gap-3 rounded-lg border bg-background px-3 py-2">
-                                                    <div className="min-w-0 space-y-1">
-                                                        <div className="flex min-w-0 items-center gap-2">
-                                                            <ModelGroupLogoIcon
-                                                                group={group}
-                                                                fallbackLabel={group?.name ?? id}
-                                                                className="h-5 w-5 rounded-md"
-                                                                imageClassName="h-5 w-5"
-                                                            />
-                                                            <div className="truncate text-sm font-medium">
-                                                                {group?.name ?? id}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                    <div className="flex shrink-0 items-center gap-2">
-                                                        {isPrimary ? (
-                                                            <Badge variant="default" className="gap-1">
-                                                                <Check className="h-3 w-3" />
-                                                                {t('general.modelGroups.primary')}
-                                                            </Badge>
-                                                        ) : (
-                                                            <Badge variant="outline">{t('general.modelGroups.candidate')}</Badge>
-                                                        )}
-                                                        {missing && <Badge variant="outline">{t('general.modelGroups.missing')}</Badge>}
-                                                        {!isPrimary && (
-                                                            <Button type="button" variant="outline" size="sm" onClick={() => onSetPrimaryModelGroup(id)}>
-                                                                {t('general.modelGroups.setPrimary')}
-                                                            </Button>
-                                                        )}
-                                                        <Button type="button" variant="ghost" size="icon-sm" onClick={() => onDetachModelGroup(id)}>
-                                                            <X className="h-4 w-4" />
-                                                        </Button>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-
-                                <div className="flex h-full flex-col space-y-3 rounded-xl border bg-card p-4">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <div className="space-y-1">
-                                            <div className="text-sm font-medium">{t('general.modelGroups.setsTitle')}</div>
-                                            <div className="text-xs text-muted-foreground">{t('general.modelGroups.setsHint')}</div>
-                                        </div>
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    className="gap-1"
-                                                    disabled={modelSetsLoading || availableModelSets.length === 0}
-                                                >
-                                                    <Plus className="h-4 w-4" />
-                                                    {t('general.modelGroups.attachSet')}
-                                                </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end" className="min-w-[260px]">
-                                                {availableModelSets.map((setItem) => (
-                                                    <DropdownMenuItem key={setItem.id} onClick={() => onAttachModelSet(setItem.id)}>
-                                                        <div className="flex w-full items-center justify-between gap-3">
-                                                            <span className="truncate">{setItem.name}</span>
-                                                            <span className="shrink-0 text-xs text-muted-foreground">
-                                                                {t('general.modelGroups.setMemberCount', { count: setItem.members?.length ?? 0 })}
-                                                            </span>
-                                                        </div>
-                                                    </DropdownMenuItem>
-                                                ))}
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
-                                    </div>
-
-                                    {modelSetsError && (
-                                        <div className="text-sm text-destructive">{modelSetsError}</div>
-                                    )}
-
-                                    {attachedModelSets.length === 0 ? (
-                                        <div className="text-sm text-muted-foreground">{t('general.modelGroups.setsEmpty')}</div>
-                                    ) : (
-                                        <div className="flex flex-wrap gap-2">
-                                            {attachedModelSets.map((setItem) => (
-                                                <Badge key={setItem.id} variant="secondary" className="h-8 gap-1 px-2 text-xs">
-                                                    <span className="max-w-[220px] truncate">{setItem.name}</span>
-                                                    <button
-                                                        type="button"
-                                                        className="rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground"
-                                                        onClick={() => onDetachModelSet(setItem.id)}
-                                                        aria-label={t('general.modelGroups.detach')}
-                                                        title={t('general.modelGroups.detach')}
-                                                    >
-                                                        <X className="h-3.5 w-3.5" />
-                                                    </button>
-                                                </Badge>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0 disabled:opacity-60">
-                    {editorTab === 'general' && (
-                        <div className="space-y-4">
-                            <div className="rounded-md border bg-card p-4 space-y-4">
-                                <div className="text-sm font-medium">{t('general.settings.title')}</div>
-
-                                <div className="grid gap-4 md:grid-cols-2">
-                                    <div className="space-y-2">
-                                        <div className="text-xs text-muted-foreground">{t('general.settings.type')}</div>
-                                        <Select
-                                            value={(() => {
-                                                const current = coerceCategory(String(draft.category))
-                                                if (current && current !== 'default' && current !== 'component') return current
-                                                return 'scene_action'
-                                            })()}
-                                            onValueChange={(value) => {
-                                                const next = coerceCategory(String(value))
-                                                if (!next || next === 'default' || next === 'component') return
-                                                onUpdateDraftCategory(next)
-                                            }}
-                                        >
-                                            <SelectTrigger className="w-full">
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                                <SelectContent align="start">
-                                                    {categories
-                                                    .filter((category) => category.id !== 'default' && category.id !== 'component')
-                                                    .map((option) => (
-                                                        <SelectItem key={option.id} value={option.id}>
-                                                            {option.label}
-                                                        </SelectItem>
-                                                    ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    <div className="space-y-2">
-                                        <div className="text-xs text-muted-foreground">{t('general.settings.moderation')}</div>
+                        <Locked locked={readOnly}>
+                            <SettingSection title={t('general.settings.title')}>
+                                <SettingGroup>
+                                    <div className={SETTING_LINE}>
+                                        <div className="shrink-0 text-sm">{t('general.settings.moderation')}</div>
                                         <Select
                                             value={draft.isNsfw ? 'nsfw' : 'sfw'}
                                             onValueChange={(value) => onUpdateDraftNsfw(value === 'nsfw')}
                                         >
-                                            <SelectTrigger className="w-full">
+                                            <SelectTrigger size="sm" className="min-w-[9rem] max-w-full" aria-label={t('general.settings.moderation')}>
                                                 <SelectValue />
                                             </SelectTrigger>
-                                            <SelectContent align="start">
+                                            <SelectContent align="end">
                                                 <SelectItem value="sfw">{t('general.settings.sfw')}</SelectItem>
                                                 <SelectItem value="nsfw">{t('general.settings.nsfw')}</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     </div>
-                                </div>
-                            </div>
-                        </div>
-                    )}
+                                </SettingGroup>
+                            </SettingSection>
+                        </Locked>
+                    </div>
+                )}
 
-                    {editorTab === 'advanced' && (
+                {editorTab === 'advanced' && (
+                    <Locked locked={readOnly}>
                         <InputsEditor
                             inputDefinitions={draft.inputs ?? []}
                             disabled={false}
@@ -651,209 +476,176 @@ export function PromptEditorPanel({
                             messages={draft.messages}
                             promptId={draft.id}
                             promptCategory={String(draft.category)}
+                            libraryIssues={templateIssues}
                             allPrompts={allPrompts}
                             novelId={novelId}
                             onNavigateToPromptAdvanced={handleNavigateToPromptAdvanced}
                         />
-                    )}
+                    </Locked>
+                )}
 
-                    {editorTab === 'usages' && (
-                        <div className="space-y-4">
-                            <div className="text-sm text-muted-foreground">{t('usages.intro')}</div>
+                {editorTab === 'usages' && (
+                    includeUsages.items.length === 0 ? (
+                        <PanelEmpty icon={<Link2 />} description={t('usages.empty')} />
+                    ) : (
+                        <div className="max-w-3xl space-y-3">
+                            <p className="text-sm text-muted-foreground">{t('usages.intro')}</p>
+                            <SettingGroup>
+                                {includeUsages.items.map(({ prompt, calls }) => {
+                                    const category = coerceCategory(String(prompt.category))
+                                    const label = category ? categoryLabelById[category] ?? String(prompt.category) : String(prompt.category)
+                                    const Icon = category ? categoryIconById[category] ?? Sparkles : Sparkles
 
-                            {includeUsages.items.length === 0 ? (
-                                <div className="text-sm text-muted-foreground">{t('usages.empty')}</div>
-                            ) : (
-                                <div className="space-y-2">
-                                    {includeUsages.items.map(({ prompt, calls }) => {
-                                        const category = coerceCategory(String(prompt.category))
-                                        const label = category ? categoryLabelById[category] ?? String(prompt.category) : String(prompt.category)
-                                        const Icon = category ? categoryIconById[category] ?? Sparkles : Sparkles
-
-                                        return (
-                                            <button
-                                                key={prompt.id}
-                                                type="button"
-                                                className="w-full rounded-lg border bg-card px-4 py-3 text-left transition-colors hover:bg-muted"
-                                                onClick={() => onSelectPrompt(prompt.id)}
-                                            >
-                                                <div className="flex items-center justify-between gap-4">
-                                                    <div className="min-w-0 flex items-center gap-2">
-                                                        <span className="min-w-0 truncate text-sm font-medium">{prompt.name}</span>
-                                                        <Badge variant="secondary" className="h-5 px-2 text-[11px]">
-                                                            {t('usages.calls', { count: calls })}
-                                                        </Badge>
-                                                    </div>
-
-                                                    <div className="shrink-0 flex items-center gap-1 text-xs text-muted-foreground">
-                                                        <Icon className="h-4 w-4" />
-                                                        <span className="max-w-[180px] truncate">{label}</span>
-                                                    </div>
-                                                </div>
-                                            </button>
-                                        )
-                                    })}
-                                </div>
-                            )}
+                                    return (
+                                        <button
+                                            key={prompt.id}
+                                            type="button"
+                                            className="flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+                                            onClick={() => onSelectPrompt(prompt.id)}
+                                        >
+                                            <LibraryMark icon={Icon} tone={category ? LIBRARY_CATEGORY_TONE[category] : undefined} size="md" />
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block truncate text-sm font-medium">{prompt.name}</span>
+                                                <span className="block truncate text-xs text-muted-foreground">{label}</span>
+                                            </span>
+                                            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                                                {t('usages.calls', { count: calls })}
+                                            </span>
+                                            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />
+                                        </button>
+                                    )
+                                })}
+                            </SettingGroup>
                         </div>
-                    )}
+                    )
+                )}
 
-                    {editorTab === 'description' && (
-                        <div className="space-y-2">
-                            <div className="text-sm font-medium">{t('editor.description')}</div>
-                            <Textarea
-                                value={draft.description ?? ''}
-                                onChange={(event) => onUpdateDraftDescription(event.target.value)}
-                                className="min-h-[240px] text-sm"
-                                placeholder={t('editor.descriptionPlaceholder')}
-                            />
-                        </div>
-                    )}
+                {editorTab === 'description' && (
+                    <Locked locked={readOnly}>
+                        <Textarea
+                            value={draft.description ?? ''}
+                            onChange={(event) => onUpdateDraftDescription(event.target.value)}
+                            className="min-h-[240px] max-w-3xl text-sm leading-6"
+                            placeholder={t('editor.descriptionPlaceholder')}
+                            aria-label={t('editor.description')}
+                        />
+                    </Locked>
+                )}
 
-                    {editorTab === 'instructions' && (
-                        <div className="space-y-6">
-                            <div className="text-sm text-muted-foreground leading-relaxed">
-                                {isComponent ? t('editor.componentIntro') : t('editor.multiMessageIntro')}
-                            </div>
+                {editorTab === 'instructions' && (
+                    <div className="space-y-6">
+                        <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
+                            {isComponent ? t('editor.componentIntro') : t('editor.multiMessageIntro')}
+                        </p>
 
-                            <div className="rounded-md border bg-muted/20 p-4 space-y-3">
-                                <button
-                                    type="button"
-                                    className="flex w-full items-center justify-between gap-3 text-left"
-                                    onClick={() => setTemplateReferenceExpanded((prev) => !prev)}
+                        <div className="rounded-lg border">
+                            <button
+                                type="button"
+                                aria-expanded={templateReferenceExpanded}
+                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-2 focus-visible:ring-ring/50"
+                                onClick={() => setTemplateReferenceExpanded((prev) => !prev)}
+                            >
+                                {templateReferenceExpanded
+                                    ? <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                    : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}
+                                <Braces className="h-4 w-4 shrink-0 text-ss-accent" />
+                                <span className="shrink-0 text-sm font-medium">{t('editor.templateReference.title')}</span>
+                                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                                    {t('editor.templateReference.intro')}
+                                </span>
+                            </button>
+
+                            {templateReferenceExpanded && (
+                                <Locked
+                                    locked={readOnly}
+                                    // Kept short, so the editor a click writes into stays in view.
+                                    className="onw-editor-scrollbar grid max-h-[340px] gap-1.5 overflow-y-auto overscroll-contain border-t p-2 md:grid-cols-2 xl:grid-cols-3"
                                 >
-                                    <div>
-                                        <div className="text-sm font-medium">{t('editor.templateReference.title')}</div>
-                                        <div className="mt-1 text-xs text-muted-foreground leading-relaxed">{t('editor.templateReference.intro')}</div>
-                                    </div>
-                                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                                        {templateReferenceExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                                        {templateReferenceExpanded ? t('editor.templateReference.collapse') : t('editor.templateReference.expand')}
-                                    </span>
-                                </button>
-
-                                {templateReferenceExpanded && (
-                                    <div className="grid gap-2 md:grid-cols-2">
-                                        {templateReferenceItems.map((item) => (
-                                            <button
-                                                key={item.key}
-                                                type="button"
-                                                className="rounded-md border bg-background px-3 py-2 text-left transition-colors hover:bg-muted/50"
-                                                onClick={() => handleInsertTemplateSnippet(item.key)}
-                                            >
-                                                <div className="font-mono text-xs text-sky-700 dark:text-sky-400 break-all">{item.key}</div>
-                                                <div className="mt-1 text-xs text-muted-foreground leading-relaxed">{item.description}</div>
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-
-                            {includeWarnings.length > 0 && (
-                                <div className="rounded-md border bg-yellow-50 px-3 py-3 text-sm text-yellow-900 space-y-2 dark:border-yellow-900/50 dark:bg-yellow-950/30 dark:text-yellow-200">
-                                    <div className="font-medium">{t('advanced.preview.warningsTitle')}</div>
-                                    <ul className="list-disc pl-5 text-xs text-yellow-900/80 space-y-1 dark:text-yellow-300">
-                                        {includeWarnings.map((warning) => (
-                                            <li key={`${warning.type}:${warning.name}`}>{getPromptWarningMessage(warning, t)}</li>
-                                        ))}
-                                    </ul>
-                                </div>
+                                    <p className="col-span-full px-2.5 py-1 text-xs leading-5 text-muted-foreground">
+                                        {t('editor.templateReference.whitespace')}
+                                    </p>
+                                    {templateReferenceItems.map((item) => (
+                                        <button
+                                            key={item.key}
+                                            type="button"
+                                            className="rounded-md px-2.5 py-2 text-left outline-none transition-colors enabled:hover:bg-ss-accent-soft focus-visible:ring-2 focus-visible:ring-ring/50"
+                                            onClick={() => handleInsertTemplateSnippet(item.key)}
+                                        >
+                                            <div className="break-all font-mono text-xs text-ss-accent-text">{item.key}</div>
+                                            <div className="mt-1 text-xs leading-5 text-muted-foreground">{item.description}</div>
+                                        </button>
+                                    ))}
+                                </Locked>
                             )}
+                        </div>
 
-                            {!isComponent && (
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between">
-                                        <div className="text-sm font-medium">{t('editor.systemMessage')}</div>
-                                        <Button variant="outline" size="sm" className="gap-1" onClick={() => void onCopySystemMessage()}>
-                                            <Copy className="h-4 w-4" />
+                        <PromptTemplateIssueList
+                            issues={templateIssues}
+                            inEntries={templateIssues.inEntries}
+                            component={isComponent}
+                            t={t}
+                        />
+                        {isComponent && templateIssues.users.length === 0 && (
+                            <ComponentInputsNote inputs={templateIssues.unprovidedInputs} used={false} t={t} />
+                        )}
+
+                        {isComponent ? (
+                            <section className="space-y-2">
+                                <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
+                                    <h3 className="text-sm font-semibold">{t('editor.message')}</h3>
+                                    <div className="flex items-center gap-1">
+                                        {historyButton}
+                                        <Button variant="ghost" size="sm" className={SECTION_ACTION} onClick={() => void onCopyComponentMessage()}>
+                                            <Copy />
                                             {t('actions.copy')}
                                         </Button>
-                                    </div>
-
-                                    <PromptTemplateEditor
-                                        value={systemMessage?.content ?? ''}
-                                        onChange={onUpdateSystemMessage}
-                                        className={cn(
-                                            'h-[480px]',
-                                            resolvedActiveEditorId === 'system' && 'ring-2 ring-primary/20 ring-offset-2 ring-offset-background'
-                                        )}
-                                        placeholder={t('editor.instructionsPlaceholder')}
-                                        onEditorFocus={() => setActiveEditorId('system')}
-                                        insertRequest={insertRequest?.targetId === 'system' ? { id: insertRequest.id, text: insertRequest.text } : null}
-                                    />
-
-                                    {historyEnabled && (
-                                        <div className="flex items-center gap-2">
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                className="gap-1"
-                                                onClick={() => onSetHistoryOpen(true)}
-                                            >
-                                                <HistoryIcon className="h-4 w-4" />
-                                                {t('actions.history')}
-                                            </Button>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-
-                            {isComponent ? (
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between">
-                                        <div className="text-sm font-medium">{t('editor.message')}</div>
-                                        <Button variant="outline" size="sm" className="gap-1" onClick={() => void onCopyComponentMessage()}>
-                                            <Copy className="h-4 w-4" />
-                                            {t('actions.copy')}
+                                        <Button variant="outline" size="sm" className="ml-1 h-7 gap-1.5 px-2.5 text-xs" onClick={() => void onCopyIncludeCall()}>
+                                            {includeCallCopied ? <Check className="size-3.5 text-ss-starts" /> : <Copy className="size-3.5" />}
+                                            {t('actions.copyIncludeCall')}
                                         </Button>
                                     </div>
+                                </div>
+                                <Locked locked={readOnly}>
                                     <PromptTemplateEditor
                                         value={draft.messages[0]?.content ?? ''}
                                         onChange={onUpdateComponentMessage}
-                                        className={cn(
-                                            'h-[630px]',
-                                            resolvedActiveEditorId === 'component' &&
-                                                'ring-2 ring-primary/20 ring-offset-2 ring-offset-background'
-                                        )}
+                                        className={cn('h-[630px]', resolvedActiveEditorId === 'component' && ACTIVE_EDITOR)}
                                         placeholder={t('editor.instructionsPlaceholder')}
                                         onEditorFocus={() => setActiveEditorId('component')}
                                         insertRequest={insertRequest?.targetId === 'component' ? { id: insertRequest.id, text: insertRequest.text } : null}
                                     />
-
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <Button
-                                            size="sm"
-                                            className={cn('gap-1 transition-colors', includeCallCopied && 'bg-emerald-600 hover:bg-emerald-600 text-white')}
-                                            onClick={() => void onCopyIncludeCall()}
-                                        >
-                                            {includeCallCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                                            {t('actions.copyIncludeCall')}
-                                        </Button>
-
-                                        {historyEnabled && (
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                className="gap-1"
-                                                onClick={() => onSetHistoryOpen(true)}
-                                            >
-                                                <HistoryIcon className="h-4 w-4" />
-                                                {t('actions.history')}
+                                </Locked>
+                            </section>
+                        ) : (
+                            <>
+                                <section className="space-y-2">
+                                    <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
+                                        <h3 className="text-sm font-semibold">{t('editor.systemMessage')}</h3>
+                                        <div className="flex items-center gap-1">
+                                            {historyButton}
+                                            <Button variant="ghost" size="sm" className={SECTION_ACTION} onClick={() => void onCopySystemMessage()}>
+                                                <Copy />
+                                                {t('actions.copy')}
                                             </Button>
-                                        )}
+                                        </div>
                                     </div>
-                                </div>
-                            ) : (
-                                <div className="space-y-3">
-                                    <div className="flex items-center justify-between">
-                                        <div className="text-sm font-medium">{t('editor.messages')}</div>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            className="gap-1"
-                                            onClick={onAddMessage}
-                                        >
-                                            <Plus className="h-4 w-4" />
+                                    <Locked locked={readOnly}>
+                                        <PromptTemplateEditor
+                                            value={systemMessage?.content ?? ''}
+                                            onChange={onUpdateSystemMessage}
+                                            className={cn('h-[480px]', resolvedActiveEditorId === 'system' && ACTIVE_EDITOR)}
+                                            placeholder={t('editor.instructionsPlaceholder')}
+                                            onEditorFocus={() => setActiveEditorId('system')}
+                                            insertRequest={insertRequest?.targetId === 'system' ? { id: insertRequest.id, text: insertRequest.text } : null}
+                                        />
+                                    </Locked>
+                                </section>
+
+                                <Locked locked={readOnly} className="space-y-3">
+                                    <div className="flex min-h-7 items-center justify-between gap-2">
+                                        <h3 className="text-sm font-semibold">{t('editor.messages')}</h3>
+                                        <Button variant="outline" size="sm" className="h-7 gap-1.5 px-2.5 text-xs" onClick={onAddMessage}>
+                                            <Plus className="size-3.5" />
                                             {t('actions.addMessage')}
                                         </Button>
                                     </div>
@@ -878,23 +670,22 @@ export function PromptEditorPanel({
                                             </div>
                                         </SortableContext>
                                     </DndContext>
-                                </div>
-                            )}
-                        </div>
-                    )}
-                    </fieldset>
+                                </Locked>
+                            </>
+                        )}
+                    </div>
+                )}
+            </LibraryBody>
 
-                    {historyEnabled && (
-                        <PromptHistoryDialog
-                            open={historyOpen}
-                            onOpenChange={onSetHistoryOpen}
-                            currentValue={historyCurrentValue}
-                            historyItems={draft.history ?? []}
-                            onRestore={onRestoreHistory}
-                        />
-                    )}
-                </div>
+            {historyEnabled && (
+                <PromptHistoryDialog
+                    open={historyOpen}
+                    onOpenChange={onSetHistoryOpen}
+                    currentValue={historyCurrentValue}
+                    historyItems={draft.history ?? []}
+                    onRestore={onRestoreHistory}
+                />
             )}
-        </section>
+        </LibraryDetail>
     )
 }

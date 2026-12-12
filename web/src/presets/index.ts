@@ -15,6 +15,8 @@ export interface BuiltinPromptPresetSummary {
     exportedAt: string
     promptCount: number
     promptCategories: PromptCategory[]
+    /** Names of the bundle's prompts, in order. */
+    promptNames: string[]
     entryPromptName: string
     entryPromptCategory: PromptCategory | string
 }
@@ -48,6 +50,7 @@ function createBuiltinPromptPresetSummary(preset: PromptPresetAssetV1): BuiltinP
         exportedAt: preset.metadata.exportedAt,
         promptCount: preset.bundle.prompts.length,
         promptCategories: toSortedUniqueList(preset.bundle.prompts.map((prompt) => prompt.category)),
+        promptNames: preset.bundle.prompts.map((prompt) => prompt.name),
         entryPromptName: preset.bundle.prompts[0]?.name ?? preset.metadata.name,
         entryPromptCategory: preset.bundle.prompts[0]?.category ?? 'component',
     }

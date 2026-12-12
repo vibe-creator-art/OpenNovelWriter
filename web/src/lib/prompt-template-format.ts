@@ -1,201 +1,109 @@
-import { renderPromptTemplateText, type PromptTemplateRenderWarning } from './prompt-template-render'
+import {
+    findFencedLines,
+    normalizeLineEndings,
+    scanTemplate,
+    splitTemplateLines,
+    type TemplateLine,
+} from '@/lib/prompt-template-scan'
+import type { PromptTemplateIssue } from '@/lib/prompt-template-types'
+import { validatePromptTemplate } from '@/lib/prompt-template-validate'
 
 const INDENT = '\t'
-
-const TEMPLATE_SYNTAX_WARNING_TYPES = new Set<PromptTemplateRenderWarning['type']>([
-    'invalid_input_syntax',
-    'invalid_include_syntax',
-    'unsupported_template_syntax',
-    'unclosed_template_expr',
-    'unsupported_variable_expr',
-])
-
-const BLOCK_TAG_RE = /\{%-?\s*([\s\S]*?)\s*-?%\}/g
-const NUNJUCKS_TOKEN_RE = /\{\{-?[\s\S]*?-?\}\}|\{%-?[\s\S]*?-?%\}|\{#-?[\s\S]*?-?#\}/g
 const XML_TAG_RE = /<\s*(\/)?([A-Za-z][A-Za-z0-9:_-]*)(?:\s[^<>]*?)?\s*(\/?)>/g
-const CODE_FENCE_RE = /^\s*(`{3,}|~{3,})/
-const RAW_END_RE = /\{%-?\s*endraw\b[\s\S]*?-?%\}/
-
-const OPEN_BLOCK_KEYWORDS = new Set([
-    'if',
-    'for',
-    'macro',
-    'block',
-    'filter',
-    'raw',
-    'call',
-    'with',
-    'switch',
-])
-
-const BRANCH_BLOCK_KEYWORDS = new Set(['elif', 'else'])
+const OPENING_TAGS = new Set(['if', 'raw', 'verbatim'])
+const BRANCH_TAGS = new Set(['elif', 'else'])
+const CLOSING_TAGS = new Set(['endif', 'endset', 'endraw', 'endverbatim'])
 
 type StructuralToken = {
-    index: number
-    action: 'open' | 'close' | 'branch' | 'switchBranch'
-    keyword?: string
+    offset: number
+    action: 'open' | 'close' | 'branch'
 }
 
-function extractBlockTokens(line: string): StructuralToken[] {
-    const tokens: StructuralToken[] = []
-    BLOCK_TAG_RE.lastIndex = 0
-
-    let match: RegExpExecArray | null
-    while ((match = BLOCK_TAG_RE.exec(line)) !== null) {
-        const statement = (match[1] ?? '').trim()
-        const keyword = statement.match(/^([A-Za-z_][A-Za-z0-9_]*)/)?.[1]?.toLowerCase()
-        if (!keyword) continue
-
-        if (keyword.startsWith('end')) {
-            tokens.push({ index: match.index, action: 'close', keyword })
-            continue
-        }
-
-        if (BRANCH_BLOCK_KEYWORDS.has(keyword)) {
-            tokens.push({ index: match.index, action: 'branch', keyword })
-            continue
-        }
-
-        if (keyword === 'case' || keyword === 'default') {
-            tokens.push({ index: match.index, action: 'switchBranch', keyword })
-            continue
-        }
-
-        if (keyword === 'set') {
-            if (!statement.includes('=')) tokens.push({ index: match.index, action: 'open', keyword })
-            continue
-        }
-
-        if (OPEN_BLOCK_KEYWORDS.has(keyword)) {
-            tokens.push({ index: match.index, action: 'open', keyword })
-        }
-    }
-
-    return tokens
-}
-
-function extractXmlTokens(line: string): StructuralToken[] {
-    NUNJUCKS_TOKEN_RE.lastIndex = 0
-    const withoutBlocks = line.replace(NUNJUCKS_TOKEN_RE, (token) => ' '.repeat(token.length))
-    XML_TAG_RE.lastIndex = 0
-    const withoutTags = withoutBlocks.replace(XML_TAG_RE, '')
-    if (withoutTags.trim()) return []
-
-    const tokens: StructuralToken[] = []
-    XML_TAG_RE.lastIndex = 0
-
-    let match: RegExpExecArray | null
-    while ((match = XML_TAG_RE.exec(withoutBlocks)) !== null) {
-        const closing = Boolean(match[1])
-        const selfClosing = Boolean(match[3])
-        if (selfClosing) continue
-        tokens.push({ index: match.index, action: closing ? 'close' : 'open' })
-    }
-
-    return tokens
-}
-
-function getStructuralTokens(line: string) {
-    return [...extractBlockTokens(line), ...extractXmlTokens(line)].sort((left, right) => left.index - right.index)
-}
-
-function updateDepth(depth: number, tokens: StructuralToken[]) {
-    let nextDepth = depth
-
-    for (const token of tokens) {
-        if (token.action === 'open') {
-            nextDepth += 1
-            continue
-        }
-
-        if (token.action === 'close') {
-            nextDepth = Math.max(0, nextDepth - 1)
-            continue
-        }
-
-        if (token.action === 'branch') {
-            // `else` and `elif` align with their opener, but their body stays at the
-            // same depth as the preceding branch body.
-            continue
-        }
-
-        // Keep switch branches at the switch body's indentation. Unlike `else`, a `case`
-        // does not close the surrounding `switch`, and treating it as another open block
-        // would make each subsequent case drift farther to the right.
-    }
-
-    return nextDepth
-}
-
-function getLineDepth(depth: number, line: string, tokens: StructuralToken[]) {
-    const first = tokens[0]
-    if (!first || line.slice(0, first.index).trim()) return depth
-    if (first.action === 'close' || first.action === 'branch') return Math.max(0, depth - 1)
-    return depth
-}
-
+/**
+ * Indents by block and XML depth, drops whitespace at the ends of lines and collapses blank lines. It only
+ * touches whitespace the engine does not output (section 4 of the template rules), so the rendered prompt
+ * stays the same. Raw blocks, code fences and the inside of tags are left as they are.
+ */
 export function formatPromptTemplate(source: string): string {
-    const lines = source.replace(/\r\n?/g, '\n').split('\n')
+    const text = normalizeLineEndings(source)
+    if (getPromptTemplateSyntaxError(text)) return source
+    const lines = splitTemplateLines(scanTemplate(text))
+    const fenced = findFencedLines(text, lines)
     const formatted: string[] = []
     let depth = 0
     let blankPending = false
-    let inRawBlock = false
-    let codeFence: string | null = null
 
-    const pushPendingBlank = () => {
-        if (!blankPending) return
-        blankPending = false
-        if (formatted.length > 0) formatted.push('')
-    }
-
-    for (const originalLine of lines) {
-        const trimmed = originalLine.trim()
-
-        if (codeFence) {
-            formatted.push(originalLine)
-            const closingFence = CODE_FENCE_RE.exec(originalLine)?.[1] ?? null
-            if (closingFence?.[0] === codeFence[0] && closingFence.length >= codeFence.length) codeFence = null
-            continue
-        }
-
-        if (inRawBlock && !RAW_END_RE.test(originalLine)) {
-            formatted.push(originalLine)
-            continue
-        }
-
-        if (!trimmed) {
+    lines.forEach((line, index) => {
+        const verbatim = fenced[index] || line.startsInRaw
+        const tokens = structuralTokens(text, line, !verbatim)
+        if (!verbatim && isBlankLine(text, line)) {
             blankPending = true
-            continue
+            return
         }
-
-        pushPendingBlank()
-
-        const tokens = getStructuralTokens(originalLine)
-        const lineDepth = getLineDepth(depth, originalLine, tokens)
-        const normalizedLine = `${INDENT.repeat(lineDepth)}${trimmed}`
-        formatted.push(normalizedLine)
-
-        depth = updateDepth(depth, tokens)
-
-        if (inRawBlock && RAW_END_RE.test(originalLine)) inRawBlock = false
-        else if (tokens.some((token) => token.action === 'open' && token.keyword === 'raw')) inRawBlock = true
-
-        const openingFence = CODE_FENCE_RE.exec(originalLine)?.[1] ?? null
-        if (openingFence) codeFence = openingFence
-    }
+        if (blankPending && formatted.length > 0) formatted.push('')
+        blankPending = false
+        formatted.push(verbatim ? text.slice(line.start, line.end) : INDENT.repeat(lineDepth(text, line, depth, tokens)) + trimLine(text, line))
+        depth = nextDepth(depth, tokens)
+    })
 
     return formatted.join('\n')
 }
 
-export function getPromptTemplateSyntaxError(source: string): PromptTemplateRenderWarning | null {
-    const rendered = renderPromptTemplateText({
-        text: source,
-        context: {},
-        resolvers: {
-            resolveInput: () => '',
-            resolveInclude: () => '',
-        },
-    })
+/** The first problem that keeps the template from being read, or null. Formatting needs a readable template. */
+export function getPromptTemplateSyntaxError(source: string): PromptTemplateIssue | null {
+    const { errors } = validatePromptTemplate({ texts: [source], resolveInclude: () => null, component: true })
+    return errors.find((error) => error.type === 'syntax') ?? null
+}
 
-    return rendered.warnings.find((warning) => TEMPLATE_SYNTAX_WARNING_TYPES.has(warning.type)) ?? null
+function isBlankLine(source: string, line: TemplateLine) {
+    return line.fragments.every((fragment) => fragment.kind === 'text' && !/\S/.test(source.slice(fragment.start, fragment.end)))
+}
+
+function trimLine(source: string, line: TemplateLine) {
+    let text = source.slice(line.start, line.end)
+    if (line.fragments[0]?.kind === 'text') text = text.replace(/^\s+/, '')
+    if (line.fragments.at(-1)?.kind === 'text') text = text.replace(/\s+$/, '')
+    return text
+}
+
+function structuralTokens(source: string, line: TemplateLine, withXml: boolean) {
+    const tokens: StructuralToken[] = []
+    for (const fragment of line.fragments) {
+        if (fragment.kind !== 'tag' || fragment.tag.kind !== 'block') continue
+        const { name, tokens: code } = fragment.tag
+        const offset = fragment.start - line.start
+        const capture = name === 'set' && !code.some((token) => token.type === 'operator' && token.value === '=')
+        if (OPENING_TAGS.has(name) || capture) tokens.push({ offset, action: 'open' })
+        else if (BRANCH_TAGS.has(name)) tokens.push({ offset, action: 'branch' })
+        else if (CLOSING_TAGS.has(name)) tokens.push({ offset, action: 'close' })
+    }
+    if (withXml) tokens.push(...xmlTokens(source, line))
+    return tokens.sort((left, right) => left.offset - right.offset)
+}
+
+/** XML-like tags count only on a line that holds nothing else but template tags. */
+function xmlTokens(source: string, line: TemplateLine): StructuralToken[] {
+    const masked = line.fragments.map((fragment) => {
+        const text = source.slice(fragment.start, fragment.end)
+        return fragment.kind === 'tag' ? ' '.repeat(text.length) : text
+    }).join('')
+    if (!masked.trim() || masked.replace(XML_TAG_RE, '').trim()) return []
+    return [...masked.matchAll(XML_TAG_RE)]
+        .filter((match) => !match[3])
+        .map((match) => ({ offset: match.index ?? 0, action: match[1] ? 'close' : 'open' }))
+}
+
+function lineDepth(source: string, line: TemplateLine, depth: number, tokens: StructuralToken[]) {
+    const [first] = tokens
+    if (!first || source.slice(line.start, line.start + first.offset).trim()) return depth
+    return first.action === 'open' ? depth : Math.max(0, depth - 1)
+}
+
+function nextDepth(depth: number, tokens: StructuralToken[]) {
+    let next = depth
+    for (const token of tokens) {
+        if (token.action === 'open') next += 1
+        else if (token.action === 'close') next = Math.max(0, next - 1)
+    }
+    return next
 }

@@ -3,11 +3,11 @@
   "version": 1,
   "metadata": {
     "presetId": "skill-1ny6m95",
-    "name": "预设-总结场景+更新经历/关系",
-    "description": "总结场景并更新对应词条经历和关系",
-    "revision": 1.5,
+    "name": "预设-总结章节+更新经历/关系",
+    "description": "总结章节并更新对应词条经历和关系",
+    "revision": 1.6,
     "enabled": true,
-    "exportedAt": "2026-08-13T12:47:53.304Z"
+    "exportedAt": "2026-12-11T12:00:00.000Z"
   },
   "entrySkill": "skill",
   "skills": [

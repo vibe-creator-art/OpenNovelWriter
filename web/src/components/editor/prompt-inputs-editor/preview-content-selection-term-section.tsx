@@ -86,10 +86,10 @@ export function PreviewContentSelectionTermSection({
 			                                                                                    <button
 			                                                                                        type="button"
 			                                                                                        className={cn(
-			                                                                                            'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors',
+			                                                                                            'inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs transition-colors',
 			                                                                                            effectiveFilter === 'all'
-			                                                                                                ? 'bg-foreground text-background'
-			                                                                                                : 'bg-muted/20 text-foreground hover:bg-muted/40'
+			                                                                                                ? 'bg-ss-accent-soft text-ss-accent-text'
+			                                                                                                : 'bg-foreground/[0.06] text-muted-foreground hover:text-foreground'
 			                                                                                        )}
 			                                                                                        onClick={() => setTermPickerCategory('all')}
 			                                                                                    >
@@ -100,11 +100,11 @@ export function PreviewContentSelectionTermSection({
 			                                                                                        <button
 			                                                                                            type="button"
 			                                                                                            className={cn(
-			                                                                                                'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors',
+			                                                                                                'inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs transition-colors',
 			                                                                                                effectiveFilter ===
 			                                                                                                    'characters'
-			                                                                                                    ? 'bg-foreground text-background'
-			                                                                                                    : 'bg-muted/20 text-foreground hover:bg-muted/40'
+			                                                                                                    ? 'bg-ss-accent-soft text-ss-accent-text'
+			                                                                                                    : 'bg-foreground/[0.06] text-muted-foreground hover:text-foreground'
 			                                                                                            )}
 			                                                                                            onClick={() =>
 			                                                                                                setTermPickerCategory(
@@ -120,11 +120,11 @@ export function PreviewContentSelectionTermSection({
 			                                                                                        <button
 			                                                                                            type="button"
 			                                                                                            className={cn(
-			                                                                                                'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors',
+			                                                                                                'inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs transition-colors',
 			                                                                                                effectiveFilter ===
 			                                                                                                    'locations'
-			                                                                                                    ? 'bg-foreground text-background'
-			                                                                                                    : 'bg-muted/20 text-foreground hover:bg-muted/40'
+			                                                                                                    ? 'bg-ss-accent-soft text-ss-accent-text'
+			                                                                                                    : 'bg-foreground/[0.06] text-muted-foreground hover:text-foreground'
 			                                                                                            )}
 			                                                                                            onClick={() =>
 			                                                                                                setTermPickerCategory(
@@ -140,11 +140,11 @@ export function PreviewContentSelectionTermSection({
 			                                                                                        <button
 			                                                                                            type="button"
 			                                                                                            className={cn(
-			                                                                                                'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors',
+			                                                                                                'inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs transition-colors',
 			                                                                                                effectiveFilter ===
 			                                                                                                    'items'
-			                                                                                                    ? 'bg-foreground text-background'
-			                                                                                                    : 'bg-muted/20 text-foreground hover:bg-muted/40'
+			                                                                                                    ? 'bg-ss-accent-soft text-ss-accent-text'
+			                                                                                                    : 'bg-foreground/[0.06] text-muted-foreground hover:text-foreground'
 			                                                                                            )}
 			                                                                                            onClick={() =>
 			                                                                                                setTermPickerCategory(
@@ -160,11 +160,11 @@ export function PreviewContentSelectionTermSection({
 			                                                                                        <button
 			                                                                                            type="button"
                                                                                             className={cn(
-                                                                                                'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors',
+                                                                                                'inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs transition-colors',
                                                                                                 effectiveFilter ===
                                                                                                     'lore'
-                                                                                                    ? 'bg-foreground text-background'
-                                                                                                    : 'bg-muted/20 text-foreground hover:bg-muted/40'
+                                                                                                    ? 'bg-ss-accent-soft text-ss-accent-text'
+                                                                                                    : 'bg-foreground/[0.06] text-muted-foreground hover:text-foreground'
                                                                                             )}
 			                                                                                            onClick={() =>
 			                                                                                                setTermPickerCategory(
@@ -180,11 +180,11 @@ export function PreviewContentSelectionTermSection({
 			                                                                                        <button
 			                                                                                            type="button"
 			                                                                                            className={cn(
-			                                                                                                'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors',
+			                                                                                                'inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs transition-colors',
 			                                                                                                effectiveFilter ===
 			                                                                                                    'others'
-			                                                                                                    ? 'bg-foreground text-background'
-			                                                                                                    : 'bg-muted/20 text-foreground hover:bg-muted/40'
+			                                                                                                    ? 'bg-ss-accent-soft text-ss-accent-text'
+			                                                                                                    : 'bg-foreground/[0.06] text-muted-foreground hover:text-foreground'
 			                                                                                            )}
 			                                                                                            onClick={() =>
 			                                                                                                setTermPickerCategory(

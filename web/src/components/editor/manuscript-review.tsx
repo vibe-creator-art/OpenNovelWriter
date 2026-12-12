@@ -1,139 +1,132 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Check, ChevronDown, ChevronUp, Undo2, X, Pencil } from 'lucide-react'
+import { useTranslations } from 'next-intl'
+import { Check, ChevronDown, ChevronUp, Pencil, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { useSceneEditsStore } from '@/components/editor/scene-edits-store'
-import type { SceneEdit } from '@/lib/api'
+import type { ManuscriptEdit } from '@/lib/api'
+import { useManuscriptEditsStore } from '@/components/editor/manuscript-edits-store'
+import { countManuscriptWords } from '@/lib/word-count'
 import type { WriteNavTarget } from '@/components/editor/plan-view'
 
-function HunkDiff({ edit }: { edit: SceneEdit }) {
-    return (
-        <div className="text-xs leading-5">
-            {edit.beforeText.trim() && (
-                <div className="whitespace-pre-wrap break-words rounded bg-rose-500/10 px-2 py-1 text-rose-700 line-through dark:text-rose-300">
-                    {edit.beforeText}
-                </div>
-            )}
-            {edit.afterText.trim() && (
-                <div className="mt-1 whitespace-pre-wrap break-words rounded bg-emerald-500/10 px-2 py-1 text-emerald-700 dark:text-emerald-300">
-                    {edit.afterText}
-                </div>
-            )}
-        </div>
-    )
-}
+const ACTION = 'h-6 gap-1 px-1.5 text-[11px]'
 
-// Per-scene review block, rendered above a scene editor when Codex has pending edits there.
-export function SceneReviewPanel({ novelId, sceneId }: { novelId: string; sceneId: string }) {
-    const allEdits = useSceneEditsStore((state) => state.edits)
-    const resolve = useSceneEditsStore((state) => state.resolve)
-    const resolveAll = useSceneEditsStore((state) => state.resolveAll)
-    const [errors, setErrors] = useState<Record<string, string>>({})
-    const [collapsed, setCollapsed] = useState(false)
+/**
+ * One line above a chapter that has Agent edits waiting: how many, and the actions on all of
+ * them. The edits themselves are marked in the text below.
+ */
+export function ChapterReviewBar({
+    novelId,
+    chapterId,
+    edits,
+    notice,
+    onUndoAll,
+}: {
+    novelId: string
+    chapterId: string
+    /** The chapter's pending edits, in reading order. */
+    edits: ManuscriptEdit[]
+    /** Something that went wrong with one of the chapter's edits. */
+    notice?: string | null
+    /** Undo every edit of the chapter in its editor, as one step the author can take back. */
+    onUndoAll: () => void
+}) {
+    const t = useTranslations('editor.manuscriptReview')
+    const [busy, setBusy] = useState(false)
+    const [failure, setFailure] = useState<string | null>(null)
 
-    const edits = useMemo(() => allEdits.filter((edit) => edit.sceneId === sceneId), [allEdits, sceneId])
     if (edits.length === 0) return null
 
-    const handleResolve = async (editId: string, action: 'accept' | 'reject') => {
-        const result = await resolve(novelId, editId, action)
-        if (!result.ok) {
-            setErrors((prev) => ({ ...prev, [editId]: result.error ?? '操作失败' }))
-        }
+    // Prose written into an empty chapter is the chapter itself, so the line says how much was written.
+    const wroteChapter = edits.length === 1 && edits[0].wholeChapter
+    // An edit that can no longer be found in the chapter has nothing to undo.
+    const unplaced = edits.filter((edit) => !edit.revertible).length
+
+    const acceptAll = async () => {
+        setBusy(true)
+        setFailure(null)
+        const result = await useManuscriptEditsStore.getState().accept(novelId, edits.map((edit) => edit.id))
+        setBusy(false)
+        if (!result.ok) setFailure(result.error ?? t('failed'))
     }
 
     return (
-        <div className="mb-3 rounded-xl border border-emerald-500/40 bg-emerald-500/[0.05] p-3">
-            <div className="flex flex-wrap items-center gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                    <Pencil className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                    <span className="flex flex-wrap gap-x-1 text-xs font-medium text-foreground">
-                        <span className="whitespace-nowrap">Codex 改写了本场景</span>
-                        <span className="whitespace-nowrap">· {edits.length} 处待审</span>
-                    </span>
-                </div>
-                <div className="ml-auto flex shrink-0 items-center gap-1">
-                    <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[11px]" onClick={() => resolveAll(novelId, 'accept-all', sceneId)}>
-                        <Check className="h-3 w-3" /> 全部接受
+        <div className="mb-2 text-xs" data-chapter-review-bar={chapterId}>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+                <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                    {wroteChapter
+                        ? t('wroteChapter', { words: countManuscriptWords(edits[0].afterText) })
+                        : t('title', { count: edits.length })}
+                </span>
+                <div className="ml-auto flex shrink-0 items-center gap-0.5">
+                    <Button size="sm" variant="ghost" className={ACTION} disabled={busy} onClick={() => void acceptAll()}>
+                        <Check className="h-3 w-3" /> {t(edits.length > 1 ? 'acceptAll' : 'accept')}
                     </Button>
-                    <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[11px]" onClick={() => resolveAll(novelId, 'reject-all', sceneId)}>
-                        <Undo2 className="h-3 w-3" /> 全部撤销
-                    </Button>
-                    <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={() => setCollapsed((value) => !value)}>
-                        {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
-                    </Button>
+                    {unplaced < edits.length && (
+                        <Button size="sm" variant="ghost" className={ACTION} disabled={busy} onClick={onUndoAll}>
+                            <Undo2 className="h-3 w-3" /> {t(edits.length > 1 ? 'rejectAll' : 'reject')}
+                        </Button>
+                    )}
                 </div>
             </div>
-            {!collapsed && (
-                <div className="mt-2 space-y-2">
-                    {edits.map((edit) => (
-                        <div key={edit.id} className="rounded-lg border bg-background/60 p-2">
-                            <HunkDiff edit={edit} />
-                            <div className="mt-1.5 flex items-center gap-2">
-                                <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[11px]" onClick={() => handleResolve(edit.id, 'accept')}>
-                                    <Check className="h-3 w-3" /> 接受
-                                </Button>
-                                <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[11px]" onClick={() => handleResolve(edit.id, 'reject')}>
-                                    <Undo2 className="h-3 w-3" /> 撤销
-                                </Button>
-                                {errors[edit.id] && <span className="text-[11px] text-rose-600">{errors[edit.id]}</span>}
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            )}
+            {unplaced > 0 && <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">{t('unplaced', { count: unplaced })}</p>}
+            {(failure ?? notice) && <p role="status" className="mt-0.5 text-[11px] leading-4 text-rose-600 dark:text-rose-400">{failure ?? notice}</p>}
         </div>
     )
 }
 
-// Novel-level floating toolbar: jump between pending edits and bulk accept/reject.
+/** The novel's floating review bar: step through the chapters with pending edits, accept or undo them all. */
 export function ManuscriptReviewToolbar({
     novelId,
-    chapterOrder,
+    chapterIds,
     onNavigate,
 }: {
     novelId: string
-    chapterOrder: { id: string; actNumber: number }[]
+    /** The chapters of the book; edits outside them are not stepped to. */
+    chapterIds: string[]
     onNavigate: (target: WriteNavTarget) => void
 }) {
-    const edits = useSceneEditsStore((state) => state.edits)
-    const resolveAll = useSceneEditsStore((state) => state.resolveAll)
-    const [cursor, setCursor] = useState(0)
-    const [confirming, setConfirming] = useState<'accept-all' | 'reject-all' | null>(null)
+    const t = useTranslations('editor.manuscriptReview')
+    const edits = useManuscriptEditsStore((state) => state.edits)
+    const resolveMany = useManuscriptEditsStore((state) => state.resolveMany)
+    // Which of the chapters below the arrows last went to; none until one is pressed.
+    const [cursor, setCursor] = useState<number | null>(null)
+    const [confirming, setConfirming] = useState<'accept' | 'reject' | null>(null)
     const [busy, setBusy] = useState(false)
+    const [notice, setNotice] = useState<string | null>(null)
 
-    // Unique scenes with pending edits, in manuscript reading order.
+    // The chapters with pending edits. The edits come in reading order, so their chapters do too.
     const targets = useMemo(() => {
-        const chapterRank = new Map(chapterOrder.map((chapter, index) => [chapter.id, index]))
-        const seen = new Map<string, { chapterId: string; sceneId: string }>()
+        const known = new Set(chapterIds)
+        const seen = new Map<string, { chapterId: string; editIds: string[] }>()
         for (const edit of edits) {
-            if (!seen.has(edit.sceneId)) seen.set(edit.sceneId, { chapterId: edit.chapterId, sceneId: edit.sceneId })
+            if (!known.has(edit.chapterId)) continue
+            const target = seen.get(edit.chapterId)
+            if (target) target.editIds.push(edit.id)
+            else seen.set(edit.chapterId, { chapterId: edit.chapterId, editIds: [edit.id] })
         }
-        return [...seen.values()].sort((left, right) => {
-            const leftRank = chapterRank.get(left.chapterId) ?? Number.MAX_SAFE_INTEGER
-            const rightRank = chapterRank.get(right.chapterId) ?? Number.MAX_SAFE_INTEGER
-            return leftRank - rightRank
-        })
-    }, [edits, chapterOrder])
+        return [...seen.values()]
+    }, [edits, chapterIds])
 
     if (edits.length === 0 || targets.length === 0) return null
+    const undoable = edits.filter((edit) => edit.revertible).map((edit) => edit.id)
 
     const jump = (next: number) => {
         const index = ((next % targets.length) + targets.length) % targets.length
         setCursor(index)
-        const target = targets[index]
-        onNavigate({ kind: 'scene', chapterId: target.chapterId, sceneId: target.sceneId })
+        onNavigate({ kind: 'edits', ...targets[index] })
     }
 
-    const runResolveAll = async (action: 'accept-all' | 'reject-all') => {
+    const resolveNovel = async (action: 'accept' | 'reject') => {
         setBusy(true)
-        try {
-            await resolveAll(novelId, action)
-        } finally {
-            setBusy(false)
-            setConfirming(null)
-        }
+        setNotice(null)
+        const outcome = await resolveMany(novelId, action, action === 'reject' ? { ids: undoable } : {})
+        setBusy(false)
+        setConfirming(null)
+        if (!outcome.ok) setNotice(outcome.error ?? t('failed'))
+        else if (outcome.failed > 0) setNotice(t('undoSomeFailed', { count: outcome.failed }))
     }
 
     return (
@@ -141,21 +134,21 @@ export function ManuscriptReviewToolbar({
             {confirming ? (
                 <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs">
                     <span className="px-2 text-center font-medium text-foreground">
-                        {confirming === 'accept-all' ? '接受' : '撤销'}本小说全部 {edits.length} 处改动？
+                        {confirming === 'accept' ? t('confirmAcceptNovel', { count: edits.length }) : t('confirmUndoNovel', { count: undoable.length })}
                     </span>
                     <div className="flex shrink-0 items-center gap-1">
                         <Button
                             size="sm"
                             variant="ghost"
-                            className={cn('h-7 gap-1 px-2', confirming === 'accept-all' ? 'text-emerald-600' : 'text-rose-600')}
+                            className={cn('h-7 gap-1 px-2', confirming === 'accept' ? 'text-emerald-600' : 'text-rose-600')}
                             disabled={busy}
-                            onClick={() => runResolveAll(confirming)}
+                            onClick={() => void resolveNovel(confirming)}
                         >
-                            {confirming === 'accept-all' ? <Check className="h-3.5 w-3.5" /> : <Undo2 className="h-3.5 w-3.5" />}
-                            确认
+                            {confirming === 'accept' ? <Check className="h-3.5 w-3.5" /> : <Undo2 className="h-3.5 w-3.5" />}
+                            {t('confirm')}
                         </Button>
                         <Button size="sm" variant="ghost" className="h-7 px-2" disabled={busy} onClick={() => setConfirming(null)}>
-                            取消
+                            {t('cancel')}
                         </Button>
                     </div>
                 </div>
@@ -163,27 +156,30 @@ export function ManuscriptReviewToolbar({
                 <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs">
                     <div className="flex flex-wrap items-center justify-center gap-1">
                         <span className="whitespace-nowrap px-2 font-medium text-foreground">
-                            {edits.length} 处 AI 改动 · {targets.length} 个场景
+                            {t('novelSummary', { edits: edits.length, chapters: targets.length })}
                         </span>
                         <div className="flex shrink-0 items-center gap-1">
-                            <Button size="sm" variant="ghost" className="h-7 w-7 p-0" title="上一处" onClick={() => jump(cursor - 1)}>
+                            <Button size="sm" variant="ghost" className="h-7 w-7 p-0" title={t('previousChapter')} aria-label={t('previousChapter')} onClick={() => jump(cursor === null ? targets.length - 1 : cursor - 1)}>
                                 <ChevronUp className="h-4 w-4" />
                             </Button>
-                            <Button size="sm" variant="ghost" className="h-7 w-7 p-0" title="下一处" onClick={() => jump(cursor + 1)}>
+                            <Button size="sm" variant="ghost" className="h-7 w-7 p-0" title={t('nextChapter')} aria-label={t('nextChapter')} onClick={() => jump(cursor === null ? 0 : cursor + 1)}>
                                 <ChevronDown className="h-4 w-4" />
                             </Button>
                         </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
-                        <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" title="接受本小说全部改动" onClick={() => setConfirming('accept-all')}>
-                            <Check className="h-3.5 w-3.5" /> 全部接受
+                        <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" onClick={() => setConfirming('accept')}>
+                            <Check className="h-3.5 w-3.5" /> {t('acceptAll')}
                         </Button>
-                        <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" title="撤销本小说全部改动" onClick={() => setConfirming('reject-all')}>
-                            <X className="h-3.5 w-3.5" /> 全部撤销
-                        </Button>
+                        {undoable.length > 0 && (
+                            <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" onClick={() => setConfirming('reject')}>
+                                <Undo2 className="h-3.5 w-3.5" /> {t('rejectAll')}
+                            </Button>
+                        )}
                     </div>
                 </div>
             )}
+            {notice && <p role="status" className="px-2 pt-1 text-center text-[11px] leading-4 text-rose-600 dark:text-rose-400">{notice}</p>}
         </div>
     )
 }

@@ -1,23 +1,20 @@
 import { prisma } from '@/lib/db'
 import { getTermStateEntries } from '@/lib/term-state'
-import {
-    deleteImage,
-    listUploadFiles,
-    toManagedUploadUrl,
-    UPLOADS_PUBLIC_PREFIX,
-} from '@/lib/server/storage'
+import { sweepUploadsDir, UPLOADS_TRASH_DIRNAME } from '@/lib/server/image-sweep'
+import { toManagedUploadUrl, UPLOADS_DIR, UPLOADS_PUBLIC_PREFIX } from '@/lib/server/storage'
 
 /**
  * Mark-and-sweep garbage collection for managed image files.
  *
  * The guarantee that uploads do not pile up forever lives HERE, not at delete
  * sites. Each feature that can reference an image registers a collector that
- * yields the managed URLs it currently points at. The sweep then deletes any
- * file on disk that no collector references (older than a grace window).
+ * yields the managed URLs it currently points at. The sweep then reclaims any
+ * file on disk that no collector references (older than a grace window); how it
+ * does that without trusting the database blindly is in `image-sweep.ts`.
  *
- * When a new image-bearing feature lands (chat images, codex-generated
- * character art, etc.), add a collector below — that is the only wiring needed
- * for its files to be reclaimed.
+ * When a new image-bearing feature lands (agent-generated character art,
+ * etc.), add a collector below — that is the only wiring needed for its files
+ * to be reclaimed.
  */
 
 type UrlCollector = () => Promise<string[]>
@@ -60,30 +57,8 @@ const collectTermImages: UrlCollector = async () => {
     return urls
 }
 
-const collectChatImages: UrlCollector = async () => {
-    const rows = await prisma.editorChatMessage.findMany({
-        where: { attachmentsJson: { not: '[]' } },
-        select: { attachmentsJson: true },
-    })
-    const urls: string[] = []
-    for (const row of rows) {
-        let attachments: unknown
-        try {
-            attachments = JSON.parse(row.attachmentsJson)
-        } catch {
-            continue
-        }
-        if (!Array.isArray(attachments)) continue
-        for (const entry of attachments) {
-            const url = toManagedUploadUrl(typeof entry === 'string' ? entry : null)
-            if (url) urls.push(url)
-        }
-    }
-    return urls
-}
-
-const collectCodexImages: UrlCollector = async () => {
-    const rows = await prisma.codexSession.findMany({
+const collectAgentImages: UrlCollector = async () => {
+    const rows = await prisma.agentSession.findMany({
         where: { messagesJson: { contains: UPLOADS_PUBLIC_PREFIX } },
         select: { messagesJson: true },
     })
@@ -108,7 +83,7 @@ const collectCodexImages: UrlCollector = async () => {
     return urls
 }
 
-const COLLECTORS: UrlCollector[] = [collectNovelCovers, collectTermImages, collectChatImages, collectCodexImages]
+const COLLECTORS: UrlCollector[] = [collectNovelCovers, collectTermImages, collectAgentImages]
 
 /** Union of every managed image URL currently referenced anywhere. */
 export async function collectReferencedImageUrls(): Promise<Set<string>> {
@@ -122,9 +97,41 @@ export async function collectReferencedImageUrls(): Promise<Set<string>> {
 
 // Skip files touched within this window — they may be uploaded-but-not-yet-saved
 // (e.g. a cover picked in a dialog the user hasn't submitted yet).
-const DEFAULT_GRACE_MS = 60 * 60 * 1000 // 1 hour
+const GRACE_MS = 60 * 60 * 1000 // 1 hour
 
-export type SweepResult = { scanned: number; referenced: number; deleted: number }
+// How long a swept orphan stays recoverable in the trash folder.
+const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000 // 30 days
+
+/** Run one mark-and-sweep pass and log what it did. Never throws. */
+export async function runImageGcSweep(trigger: 'startup' | 'periodic' | 'after-delete'): Promise<void> {
+    try {
+        const referenced = await collectReferencedImageUrls()
+        const result = await sweepUploadsDir({
+            uploadsDir: UPLOADS_DIR,
+            referenced,
+            graceMs: GRACE_MS,
+            trashRetentionMs: TRASH_RETENTION_MS,
+        })
+        if (result.blocked) {
+            console.warn(
+                `[image-gc] ${trigger} sweep refused: the database (DATABASE_URL=${process.env.DATABASE_URL}) ` +
+                    `references none of the ${result.scanned} file(s) in ${UPLOADS_DIR}, nor any in its ${UPLOADS_TRASH_DIRNAME}/ folder. ` +
+                    'Nothing was moved or deleted. Either the server is connected to a different database than the ' +
+                    'one these uploads belong to, or no image is in use any more; in the second case, delete the files by hand.',
+            )
+            return
+        }
+        if (result.trashed + result.restored + result.purged > 0) {
+            console.log(
+                `[image-gc] ${trigger} sweep: moved ${result.trashed} orphan image(s) to ${UPLOADS_TRASH_DIRNAME}/, ` +
+                    `restored ${result.restored} from it, purged ${result.purged} ` +
+                    `(scanned ${result.scanned}, referenced ${referenced.size})`,
+            )
+        }
+    } catch (error) {
+        console.error(`[image-gc] ${trigger} sweep failed:`, error)
+    }
+}
 
 // Debounce window for delete-triggered sweeps: lets a burst of deletions
 // (multi-select, cascade) coalesce into one pass.
@@ -133,37 +140,13 @@ let scheduledSweepTimer: ReturnType<typeof setTimeout> | null = null
 
 /**
  * Fire-and-forget sweep after an operation that drops image references
- * (deleting a chat, codex session, or messages). The periodic/startup sweep
+ * (deleting an agent session or messages). The periodic/startup sweep
  * remains the correctness backstop; this just makes reclamation prompt.
  */
 export function scheduleImageGcSweep() {
     if (scheduledSweepTimer) return
     scheduledSweepTimer = setTimeout(() => {
         scheduledSweepTimer = null
-        sweepOrphanImages()
-            .then((result) => {
-                if (result.deleted > 0) {
-                    console.log(`[image-gc] swept ${result.deleted} orphan image(s) after delete`)
-                }
-            })
-            .catch((error) => {
-                console.error('[image-gc] scheduled sweep failed:', error)
-            })
+        void runImageGcSweep('after-delete')
     }, SCHEDULED_SWEEP_DELAY_MS)
-}
-
-export async function sweepOrphanImages(options: { graceMs?: number } = {}): Promise<SweepResult> {
-    const graceMs = options.graceMs ?? DEFAULT_GRACE_MS
-    const now = Date.now()
-
-    const [referenced, files] = await Promise.all([collectReferencedImageUrls(), listUploadFiles()])
-
-    let deleted = 0
-    for (const file of files) {
-        if (referenced.has(file.url)) continue
-        if (now - file.mtimeMs < graceMs) continue
-        if (await deleteImage(file.url)) deleted++
-    }
-
-    return { scanned: files.length, referenced: referenced.size, deleted }
 }

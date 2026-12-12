@@ -1,23 +1,16 @@
 'use client'
 
-import Image from 'next/image'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     labelApi,
+    modelPurposeApi,
     Novel,
     NovelLabel,
     novelApi,
     retrievalApi,
-    type RetrievalModelGroupOption,
     type RetrievalStatusResponse,
-    uploadApi,
 } from '@/lib/api'
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -47,19 +40,32 @@ import {
     verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowDownAZ, Ban, Bot, Brain, Check, Database, Download, GripVertical, Info, Loader2, Plus, RefreshCw, Search, Upload, Trash2 } from 'lucide-react'
-import { CodexPetSettings } from '@/components/editor/codex-pet-settings'
+import { ArrowDownAZ, Ban, Bot, Brain, Check, Database, Download, GripVertical, Info, Loader2, PenLine, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { AgentPetSettings } from '@/components/editor/agent-pet-settings'
+import { NovelCoverField } from '@/components/editor/novel-cover-field'
 import { NovelExportTab } from '@/components/editor/novel-export-tab'
+import {
+    SettingGroup,
+    SettingRow,
+    SettingSection,
+    SettingsBody,
+    SettingsDialogShell,
+    SettingsFooter,
+    type SettingsTabItem,
+} from '@/components/settings/settings-shell'
 import { useLocale, useTranslations } from 'next-intl'
 import {
-    DEFAULT_CODEX_SESSION_RETENTION_LIMIT,
-    MIN_CODEX_SESSION_RETENTION_LIMIT,
-} from '@/lib/codex-session-retention'
+    DEFAULT_AGENT_SESSION_RETENTION_LIMIT,
+    MIN_AGENT_SESSION_RETENTION_LIMIT,
+} from '@/lib/agent-session-retention'
+import { MODELS_CHANGED_EVENT } from '@/lib/model-events'
+import type { ModelPurposeSettings } from '@/lib/model-purposes'
 import { dispatchNovelSettingsChanged } from '@/lib/novel-settings-events'
 import { dispatchRetrievalStatusChanged } from '@/lib/retrieval-events'
 import { DEFAULT_PET_ID } from '@/lib/pets'
+import { cn } from '@/lib/utils'
 
-type NovelSettingsTab = 'metadata' | 'writing' | 'memory' | 'codex' | 'export'
+type NovelSettingsTab = 'metadata' | 'writing' | 'memory' | 'agent' | 'export'
 
 interface NovelSettingsDialogProps {
     open: boolean
@@ -94,6 +100,85 @@ const LABEL_COLORS = [
     '#4c1d95', // purple-900
     '#701a75', // fuchsia-900
 ]
+
+/** Everything the Save button writes, as the fields hold it. Numbers stay text until saved, so a half-typed one is kept. */
+type NovelForm = {
+    title: string
+    authorName: string
+    series: string
+    seriesIndex: string
+    description: string
+    coverImage: string
+    language: string
+    outlineCollapsesChapters: boolean
+    termContextIncludesRelations: boolean
+    termContextIncludesExperiences: boolean
+    retrievalEmbeddingEnabled: boolean
+    retrievalRerankerEnabled: boolean
+    retrievalAutoEmbedding: boolean
+    retrievalTopK: string
+    agentSessionAutoCleanup: boolean
+    agentSessionRetentionLimit: string
+    agentPetEnabled: boolean
+    agentUserInputEnabled: boolean
+    agentShowReasoning: boolean
+    agentPetId: string
+}
+
+/** The form as the novel is saved. */
+function formOf(novel: Novel, fallbackLanguage: string): NovelForm {
+    return {
+        title: novel.title || '',
+        authorName: novel.authorName || '',
+        series: novel.series || '',
+        seriesIndex: novel.seriesIndex?.toString() || '',
+        description: novel.description || '',
+        coverImage: novel.coverImage || '',
+        language: novel.language || fallbackLanguage,
+        outlineCollapsesChapters: novel.outlineActSummaryCollapsesChapters ?? true,
+        termContextIncludesRelations: novel.termContextIncludesRelations,
+        termContextIncludesExperiences: novel.termContextIncludesExperiences,
+        retrievalEmbeddingEnabled: novel.retrievalEmbeddingEnabled,
+        retrievalRerankerEnabled: novel.retrievalRerankerEnabled,
+        retrievalAutoEmbedding: novel.retrievalAutoEmbedding,
+        retrievalTopK: novel.retrievalTopK.toString(),
+        agentSessionAutoCleanup: novel.agentSessionAutoCleanup,
+        agentSessionRetentionLimit: novel.agentSessionRetentionLimit.toString(),
+        agentPetEnabled: novel.agentPetEnabled,
+        agentUserInputEnabled: novel.agentUserInputEnabled,
+        agentShowReasoning: novel.agentShowReasoning,
+        agentPetId: novel.agentPetId,
+    }
+}
+
+/** What the fields hold before a novel is there to fill them. */
+function emptyForm(language: string): NovelForm {
+    return {
+        title: '',
+        authorName: '',
+        series: '',
+        seriesIndex: '',
+        description: '',
+        coverImage: '',
+        language,
+        outlineCollapsesChapters: true,
+        termContextIncludesRelations: true,
+        termContextIncludesExperiences: true,
+        retrievalEmbeddingEnabled: false,
+        retrievalRerankerEnabled: false,
+        retrievalAutoEmbedding: true,
+        retrievalTopK: '10',
+        agentSessionAutoCleanup: false,
+        agentSessionRetentionLimit: DEFAULT_AGENT_SESSION_RETENTION_LIMIT.toString(),
+        agentPetEnabled: false,
+        agentUserInputEnabled: true,
+        agentShowReasoning: false,
+        agentPetId: DEFAULT_PET_ID,
+    }
+}
+
+const LABEL_SWATCH = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border sm:h-5 sm:w-5'
+const LABEL_SWATCH_SELECTED = 'ring-2 ring-foreground ring-offset-2 ring-offset-background'
 
 function normalizeLabelOrder(list: NovelLabel[]) {
     return list.map((label, idx) => ({ ...label, sortOrder: idx }))
@@ -139,12 +224,14 @@ function SortableLabelRow({
         <div
             ref={setNodeRef}
             style={style}
-            className={`flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2 py-2 ${isDragging ? 'opacity-70 shadow-lg ring-2 ring-muted' : ''
-                }`}
+            className={cn(
+                'flex flex-wrap items-center gap-2 px-2 py-2',
+                isDragging && 'relative z-10 rounded-lg bg-background opacity-80 shadow-lg ring-2 ring-muted'
+            )}
         >
             <button
                 type="button"
-                className="order-1 shrink-0 p-2 text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing disabled:opacity-40"
+                className="order-1 shrink-0 cursor-grab p-1.5 text-muted-foreground hover:text-foreground active:cursor-grabbing disabled:opacity-40"
                 {...attributes}
                 {...listeners}
                 disabled={labelsBusy}
@@ -170,14 +257,14 @@ function SortableLabelRow({
                     }
                 }}
                 placeholder={t('writing.labelsNamePlaceholder')}
-                className="order-2 h-9 flex-1 min-w-[180px]"
+                className="order-2 h-8 min-w-[160px] flex-1"
                 disabled={labelsBusy}
             />
 
             <Button
                 variant="ghost"
                 size="icon"
-                className="order-3 sm:order-4 h-9 w-9 shrink-0"
+                className="order-3 h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive sm:order-4"
                 onClick={() => onDelete(label.id)}
                 disabled={labelsBusy}
                 title={tCommon('delete')}
@@ -185,37 +272,35 @@ function SortableLabelRow({
                 <Trash2 className="h-4 w-4" />
             </Button>
 
-            <div className="order-4 sm:order-3 w-full sm:w-auto sm:max-w-[240px] flex items-start gap-2 justify-start sm:justify-end">
+            {/* One line of swatches beside the name; on a phone they wrap under it and grow to finger size. */}
+            <div className="order-4 flex w-full flex-wrap items-center gap-1.5 pl-9 sm:order-3 sm:w-auto sm:px-1">
                 <button
                     type="button"
-                    className={`h-7 w-7 rounded-md border flex items-center justify-center ${currentColor === null ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background' : ''
-                        }`}
+                    className={cn(LABEL_SWATCH, currentColor === null && LABEL_SWATCH_SELECTED)}
                     onClick={() => onColorChange(label.id, null)}
                     disabled={labelsBusy}
                     aria-label={t('writing.clearColor')}
+                    aria-pressed={currentColor === null}
                     title={t('writing.clearColor')}
                 >
-                    <Ban className="h-4 w-4 text-muted-foreground" />
+                    <Ban className="h-3.5 w-3.5 text-muted-foreground" />
                 </button>
-                <div className="grid grid-cols-5 gap-1">
-                    {LABEL_COLORS.map((color) => (
-                        <button
-                            key={color}
-                            type="button"
-                            className={`h-7 w-7 rounded-md border flex items-center justify-center ${currentColor === color ? 'ring-2 ring-foreground ring-offset-2 ring-offset-background' : ''
-                                }`}
-                            style={{ backgroundColor: color, borderColor: color }}
-                            onClick={() => onColorChange(label.id, color)}
-                            disabled={labelsBusy}
-                            aria-label={t('writing.setColor')}
-                            title={t('writing.setColor')}
-                        >
-                            {currentColor === color ? (
-                                <Check className="h-4 w-4 text-white drop-shadow" />
-                            ) : null}
-                        </button>
-                    ))}
-                </div>
+                {LABEL_COLORS.map((color) => (
+                    <button
+                        key={color}
+                        type="button"
+                        className={cn(LABEL_SWATCH, currentColor === color && LABEL_SWATCH_SELECTED)}
+                        // The theme's own border stays on, so the darkest swatches still show on a dark dialog.
+                        style={{ backgroundColor: color }}
+                        onClick={() => onColorChange(label.id, color)}
+                        disabled={labelsBusy}
+                        aria-label={t('writing.setColor')}
+                        aria-pressed={currentColor === color}
+                        title={t('writing.setColor')}
+                    >
+                        {currentColor === color ? <Check className="h-3 w-3 text-white" /> : null}
+                    </button>
+                ))}
             </div>
         </div>
     )
@@ -232,6 +317,7 @@ export function NovelSettingsDialog({
 }: NovelSettingsDialogProps) {
     const t = useTranslations('novelSettings')
     const tCommon = useTranslations('common')
+    const tSettings = useTranslations('settings')
     const locale = useLocale()
     const defaultNovelLanguage = useMemo(() => {
         if (locale?.toLowerCase().startsWith('zh')) return 'zh-CN'
@@ -239,40 +325,22 @@ export function NovelSettingsDialog({
     }, [locale])
     const [activeTab, setActiveTab] = useState<NovelSettingsTab>('metadata')
     const [saving, setSaving] = useState(false)
-    const [uploading, setUploading] = useState(false)
+    const [saveError, setSaveError] = useState('')
     const [labelsBusy, setLabelsBusy] = useState(false)
 
-    // Form state
-    const [title, setTitle] = useState('')
-    const [authorName, setAuthorName] = useState('')
-    const [series, setSeries] = useState('')
-    const [seriesIndex, setSeriesIndex] = useState('')
-    const [description, setDescription] = useState('')
-    const [coverImage, setCoverImage] = useState('')
-    const [language, setLanguage] = useState(defaultNovelLanguage)
-    const [outlineCollapsesChapters, setOutlineCollapsesChapters] = useState(true)
-    const [termContextIncludesRelations, setTermContextIncludesRelations] = useState(true)
-    const [termContextIncludesExperiences, setTermContextIncludesExperiences] = useState(true)
-    const [retrievalEmbeddingEnabled, setRetrievalEmbeddingEnabled] = useState(false)
-    const [retrievalEmbeddingGroupId, setRetrievalEmbeddingGroupId] = useState('')
-    const [retrievalRerankerEnabled, setRetrievalRerankerEnabled] = useState(false)
-    const [retrievalRerankerGroupId, setRetrievalRerankerGroupId] = useState('')
-    const [retrievalTopK, setRetrievalTopK] = useState('10')
-    const [embeddingGroups, setEmbeddingGroups] = useState<RetrievalModelGroupOption[]>([])
-    const [rerankerGroups, setRerankerGroups] = useState<RetrievalModelGroupOption[]>([])
+    const [form, setForm] = useState<NovelForm>(() => novel ? formOf(novel, defaultNovelLanguage) : emptyForm(defaultNovelLanguage))
+    const patch = useCallback((changes: Partial<NovelForm>) => {
+        setForm((current) => ({ ...current, ...changes }))
+    }, [])
+    const dirty = useMemo(
+        () => novel !== null && JSON.stringify(form) !== JSON.stringify(formOf(novel, defaultNovelLanguage)),
+        [defaultNovelLanguage, form, novel]
+    )
+    // The embedding and reranker models are chosen once for all novels (Settings > Model usage); null until loaded.
+    const [modelPurposes, setModelPurposes] = useState<ModelPurposeSettings | null>(null)
     const [retrievalStatus, setRetrievalStatus] = useState<RetrievalStatusResponse | null>(null)
-    const [retrievalLoading, setRetrievalLoading] = useState(false)
     const [embeddingUpdating, setEmbeddingUpdating] = useState(false)
     const [retrievalError, setRetrievalError] = useState('')
-    const [codexSessionAutoCleanup, setCodexSessionAutoCleanup] = useState(false)
-    const [codexSessionRetentionLimit, setCodexSessionRetentionLimit] = useState(
-        DEFAULT_CODEX_SESSION_RETENTION_LIMIT.toString()
-    )
-    const [codexPetEnabled, setCodexPetEnabled] = useState(false)
-    const [codexUserInputEnabled, setCodexUserInputEnabled] = useState(true)
-    const [codexShowReasoning, setCodexShowReasoning] = useState(false)
-    const [codexCustomFastModeEnabled, setCodexCustomFastModeEnabled] = useState(false)
-    const [codexPetId, setCodexPetId] = useState<string>(DEFAULT_PET_ID)
     const [draftLabels, setDraftLabels] = useState<NovelLabel[]>([])
     const draftLabelsRef = useRef<NovelLabel[]>([])
 
@@ -281,32 +349,9 @@ export function NovelSettingsDialog({
         setActiveTab(initialTab)
     }, [open, initialTab])
 
-    // Initialize form when novel changes
+    // Show the novel as saved whenever it changes.
     useEffect(() => {
-        if (novel) {
-            setTitle(novel.title || '')
-            setAuthorName(novel.authorName || '')
-            setSeries(novel.series || '')
-            setSeriesIndex(novel.seriesIndex?.toString() || '')
-            setDescription(novel.description || '')
-            setCoverImage(novel.coverImage || '')
-            setLanguage(novel.language || defaultNovelLanguage)
-            setOutlineCollapsesChapters(novel.outlineActSummaryCollapsesChapters ?? true)
-            setTermContextIncludesRelations(novel.termContextIncludesRelations)
-            setTermContextIncludesExperiences(novel.termContextIncludesExperiences)
-            setRetrievalEmbeddingEnabled(novel.retrievalEmbeddingEnabled)
-            setRetrievalEmbeddingGroupId(novel.retrievalEmbeddingGroupId ?? '')
-            setRetrievalRerankerEnabled(novel.retrievalRerankerEnabled)
-            setRetrievalRerankerGroupId(novel.retrievalRerankerGroupId ?? '')
-            setRetrievalTopK(novel.retrievalTopK.toString())
-            setCodexSessionAutoCleanup(novel.codexSessionAutoCleanup)
-            setCodexSessionRetentionLimit(novel.codexSessionRetentionLimit.toString())
-            setCodexPetEnabled(novel.codexPetEnabled)
-            setCodexUserInputEnabled(novel.codexUserInputEnabled)
-            setCodexShowReasoning(novel.codexShowReasoning)
-            setCodexCustomFastModeEnabled(novel.codexCustomFastModeEnabled)
-            setCodexPetId(novel.codexPetId)
-        }
+        if (novel) setForm(formOf(novel, defaultNovelLanguage))
     }, [defaultNovelLanguage, novel])
 
     const refreshRetrievalStatus = useCallback(async () => {
@@ -319,24 +364,30 @@ export function NovelSettingsDialog({
     useEffect(() => {
         if (!open || !novel) return
         let cancelled = false
-        setRetrievalLoading(true)
-        setRetrievalError('')
-        void Promise.all([retrievalApi.options(novel.id), retrievalApi.status(novel.id)])
-            .then(([options, status]) => {
-                if (cancelled) return
-                setEmbeddingGroups(options.embeddingGroups)
-                setRerankerGroups(options.rerankerGroups)
-                setRetrievalStatus(status)
-            })
-            .catch((error) => {
+        const novelId = novel.id
+        const load = () => {
+            setRetrievalError('')
+            void Promise.all([
+                modelPurposeApi.get().then(({ purposes }) => {
+                    if (!cancelled) setModelPurposes(purposes)
+                }),
+                retrievalApi.status(novelId).then((status) => {
+                    if (!cancelled) setRetrievalStatus(status)
+                }),
+            ]).catch((error) => {
                 if (cancelled) return
                 console.error('Failed to load retrieval settings:', error)
                 setRetrievalError(t('memory.retrievalLoadFailed'))
             })
-            .finally(() => {
-                if (!cancelled) setRetrievalLoading(false)
-            })
-        return () => { cancelled = true }
+        }
+        load()
+        // Choosing or clearing a model in settings turns the switches on or off; a new embedding
+        // model also makes the cached vectors stale.
+        window.addEventListener(MODELS_CHANGED_EVENT, load)
+        return () => {
+            cancelled = true
+            window.removeEventListener(MODELS_CHANGED_EVENT, load)
+        }
     }, [novel, open, t])
 
     useEffect(() => {
@@ -491,59 +542,45 @@ export function NovelSettingsDialog({
     const handleSave = async () => {
         if (!novel) return
 
-        const parsedRetentionLimit = Number(codexSessionRetentionLimit)
-        const normalizedRetentionLimit = Number.isInteger(parsedRetentionLimit)
-            ? Math.max(MIN_CODEX_SESSION_RETENTION_LIMIT, parsedRetentionLimit)
-            : DEFAULT_CODEX_SESSION_RETENTION_LIMIT
-        setCodexSessionRetentionLimit(normalizedRetentionLimit.toString())
-
-        const parsedTopK = Number(retrievalTopK)
-        const normalizedTopK = Number.isInteger(parsedTopK)
-            ? Math.max(1, Math.min(50, parsedTopK))
-            : 10
-        setRetrievalTopK(normalizedTopK.toString())
-        if (retrievalEmbeddingEnabled && !retrievalEmbeddingGroupId) {
-            setRetrievalError(t('memory.embeddingModelRequired'))
-            return
-        }
-        if (retrievalRerankerEnabled && !retrievalRerankerGroupId) {
-            setRetrievalError(t('memory.rerankerModelRequired'))
-            return
-        }
+        const parsedRetentionLimit = Number(form.agentSessionRetentionLimit)
+        const retentionLimit = Number.isInteger(parsedRetentionLimit)
+            ? Math.max(MIN_AGENT_SESSION_RETENTION_LIMIT, parsedRetentionLimit)
+            : DEFAULT_AGENT_SESSION_RETENTION_LIMIT
+        const parsedTopK = Number(form.retrievalTopK)
+        const topK = Number.isInteger(parsedTopK) ? Math.max(1, Math.min(50, parsedTopK)) : 10
+        patch({ agentSessionRetentionLimit: retentionLimit.toString(), retrievalTopK: topK.toString() })
 
         setSaving(true)
-        setRetrievalError('')
+        setSaveError('')
         try {
             const updated = await novelApi.update(novel.id, {
-                title,
-                authorName: authorName || null,
-                series: series || null,
-                seriesIndex: seriesIndex ? parseInt(seriesIndex) : null,
-                description: description || null,
-                coverImage: coverImage || null,
-                language,
-                outlineActSummaryCollapsesChapters: outlineCollapsesChapters,
-                termContextIncludesRelations,
-                termContextIncludesExperiences,
-                retrievalEmbeddingEnabled,
-                retrievalEmbeddingGroupId: retrievalEmbeddingGroupId || null,
-                retrievalRerankerEnabled,
-                retrievalRerankerGroupId: retrievalRerankerGroupId || null,
-                retrievalTopK: normalizedTopK,
-                codexSessionAutoCleanup,
-                codexSessionRetentionLimit: normalizedRetentionLimit,
-                codexPetEnabled,
-                codexUserInputEnabled,
-                codexShowReasoning,
-                codexCustomFastModeEnabled,
-                codexPetId,
+                title: form.title,
+                authorName: form.authorName || null,
+                series: form.series || null,
+                seriesIndex: form.seriesIndex ? parseInt(form.seriesIndex) : null,
+                description: form.description || null,
+                coverImage: form.coverImage || null,
+                language: form.language,
+                outlineActSummaryCollapsesChapters: form.outlineCollapsesChapters,
+                termContextIncludesRelations: form.termContextIncludesRelations,
+                termContextIncludesExperiences: form.termContextIncludesExperiences,
+                retrievalEmbeddingEnabled: form.retrievalEmbeddingEnabled,
+                retrievalRerankerEnabled: form.retrievalRerankerEnabled,
+                retrievalAutoEmbedding: form.retrievalAutoEmbedding,
+                retrievalTopK: topK,
+                agentSessionAutoCleanup: form.agentSessionAutoCleanup,
+                agentSessionRetentionLimit: retentionLimit,
+                agentPetEnabled: form.agentPetEnabled,
+                agentUserInputEnabled: form.agentUserInputEnabled,
+                agentShowReasoning: form.agentShowReasoning,
+                agentPetId: form.agentPetId,
             })
             onUpdate(updated)
             dispatchNovelSettingsChanged({ novelId: updated.id })
             onOpenChange(false) // Close dialog after successful save
         } catch (error) {
             console.error('Failed to save settings:', error)
-            setRetrievalError(error instanceof Error ? error.message : t('memory.retrievalSaveFailed'))
+            setSaveError(error instanceof Error && error.message ? error.message : t('saveFailed'))
         } finally {
             setSaving(false)
         }
@@ -567,19 +604,17 @@ export function NovelSettingsDialog({
         }
     }, [embeddingUpdating, novel, refreshRetrievalStatus, t])
 
-    const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0]
-        if (!file) return
+    const embeddingModel = modelPurposes?.embedding ?? null
+    const rerankerModel = modelPurposes?.reranker ?? null
 
-        setUploading(true)
-        try {
-            const result = await uploadApi.image(file)
-            setCoverImage(result.url)
-        } catch (error) {
-            console.error('Failed to upload cover:', error)
-        } finally {
-            setUploading(false)
+    /** Which model a retrieval stage uses, or where to choose one. Nothing until the models are loaded. */
+    const renderRetrievalModelNote = (purpose: 'embedding' | 'reranker') => {
+        if (!modelPurposes) return null
+        const model = modelPurposes[purpose]
+        if (model) {
+            return <p className="break-all">{t('memory.modelInUse', { model: model.modelId })}</p>
         }
+        return <p>{purpose === 'embedding' ? t('memory.embeddingModelMissing') : t('memory.rerankerModelMissing')}</p>
     }
 
     const embeddingCacheSummary = (scope: string, counts: RetrievalStatusResponse['counts']) => t(
@@ -594,627 +629,454 @@ export function NovelSettingsDialog({
         }
     )
 
+    const tabs: SettingsTabItem<NovelSettingsTab>[] = [
+        { id: 'metadata', label: t('tabs.metadata'), icon: <Info /> },
+        { id: 'writing', label: t('tabs.writing'), icon: <PenLine /> },
+        { id: 'memory', label: t('tabs.memory'), icon: <Brain /> },
+        { id: 'agent', label: t('tabs.agent'), icon: <Bot /> },
+        { id: 'export', label: t('tabs.export'), icon: <Download /> },
+    ]
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="flex max-h-[85dvh] flex-col gap-4 overflow-hidden p-4 sm:max-w-2xl sm:p-5">
-                <DialogHeader className="sr-only">
-                    <DialogTitle className="sr-only">{t('title')}</DialogTitle>
-                </DialogHeader>
+            <SettingsDialogShell
+                title={t('title')}
+                tabs={tabs}
+                activeTab={activeTab}
+                onTabChange={setActiveTab}
+                className="sm:max-w-2xl md:h-[min(85dvh,42rem)]"
+            >
+                {activeTab === 'export' ? (
+                    <NovelExportTab novel={novel} />
+                ) : (
+                    <>
+                        <SettingsBody key={activeTab}>
+                            {activeTab === 'metadata' && (
+                                <div className="grid gap-5 sm:grid-cols-[9rem_minmax(0,1fr)]">
+                                    <NovelCoverField value={form.coverImage} onChange={(coverImage) => patch({ coverImage })} />
 
-                {/* Tab Navigation */}
-                <div className="flex shrink-0 gap-1 overflow-x-auto border-b pr-6 sm:gap-2">
-                    <button
-                        onClick={() => setActiveTab('metadata')}
-                        className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2 pb-2 text-sm transition-colors ${activeTab === 'metadata'
-                            ? 'border-primary text-primary font-medium'
-                            : 'border-transparent text-muted-foreground hover:text-foreground'
-                            }`}
-                    >
-                        <Info className="h-4 w-4" />
-                        {t('tabs.metadata')}
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('writing')}
-                        className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2 pb-2 text-sm transition-colors ${activeTab === 'writing'
-                            ? 'border-primary text-primary font-medium'
-                            : 'border-transparent text-muted-foreground hover:text-foreground'
-                            }`}
-                    >
-                        <span className="text-lg">✏️</span>
-                        {t('tabs.writing')}
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('memory')}
-                        className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2 pb-2 text-sm transition-colors ${activeTab === 'memory'
-                            ? 'border-primary text-primary font-medium'
-                            : 'border-transparent text-muted-foreground hover:text-foreground'
-                            }`}
-                    >
-                        <Brain className="h-4 w-4" />
-                        {t('tabs.memory')}
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('codex')}
-                        className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2 pb-2 text-sm transition-colors ${activeTab === 'codex'
-                            ? 'border-primary text-primary font-medium'
-                            : 'border-transparent text-muted-foreground hover:text-foreground'
-                            }`}
-                    >
-                        <Bot className="h-4 w-4" />
-                        {t('tabs.codex')}
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('export')}
-                        className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2 pb-2 text-sm transition-colors ${activeTab === 'export'
-                            ? 'border-primary text-primary font-medium'
-                            : 'border-transparent text-muted-foreground hover:text-foreground'
-                            }`}
-                    >
-                        <Download className="h-4 w-4" />
-                        {t('tabs.export')}
-                    </button>
-                </div>
-
-                {/* Tab Content */}
-                <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable]">
-                    {activeTab === 'metadata' && (
-                        <div className="space-y-4">
-                            <div className="space-y-3">
-                                <h3 className="text-sm font-semibold">{t('metadata.title')}</h3>
-
-                                <div className="space-y-3">
-                                    <div>
-                                        <Label htmlFor="title">{t('metadata.novelTitle')}</Label>
-                                        <Input
-                                            id="title"
-                                            value={title}
-                                            onChange={(e) => setTitle(e.target.value)}
-                                            placeholder={t('metadata.novelTitlePlaceholder')}
-                                            className="mt-1"
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <Label htmlFor="author">{t('metadata.author')}</Label>
-                                        <Input
-                                            id="author"
-                                            value={authorName}
-                                            onChange={(e) => setAuthorName(e.target.value)}
-                                            placeholder={t('metadata.authorPlaceholder')}
-                                            className="mt-1"
-                                        />
-                                    </div>
-
-                                    <div className="space-y-3">
-                                        <div>
-                                            <Label htmlFor="series">{t('metadata.series')}</Label>
+                                    <div className="space-y-4">
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="title">{t('metadata.novelTitle')}</Label>
                                             <Input
-                                                id="series"
-                                                value={series}
-                                                onChange={(e) => setSeries(e.target.value)}
-                                                placeholder={t('metadata.seriesPlaceholder')}
-                                                className="mt-1"
+                                                id="title"
+                                                value={form.title}
+                                                onChange={(e) => patch({ title: e.target.value })}
+                                                placeholder={t('metadata.novelTitlePlaceholder')}
                                             />
                                         </div>
-                                        <div>
-                                            <Label htmlFor="seriesIndex">{t('metadata.seriesIndex')}</Label>
+
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="author">{t('metadata.author')}</Label>
                                             <Input
-                                                id="seriesIndex"
-                                                type="number"
-                                                value={seriesIndex}
-                                                onChange={(e) => setSeriesIndex(e.target.value)}
-                                                placeholder={t('metadata.seriesIndexPlaceholder')}
-                                                className="mt-1"
+                                                id="author"
+                                                value={form.authorName}
+                                                onChange={(e) => patch({ authorName: e.target.value })}
+                                                placeholder={t('metadata.authorPlaceholder')}
                                             />
                                         </div>
-                                    </div>
 
-                                    <div>
-                                        <Label htmlFor="description">{t('metadata.descriptionLabel')}</Label>
-                                        <Textarea
-                                            id="description"
-                                            value={description}
-                                            onChange={(e) => setDescription(e.target.value)}
-                                            placeholder={t('metadata.descriptionPlaceholder')}
-                                            className="mt-1 min-h-[100px]"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="space-y-3 border-t pt-4">
-                                <h3 className="text-sm font-semibold">{t('cover.title')}</h3>
-
-                                <div className="flex flex-col items-start gap-2">
-                                    <label className="cursor-pointer">
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            className="hidden"
-                                            onChange={handleCoverUpload}
-                                        />
-                                        <Button variant="outline" size="sm" disabled={uploading} asChild>
-                                            <span>
-                                                <Upload className="h-4 w-4 mr-2" />
-                                                {uploading ? t('cover.uploading') : t('cover.upload')}
-                                            </span>
-                                        </Button>
-                                    </label>
-                                    <span className="text-xs text-muted-foreground">
-                                        {t('cover.dragDrop')}
-                                    </span>
-
-                                    {coverImage && (
-                                        <div className="relative aspect-[2/3] w-32 overflow-hidden rounded-lg border">
-                                            <Image
-                                                src={coverImage}
-                                                alt="Cover"
-                                                fill
-                                                sizes="128px"
-                                                unoptimized
-                                                className="object-cover"
-                                            />
-                                            <Button
-                                                variant="destructive"
-                                                size="icon"
-                                                className="absolute top-2 right-2 h-6 w-6"
-                                                onClick={() => setCoverImage('')}
-                                            >
-                                                <Trash2 className="h-3 w-3" />
-                                            </Button>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {activeTab === 'writing' && (
-                        <div className="space-y-4">
-                            <div className="space-y-3">
-                                <div>
-                                    <h3 className="text-sm font-semibold mb-1 flex items-center gap-1">
-                                        {t('writing.labelsTitle')}
-                                        <Info className="h-3 w-3 text-muted-foreground" />
-                                    </h3>
-                                    <p className="text-xs text-muted-foreground">
-                                        {t('writing.labelsDescription')}
-                                    </p>
-                                </div>
-
-                                <div className="rounded-lg border bg-muted/20 p-3">
-                                    {draftLabels.length === 0 ? (
-                                        <p className="py-3 text-center text-sm text-muted-foreground">
-                                            {t('writing.labelsEmpty')}
-                                        </p>
-                                    ) : (
-                                        <DndContext
-                                            sensors={sensors}
-                                            collisionDetection={closestCorners}
-                                            onDragEnd={handleDragEnd}
-                                        >
-                                            <SortableContext items={labelIds} strategy={verticalListSortingStrategy}>
-                                                <div className="space-y-2">
-                                                    {draftLabels.map((label) => (
-                                                        <SortableLabelRow
-                                                            key={label.id}
-                                                            label={label}
-                                                            savedName={savedLabelNamesById.get(label.id) ?? label.name}
-                                                            labelsBusy={labelsBusy}
-                                                            tCommon={tCommon}
-                                                            t={t}
-                                                            onNameChange={(labelId, value) => {
-                                                                setDraftLabels((prev) => prev.map((l) => (l.id === labelId ? { ...l, name: value } : l)))
-                                                            }}
-                                                            onNameCommit={handleRenameLabel}
-                                                            onDelete={handleDeleteLabel}
-                                                            onColorChange={handleChangeLabelColor}
-                                                        />
-                                                    ))}
-                                                </div>
-                                            </SortableContext>
-                                        </DndContext>
-                                    )}
-
-                                    <div className="flex flex-wrap gap-2 pt-3">
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            className="justify-center gap-1"
-                                            onClick={handleAddLabel}
-                                            disabled={!novel || labelsBusy}
-                                        >
-                                            <Plus className="h-4 w-4" />
-                                            {t('writing.addLabel')}
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            className="justify-center gap-1"
-                                            onClick={handleSortLabels}
-                                            disabled={draftLabels.length < 2 || labelsBusy}
-                                        >
-                                            <ArrowDownAZ className="h-4 w-4" />
-                                            {t('writing.sortLabels')}
-                                        </Button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="space-y-3 border-t pt-4">
-                                <div>
-                                    <h3 className="text-sm font-semibold">{t('writing.proseTitle')}</h3>
-                                </div>
-
-                                <div className="space-y-3">
-                                    {/* Language */}
-                                    <div>
-                                        <Label className="text-sm font-medium">{t('writing.language')}</Label>
-                                        <p className="text-xs text-muted-foreground mb-2">
-                                            {t('writing.languageDescription')}
-                                        </p>
-                                        <Select value={language} onValueChange={setLanguage}>
-                                            <SelectTrigger className="w-full">
-                                                <SelectValue placeholder={t('writing.languagePlaceholder')} />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {LANGUAGES.map((lang) => (
-                                                    <SelectItem key={lang.value} value={lang.value}>
-                                                        {lang.label}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {activeTab === 'memory' && (
-                        <div className="space-y-4">
-                            <div>
-                                <div className="mb-3">
-                                    <h3 className="text-sm font-semibold">{t('memory.outlineTitle')}</h3>
-                                    <p className="text-xs text-muted-foreground mt-1">{t('memory.outlineDescription')}</p>
-                                </div>
-                                <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
-                                    <div className="space-y-1">
-                                        <Label className="text-sm font-medium">{t('memory.collapseChaptersLabel')}</Label>
-                                        <p className="text-xs text-muted-foreground">{t('memory.collapseChaptersDescription')}</p>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        role="switch"
-                                        aria-checked={outlineCollapsesChapters}
-                                        onClick={() => setOutlineCollapsesChapters((v) => !v)}
-                                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${outlineCollapsesChapters ? 'bg-primary' : 'bg-input'}`}
-                                    >
-                                        <span
-                                            className={`inline-block h-5 w-5 transform rounded-full bg-background shadow transition-transform ${outlineCollapsesChapters ? 'translate-x-5' : 'translate-x-0.5'}`}
-                                        />
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div>
-                                <div className="mb-3">
-                                    <h3 className="text-sm font-semibold">{t('memory.termsTitle')}</h3>
-                                    <p className="text-xs text-muted-foreground mt-1">{t('memory.termsDescription')}</p>
-                                </div>
-                                <div className="divide-y rounded-lg border">
-                                    <div className="flex items-start justify-between gap-4 p-3">
-                                        <div className="space-y-1">
-                                            <Label htmlFor="term-context-relations" className="text-sm font-medium">
-                                                {t('memory.termsRelationsLabel')}
-                                            </Label>
-                                            <p className="text-xs text-muted-foreground">{t('memory.termsRelationsDescription')}</p>
-                                        </div>
-                                        <Switch
-                                            id="term-context-relations"
-                                            checked={termContextIncludesRelations}
-                                            onCheckedChange={setTermContextIncludesRelations}
-                                        />
-                                    </div>
-                                    <div className="flex items-start justify-between gap-4 p-3">
-                                        <div className="space-y-1">
-                                            <Label htmlFor="term-context-experiences" className="text-sm font-medium">
-                                                {t('memory.termsExperiencesLabel')}
-                                            </Label>
-                                            <p className="text-xs text-muted-foreground">{t('memory.termsExperiencesDescription')}</p>
-                                        </div>
-                                        <Switch
-                                            id="term-context-experiences"
-                                            checked={termContextIncludesExperiences}
-                                            onCheckedChange={setTermContextIncludesExperiences}
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div>
-                                <div className="mb-3">
-                                    <h3 className="text-sm font-semibold">{t('memory.retrievalTitle')}</h3>
-                                    <p className="text-xs text-muted-foreground mt-1">{t('memory.retrievalDescription')}</p>
-                                </div>
-
-                                <div className="space-y-3 rounded-lg border p-3">
-                                    <div className="flex items-start gap-3 rounded-md bg-muted/30 p-3">
-                                        <Search className="mt-0.5 h-4 w-4 shrink-0" />
-                                        <div>
-                                            <Label className="text-sm font-medium">{t('memory.bm25Label')}</Label>
-                                            <p className="mt-1 text-xs text-muted-foreground">{t('memory.bm25Description')}</p>
-                                        </div>
-                                    </div>
-
-                                    <div className="space-y-3 border-t pt-3">
-                                        <div className="flex items-start justify-between gap-4">
-                                            <div className="space-y-1">
-                                                <Label htmlFor="retrieval-embedding-enabled" className="text-sm font-medium">
-                                                    {t('memory.embeddingLabel')}
-                                                </Label>
-                                                <p className="text-xs text-muted-foreground">{t('memory.embeddingDescription')}</p>
+                                        <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor="series">{t('metadata.series')}</Label>
+                                                <Input
+                                                    id="series"
+                                                    value={form.series}
+                                                    onChange={(e) => patch({ series: e.target.value })}
+                                                    placeholder={t('metadata.seriesPlaceholder')}
+                                                />
                                             </div>
-                                            <Switch
-                                                id="retrieval-embedding-enabled"
-                                                checked={retrievalEmbeddingEnabled}
-                                                onCheckedChange={setRetrievalEmbeddingEnabled}
-                                                disabled={!retrievalEmbeddingEnabled && embeddingGroups.length === 0}
+                                            <div className="space-y-1.5">
+                                                <Label htmlFor="seriesIndex">{t('metadata.seriesIndex')}</Label>
+                                                <Input
+                                                    id="seriesIndex"
+                                                    type="number"
+                                                    value={form.seriesIndex}
+                                                    onChange={(e) => patch({ seriesIndex: e.target.value })}
+                                                    placeholder={t('metadata.seriesIndexPlaceholder')}
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="description">{t('metadata.descriptionLabel')}</Label>
+                                            <Textarea
+                                                id="description"
+                                                value={form.description}
+                                                onChange={(e) => patch({ description: e.target.value })}
+                                                placeholder={t('metadata.descriptionPlaceholder')}
+                                                className="min-h-[120px]"
                                             />
                                         </div>
-                                        <Select
-                                            value={retrievalEmbeddingGroupId || undefined}
-                                            onValueChange={setRetrievalEmbeddingGroupId}
-                                            disabled={!retrievalEmbeddingEnabled}
-                                        >
-                                            <SelectTrigger className="w-full">
-                                                <SelectValue placeholder={
-                                                    retrievalLoading
-                                                        ? t('memory.modelsLoading')
-                                                        : t('memory.embeddingModelPlaceholder')
-                                                } />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {retrievalEmbeddingGroupId
-                                                    && !embeddingGroups.some((group) => group.groupId === retrievalEmbeddingGroupId)
-                                                    && (
-                                                        <SelectItem value={retrievalEmbeddingGroupId} disabled>
-                                                            {t('memory.unavailableModel')}
-                                                        </SelectItem>
-                                                    )}
-                                                {embeddingGroups.map((group) => (
-                                                    <SelectItem key={group.groupId} value={group.groupId}>
-                                                        {group.groupName} · {group.models.map((model) => model.connectionName).join(' / ')}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                        {embeddingGroups.length === 0 && !retrievalLoading && (
-                                            <p className="text-xs text-muted-foreground">{t('memory.noEmbeddingModels')}</p>
-                                        )}
+                                    </div>
+                                </div>
+                            )}
 
-                                        {retrievalEmbeddingEnabled && (
-                                            <div className="rounded-md border border-dashed p-3">
-                                                <div className="flex flex-wrap items-center justify-between gap-3">
-                                                    <div>
-                                                        <div className="flex items-center gap-2 text-xs font-medium">
-                                                            <Database className="h-3.5 w-3.5" />
-                                                            {t('memory.embeddingCacheTitle')}
+                            {activeTab === 'writing' && (
+                                <div className="space-y-6">
+                                    <SettingSection title={t('writing.labelsTitle')} description={t('writing.labelsDescription')}>
+                                        <SettingGroup>
+                                            {draftLabels.length === 0 ? (
+                                                <p className="px-3 py-4 text-center text-sm text-muted-foreground">
+                                                    {t('writing.labelsEmpty')}
+                                                </p>
+                                            ) : (
+                                                <DndContext
+                                                    sensors={sensors}
+                                                    collisionDetection={closestCorners}
+                                                    onDragEnd={handleDragEnd}
+                                                >
+                                                    <SortableContext items={labelIds} strategy={verticalListSortingStrategy}>
+                                                        <div className="divide-y">
+                                                            {draftLabels.map((label) => (
+                                                                <SortableLabelRow
+                                                                    key={label.id}
+                                                                    label={label}
+                                                                    savedName={savedLabelNamesById.get(label.id) ?? label.name}
+                                                                    labelsBusy={labelsBusy}
+                                                                    tCommon={tCommon}
+                                                                    t={t}
+                                                                    onNameChange={(labelId, value) => {
+                                                                        setDraftLabels((prev) => prev.map((l) => (l.id === labelId ? { ...l, name: value } : l)))
+                                                                    }}
+                                                                    onNameCommit={handleRenameLabel}
+                                                                    onDelete={handleDeleteLabel}
+                                                                    onColorChange={handleChangeLabelColor}
+                                                                />
+                                                            ))}
                                                         </div>
-                                                        {retrievalStatus ? (
-                                                            <div className="mt-1 space-y-0.5 text-xs text-muted-foreground">
-                                                                <p>{embeddingCacheSummary(t('memory.embeddingCacheScene'), retrievalStatus.counts)}</p>
-                                                                <p>{embeddingCacheSummary(t('memory.embeddingCacheEntity'), retrievalStatus.storyStateCounts.ENTITY)}</p>
-                                                                <p>{embeddingCacheSummary(t('memory.embeddingCacheFact'), retrievalStatus.storyStateCounts.FACT)}</p>
-                                                                <p>{embeddingCacheSummary(t('memory.embeddingCacheEpisode'), retrievalStatus.storyStateCounts.EPISODE)}</p>
+                                                    </SortableContext>
+                                                </DndContext>
+                                            )}
+
+                                            <div className="flex flex-wrap gap-2 p-2">
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={handleAddLabel}
+                                                    disabled={!novel || labelsBusy}
+                                                >
+                                                    <Plus className="h-4 w-4" />
+                                                    {t('writing.addLabel')}
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={handleSortLabels}
+                                                    disabled={draftLabels.length < 2 || labelsBusy}
+                                                >
+                                                    <ArrowDownAZ className="h-4 w-4" />
+                                                    {t('writing.sortLabels')}
+                                                </Button>
+                                            </div>
+                                        </SettingGroup>
+                                    </SettingSection>
+
+                                    <SettingSection title={t('writing.proseTitle')}>
+                                        <SettingGroup>
+                                            <SettingRow
+                                                label={t('writing.language')}
+                                                htmlFor="novel-language"
+                                                description={t('writing.languageDescription')}
+                                                control={(
+                                                    <Select value={form.language} onValueChange={(language) => patch({ language })}>
+                                                        <SelectTrigger id="novel-language" className="w-52">
+                                                            <SelectValue placeholder={t('writing.languagePlaceholder')} />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {LANGUAGES.map((lang) => (
+                                                                <SelectItem key={lang.value} value={lang.value}>
+                                                                    {lang.label}
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                )}
+                                            />
+                                        </SettingGroup>
+                                    </SettingSection>
+                                </div>
+                            )}
+
+                            {activeTab === 'memory' && (
+                                <div className="space-y-6">
+                                    <SettingSection title={t('memory.outlineTitle')} description={t('memory.outlineDescription')}>
+                                        <SettingGroup>
+                                            <SettingRow
+                                                label={t('memory.collapseChaptersLabel')}
+                                                htmlFor="outline-collapses-chapters"
+                                                description={t('memory.collapseChaptersDescription')}
+                                                control={(
+                                                    <Switch
+                                                        id="outline-collapses-chapters"
+                                                        checked={form.outlineCollapsesChapters}
+                                                        onCheckedChange={(outlineCollapsesChapters) => patch({ outlineCollapsesChapters })}
+                                                    />
+                                                )}
+                                            />
+                                        </SettingGroup>
+                                    </SettingSection>
+
+                                    <SettingSection title={t('memory.termsTitle')} description={t('memory.termsDescription')}>
+                                        <SettingGroup>
+                                            <SettingRow
+                                                label={t('memory.termsRelationsLabel')}
+                                                htmlFor="term-context-relations"
+                                                description={t('memory.termsRelationsDescription')}
+                                                control={(
+                                                    <Switch
+                                                        id="term-context-relations"
+                                                        checked={form.termContextIncludesRelations}
+                                                        onCheckedChange={(termContextIncludesRelations) => patch({ termContextIncludesRelations })}
+                                                    />
+                                                )}
+                                            />
+                                            <SettingRow
+                                                label={t('memory.termsExperiencesLabel')}
+                                                htmlFor="term-context-experiences"
+                                                description={t('memory.termsExperiencesDescription')}
+                                                control={(
+                                                    <Switch
+                                                        id="term-context-experiences"
+                                                        checked={form.termContextIncludesExperiences}
+                                                        onCheckedChange={(termContextIncludesExperiences) => patch({ termContextIncludesExperiences })}
+                                                    />
+                                                )}
+                                            />
+                                        </SettingGroup>
+                                    </SettingSection>
+
+                                    <SettingSection title={t('memory.retrievalTitle')} description={t('memory.retrievalDescription')}>
+                                        <SettingGroup>
+                                            <SettingRow
+                                                label={t('memory.bm25Label')}
+                                                description={t('memory.bm25Description')}
+                                                control={<span className="text-xs text-muted-foreground">{t('memory.bm25AlwaysOn')}</span>}
+                                            />
+
+                                            <SettingRow
+                                                label={t('memory.embeddingLabel')}
+                                                htmlFor="retrieval-embedding-enabled"
+                                                description={(
+                                                    <>
+                                                        <p>{t('memory.embeddingDescription')}</p>
+                                                        {renderRetrievalModelNote('embedding')}
+                                                    </>
+                                                )}
+                                                control={(
+                                                    // Without a model it can only be switched off, never on.
+                                                    <Switch
+                                                        id="retrieval-embedding-enabled"
+                                                        checked={form.retrievalEmbeddingEnabled}
+                                                        onCheckedChange={(retrievalEmbeddingEnabled) => patch({ retrievalEmbeddingEnabled })}
+                                                        disabled={!form.retrievalEmbeddingEnabled && !embeddingModel}
+                                                    />
+                                                )}
+                                            >
+                                                {/* Laid out like a row of its own; greyed out with the switch above it, which it depends on. */}
+                                                <div
+                                                    className={cn(
+                                                        'mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2',
+                                                        !form.retrievalEmbeddingEnabled && 'opacity-50'
+                                                    )}
+                                                >
+                                                    <div className="min-w-[12rem] flex-1 space-y-1">
+                                                        <Label htmlFor="retrieval-auto-embedding" className="text-sm leading-5 font-medium">
+                                                            {t('memory.autoEmbeddingLabel')}
+                                                        </Label>
+                                                        <p className="text-xs leading-5 text-muted-foreground">{t('memory.autoEmbeddingDescription')}</p>
+                                                    </div>
+                                                    <div className="flex shrink-0 items-center">
+                                                        <Switch
+                                                            id="retrieval-auto-embedding"
+                                                            checked={form.retrievalAutoEmbedding}
+                                                            onCheckedChange={(retrievalAutoEmbedding) => patch({ retrievalAutoEmbedding })}
+                                                            disabled={!form.retrievalEmbeddingEnabled}
+                                                            // The line is already greyed out; fading the switch again would all but hide it.
+                                                            className="disabled:opacity-100"
+                                                        />
+                                                    </div>
+                                                </div>
+                                                {form.retrievalEmbeddingEnabled && (
+                                                    <div className="mt-3 rounded-md bg-muted/40 p-3">
+                                                        <div className="flex flex-wrap items-center justify-between gap-3">
+                                                            <div>
+                                                                <div className="flex items-center gap-2 text-xs font-medium">
+                                                                    <Database className="h-3.5 w-3.5" />
+                                                                    {t('memory.embeddingCacheTitle')}
+                                                                </div>
+                                                                {retrievalStatus ? (
+                                                                    <div className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                                                                        <p>{embeddingCacheSummary(t('memory.embeddingCacheChapter'), retrievalStatus.counts)}</p>
+                                                                        <p>{embeddingCacheSummary(t('memory.embeddingCacheEntity'), retrievalStatus.storyStateCounts.ENTITY)}</p>
+                                                                        <p>{embeddingCacheSummary(t('memory.embeddingCacheFact'), retrievalStatus.storyStateCounts.FACT)}</p>
+                                                                        <p>{embeddingCacheSummary(t('memory.embeddingCacheEpisode'), retrievalStatus.storyStateCounts.EPISODE)}</p>
+                                                                    </div>
+                                                                ) : (
+                                                                    <p className="mt-1 text-xs text-muted-foreground">{t('memory.embeddingCacheUnknown')}</p>
+                                                                )}
                                                             </div>
-                                                        ) : (
-                                                            <p className="mt-1 text-xs text-muted-foreground">{t('memory.embeddingCacheUnknown')}</p>
+                                                            <Button
+                                                                type="button"
+                                                                variant="outline"
+                                                                size="sm"
+                                                                onClick={() => void handleUpdateAllEmbeddings()}
+                                                                disabled={embeddingUpdating || !novel?.retrievalEmbeddingEnabled || !embeddingModel}
+                                                            >
+                                                                {embeddingUpdating
+                                                                    ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                                    : <RefreshCw className="h-3.5 w-3.5" />}
+                                                                {t('memory.updateAllEmbeddings')}
+                                                            </Button>
+                                                        </div>
+                                                        {!novel?.retrievalEmbeddingEnabled && (
+                                                            <p className="mt-2 text-xs text-muted-foreground">{t('memory.saveBeforeEmbeddingUpdate')}</p>
                                                         )}
                                                     </div>
-                                                    <Button
-                                                        type="button"
-                                                        variant="outline"
-                                                        size="sm"
-                                                        onClick={() => void handleUpdateAllEmbeddings()}
-                                                        disabled={
-                                                            embeddingUpdating
-                                                            || !novel?.retrievalEmbeddingEnabled
-                                                            || novel.retrievalEmbeddingGroupId !== retrievalEmbeddingGroupId
-                                                        }
-                                                    >
-                                                        {embeddingUpdating
-                                                            ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
-                                                            : <RefreshCw className="mr-2 h-3.5 w-3.5" />}
-                                                        {t('memory.updateAllEmbeddings')}
-                                                    </Button>
-                                                </div>
-                                                {(
-                                                    !novel?.retrievalEmbeddingEnabled
-                                                    || novel.retrievalEmbeddingGroupId !== retrievalEmbeddingGroupId
-                                                ) && (
-                                                    <p className="mt-2 text-xs text-muted-foreground">{t('memory.saveBeforeEmbeddingUpdate')}</p>
                                                 )}
-                                            </div>
-                                        )}
-                                    </div>
+                                            </SettingRow>
 
-                                    <div className="space-y-3 border-t pt-3">
-                                        <div className="flex items-start justify-between gap-4">
-                                            <div className="space-y-1">
-                                                <Label htmlFor="retrieval-reranker-enabled" className="text-sm font-medium">
-                                                    {t('memory.rerankerLabel')}
-                                                </Label>
-                                                <p className="text-xs text-muted-foreground">{t('memory.rerankerDescription')}</p>
-                                            </div>
-                                            <Switch
-                                                id="retrieval-reranker-enabled"
-                                                checked={retrievalRerankerEnabled}
-                                                onCheckedChange={setRetrievalRerankerEnabled}
-                                                disabled={!retrievalRerankerEnabled && rerankerGroups.length === 0}
+                                            <SettingRow
+                                                label={t('memory.rerankerLabel')}
+                                                htmlFor="retrieval-reranker-enabled"
+                                                description={(
+                                                    <>
+                                                        <p>{t('memory.rerankerDescription')}</p>
+                                                        {renderRetrievalModelNote('reranker')}
+                                                    </>
+                                                )}
+                                                control={(
+                                                    <Switch
+                                                        id="retrieval-reranker-enabled"
+                                                        checked={form.retrievalRerankerEnabled}
+                                                        onCheckedChange={(retrievalRerankerEnabled) => patch({ retrievalRerankerEnabled })}
+                                                        disabled={!form.retrievalRerankerEnabled && !rerankerModel}
+                                                    />
+                                                )}
                                             />
-                                        </div>
-                                        <Select
-                                            value={retrievalRerankerGroupId || undefined}
-                                            onValueChange={setRetrievalRerankerGroupId}
-                                            disabled={!retrievalRerankerEnabled}
-                                        >
-                                            <SelectTrigger className="w-full">
-                                                <SelectValue placeholder={
-                                                    retrievalLoading
-                                                        ? t('memory.modelsLoading')
-                                                        : t('memory.rerankerModelPlaceholder')
-                                                } />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {retrievalRerankerGroupId
-                                                    && !rerankerGroups.some((group) => group.groupId === retrievalRerankerGroupId)
-                                                    && (
-                                                        <SelectItem value={retrievalRerankerGroupId} disabled>
-                                                            {t('memory.unavailableModel')}
-                                                        </SelectItem>
-                                                    )}
-                                                {rerankerGroups.map((group) => (
-                                                    <SelectItem key={group.groupId} value={group.groupId}>
-                                                        {group.groupName} · {group.models.map((model) => model.connectionName).join(' / ')}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                        {rerankerGroups.length === 0 && !retrievalLoading && (
-                                            <p className="text-xs text-muted-foreground">{t('memory.noRerankerModels')}</p>
-                                        )}
-                                    </div>
 
-                                    <div className="border-t pt-3">
-                                        <Label htmlFor="retrieval-top-k" className="text-sm font-medium">
-                                            {t('memory.topKLabel')}
-                                        </Label>
-                                        <Input
-                                            id="retrieval-top-k"
-                                            type="number"
-                                            min={1}
-                                            max={50}
-                                            step={1}
-                                            value={retrievalTopK}
-                                            onChange={(event) => setRetrievalTopK(event.target.value)}
-                                            className="mt-2 w-32"
-                                        />
-                                        <p className="mt-2 text-xs text-muted-foreground">{t('memory.topKDescription')}</p>
-                                    </div>
+                                            <SettingRow
+                                                label={t('memory.topKLabel')}
+                                                htmlFor="retrieval-top-k"
+                                                description={t('memory.topKDescription')}
+                                                control={(
+                                                    <Input
+                                                        id="retrieval-top-k"
+                                                        type="number"
+                                                        min={1}
+                                                        max={50}
+                                                        step={1}
+                                                        value={form.retrievalTopK}
+                                                        onChange={(event) => patch({ retrievalTopK: event.target.value })}
+                                                        className="w-20"
+                                                    />
+                                                )}
+                                            />
+                                        </SettingGroup>
 
-                                    {retrievalError && (
-                                        <p className="text-xs text-destructive">{retrievalError}</p>
-                                    )}
+                                        {retrievalError && <p className="text-xs text-destructive">{retrievalError}</p>}
+                                    </SettingSection>
                                 </div>
-                            </div>
-                        </div>
-                    )}
+                            )}
 
-                    {activeTab === 'codex' && (
-                        <div className="space-y-4">
-                            <h3 className="text-sm font-semibold">{t('codex.title')}</h3>
-                            <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
-                                <div className="space-y-1">
-                                    <Label htmlFor="codex-show-reasoning" className="text-sm font-medium">
-                                        {t('codex.showReasoningLabel')}
-                                    </Label>
-                                    <p className="text-xs leading-5 text-muted-foreground">{t('codex.showReasoningDescription')}</p>
-                                </div>
-                                <Switch id="codex-show-reasoning" checked={codexShowReasoning} onCheckedChange={setCodexShowReasoning} />
-                            </div>
-                            <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
-                                <div className="space-y-1">
-                                    <Label htmlFor="codex-custom-fast-mode" className="text-sm font-medium">
-                                        {t('codex.customFastModeLabel')}
-                                    </Label>
-                                    <p className="text-xs leading-5 text-muted-foreground">{t('codex.customFastModeDescription')}</p>
-                                </div>
-                                <Switch id="codex-custom-fast-mode" checked={codexCustomFastModeEnabled} onCheckedChange={setCodexCustomFastModeEnabled} />
-                            </div>
-                            <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
-                                <div className="space-y-1">
-                                    <Label htmlFor="codex-user-input" className="text-sm font-medium">
-                                        {t('codex.userInputLabel')}
-                                    </Label>
-                                    <p className="text-xs leading-5 text-muted-foreground">{t('codex.userInputDescription')}</p>
-                                </div>
-                                <Switch id="codex-user-input" checked={codexUserInputEnabled} onCheckedChange={setCodexUserInputEnabled} />
-                            </div>
-                            <div className="space-y-3 rounded-lg border p-3">
-                                <div className="flex items-start justify-between gap-4">
-                                    <div className="space-y-1">
-                                        <Label htmlFor="codex-session-auto-cleanup" className="text-sm font-medium">
-                                            {t('codex.autoCleanupLabel')}
-                                        </Label>
-                                        <p className="text-xs leading-5 text-muted-foreground">
-                                            {t('codex.autoCleanupDescription')}
-                                        </p>
-                                    </div>
-                                    <Switch
-                                        id="codex-session-auto-cleanup"
-                                        checked={codexSessionAutoCleanup}
-                                        onCheckedChange={setCodexSessionAutoCleanup}
-                                    />
-                                </div>
+                            {activeTab === 'agent' && (
+                                <div className="space-y-6">
+                                    <SettingSection title={t('agent.title')}>
+                                        <SettingGroup>
+                                            <SettingRow
+                                                label={t('agent.showReasoningLabel')}
+                                                htmlFor="agent-show-reasoning"
+                                                description={t('agent.showReasoningDescription')}
+                                                control={(
+                                                    <Switch
+                                                        id="agent-show-reasoning"
+                                                        checked={form.agentShowReasoning}
+                                                        onCheckedChange={(agentShowReasoning) => patch({ agentShowReasoning })}
+                                                    />
+                                                )}
+                                            />
+                                            <SettingRow
+                                                label={t('agent.userInputLabel')}
+                                                htmlFor="agent-user-input"
+                                                description={t('agent.userInputDescription')}
+                                                control={(
+                                                    <Switch
+                                                        id="agent-user-input"
+                                                        checked={form.agentUserInputEnabled}
+                                                        onCheckedChange={(agentUserInputEnabled) => patch({ agentUserInputEnabled })}
+                                                    />
+                                                )}
+                                            />
+                                            <SettingRow
+                                                label={t('agent.autoCleanupLabel')}
+                                                htmlFor="agent-session-auto-cleanup"
+                                                description={t('agent.autoCleanupDescription')}
+                                                control={(
+                                                    <Switch
+                                                        id="agent-session-auto-cleanup"
+                                                        checked={form.agentSessionAutoCleanup}
+                                                        onCheckedChange={(agentSessionAutoCleanup) => patch({ agentSessionAutoCleanup })}
+                                                    />
+                                                )}
+                                            />
+                                            <SettingRow
+                                                label={t('agent.retentionLimitLabel')}
+                                                htmlFor="agent-session-retention-limit"
+                                                description={t('agent.retentionLimitDescription', { min: MIN_AGENT_SESSION_RETENTION_LIMIT })}
+                                                dimmed={!form.agentSessionAutoCleanup}
+                                                control={(
+                                                    <Input
+                                                        id="agent-session-retention-limit"
+                                                        type="number"
+                                                        min={MIN_AGENT_SESSION_RETENTION_LIMIT}
+                                                        step={1}
+                                                        value={form.agentSessionRetentionLimit}
+                                                        onChange={(event) => patch({ agentSessionRetentionLimit: event.target.value })}
+                                                        onBlur={() => {
+                                                            const value = Number(form.agentSessionRetentionLimit)
+                                                            const normalized = Number.isInteger(value)
+                                                                ? Math.max(MIN_AGENT_SESSION_RETENTION_LIMIT, value)
+                                                                : DEFAULT_AGENT_SESSION_RETENTION_LIMIT
+                                                            patch({ agentSessionRetentionLimit: normalized.toString() })
+                                                        }}
+                                                        disabled={!form.agentSessionAutoCleanup}
+                                                        // The row is already greyed out; fading the field again would all but hide it.
+                                                        className="w-24 disabled:opacity-100"
+                                                    />
+                                                )}
+                                            />
+                                        </SettingGroup>
+                                    </SettingSection>
 
-                                <div className={codexSessionAutoCleanup ? '' : 'opacity-50'}>
-                                    <Label htmlFor="codex-session-retention-limit" className="text-sm font-medium">
-                                        {t('codex.retentionLimitLabel')}
-                                    </Label>
-                                    <Input
-                                        id="codex-session-retention-limit"
-                                        type="number"
-                                        min={MIN_CODEX_SESSION_RETENTION_LIMIT}
-                                        step={1}
-                                        value={codexSessionRetentionLimit}
-                                        onChange={(event) => setCodexSessionRetentionLimit(event.target.value)}
-                                        onBlur={() => {
-                                            const value = Number(codexSessionRetentionLimit)
-                                            const normalized = Number.isInteger(value)
-                                                ? Math.max(MIN_CODEX_SESSION_RETENTION_LIMIT, value)
-                                                : DEFAULT_CODEX_SESSION_RETENTION_LIMIT
-                                            setCodexSessionRetentionLimit(normalized.toString())
+                                    <AgentPetSettings
+                                        enabled={form.agentPetEnabled}
+                                        selectedPetId={form.agentPetId}
+                                        onEnabledChange={(agentPetEnabled) => patch({ agentPetEnabled })}
+                                        onSelectedPetChange={(agentPetId) => patch({ agentPetId })}
+                                        onPetDeleted={(petId) => {
+                                            if (novel?.agentPetId === petId) {
+                                                onUpdate({ ...novel, agentPetId: DEFAULT_PET_ID })
+                                            }
                                         }}
-                                        disabled={!codexSessionAutoCleanup}
-                                        className="mt-2 w-40"
                                     />
-                                    <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                                        {t('codex.retentionLimitDescription', {
-                                            min: MIN_CODEX_SESSION_RETENTION_LIMIT,
-                                        })}
-                                    </p>
                                 </div>
-                            </div>
-                            <CodexPetSettings
-                                enabled={codexPetEnabled}
-                                selectedPetId={codexPetId}
-                                onEnabledChange={setCodexPetEnabled}
-                                onSelectedPetChange={setCodexPetId}
-                                onPetDeleted={(petId) => {
-                                    if (novel?.codexPetId === petId) {
-                                        onUpdate({ ...novel, codexPetId: DEFAULT_PET_ID })
-                                    }
-                                }}
-                            />
-                        </div>
-                    )}
-                    {activeTab === 'export' && (
-                        <NovelExportTab novel={novel} active={activeTab === 'export'} />
-                    )}
-                </div>
+                            )}
+                        </SettingsBody>
 
-                {activeTab !== 'export' && (
-                    <div className="flex shrink-0 justify-end border-t pt-3">
-                        <Button onClick={handleSave} disabled={saving}>
-                            {saving ? t('saving') : t('saveChanges')}
-                        </Button>
-                    </div>
+                        <SettingsFooter
+                            status={saveError
+                                ? <span className="text-destructive">{saveError}</span>
+                                : dirty && <span className="text-amber-600">{tSettings('unsavedChanges')}</span>}
+                        >
+                            <Button onClick={handleSave} disabled={saving}>
+                                {saving ? t('saving') : t('saveChanges')}
+                            </Button>
+                        </SettingsFooter>
+                    </>
                 )}
-            </DialogContent>
+            </SettingsDialogShell>
         </Dialog>
     )
 }

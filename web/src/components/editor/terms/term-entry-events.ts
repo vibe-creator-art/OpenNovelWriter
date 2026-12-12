@@ -1,4 +1,4 @@
-export type TermEntryPanelTab = 'details' | 'experiences' | 'research' | 'relations' | 'mentions' | 'tracking' | 'gallery'
+export type TermEntryPanelTab = 'details' | 'experiences' | 'research' | 'relations' | 'mentions' | 'gallery'
 
 export type OpenTermEntryEventDetail = {
     novelId?: string

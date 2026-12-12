@@ -2,7 +2,6 @@
 
 import { useTranslations } from 'next-intl'
 import { RevisionHistoryDialog } from '@/components/editor/history/revision-history-dialog'
-import { htmlToText } from '@/lib/html-to-text'
 import type { RevisionHistoryItem } from '@/lib/revision-history'
 
 type SnippetHistoryDialogProps = {
@@ -34,7 +33,7 @@ export function SnippetHistoryDialog({
             closeLabel={t('snippets.history.close')}
             emptyLabel={t('snippets.history.empty')}
             editedByLabel={t('snippets.history.editedByYou')}
-            previewTransform={htmlToText}
+            markdown
         />
     )
 }

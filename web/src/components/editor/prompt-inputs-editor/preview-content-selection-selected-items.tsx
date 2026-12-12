@@ -26,7 +26,6 @@ export function PreviewContentSelectionSelectedItems({
         fullNovelTreatLabel,
         actTreatLabel,
         chapterTreatLabel,
-        sceneTreatLabel,
         labelTreatSummary,
         addOrRemove,
         state,
@@ -35,7 +34,7 @@ export function PreviewContentSelectionSelectedItems({
     return (
         <>
 		                                            {state.selections.length === 0 ? (
-		                                                <div className="text-sm text-muted-foreground px-1 py-2">
+		                                                <div className="flex h-7 items-center px-1 text-xs text-muted-foreground">
 		                                                    {t('advanced.preview.noneSelected')}
 		                                                </div>
 		                                            ) : (
@@ -49,8 +48,6 @@ export function PreviewContentSelectionSelectedItems({
 					                                                                ? actTreatLabel
 					                                                                : selection.kind === 'chapter'
 					                                                                    ? chapterTreatLabel
-					                                                                    : selection.kind === 'scene'
-					                                                                        ? sceneTreatLabel
 					                                                                        : selection.kind === 'label'
 					                                                                            ? labelTreatSummary
 					                                                                        : null
@@ -97,25 +94,6 @@ export function PreviewContentSelectionSelectedItems({
 					                                                        } else {
 					                                                            labelText = `${t('advanced.contentSelection.chapterOutline')} (${selection.chapterId.slice(0, 8)})`
 					                                                        }
-				                                                    } else if (selection.kind === 'scene') {
-				                                                        const foundChapter =
-				                                                            sortedChapters.find((c) =>
-				                                                                c.scenes.some((s) => s.id === selection.sceneId)
-		                                                            ) ?? null
-		                                                        if (foundChapter) {
-		                                                            const sceneIndex = foundChapter.scenes.findIndex(
-		                                                                (s) => s.id === selection.sceneId
-		                                                            )
-			                                                            const chapterBase = t('advanced.contentSelection.chapterLabel', {
-			                                                                number: foundChapter.displayNumber,
-			                                                            })
-			                                                            const sceneLabel = t('advanced.contentSelection.sceneLabel', {
-			                                                                number: sceneIndex + 1,
-			                                                            })
-			                                                            labelText = `${chapterBase} · ${sceneLabel}`
-			                                                        } else {
-			                                                            labelText = `${t('advanced.contentSelection.scene')} (${selection.sceneId.slice(0, 8)})`
-			                                                        }
 			                                                    } else if (selection.kind === 'snippet') {
 			                                                        const snippet =
 			                                                            snippetPickerSnippets.find((s) => s.id === selection.snippetId) ??
@@ -179,24 +157,19 @@ export function PreviewContentSelectionSelectedItems({
 			                                                    return (
 			                                                        <div
 			                                                            key={key}
-			                                                            className="inline-flex items-center gap-2 rounded-md border bg-muted/30 px-2 py-1 text-sm"
+			                                                            className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md bg-foreground/[0.06] pl-2 pr-0.5 text-xs"
 			                                                        >
 			                                                            <div className="max-w-[240px] min-w-0">{labelNode}</div>
 			                                                            {treatLabel && (
-			                                                                <span className="text-xs text-muted-foreground">
-			                                                                    {treatLabel}
-			                                                                </span>
+			                                                                <span className="shrink-0 text-muted-foreground">{treatLabel}</span>
 			                                                            )}
 		                                                            <button
 		                                                                type="button"
 		                                                                disabled={disabled}
-		                                                                className={cn(
-		                                                                    'ml-1 rounded-sm p-0.5 text-muted-foreground hover:text-foreground',
-		                                                                    disabled && 'opacity-60'
-		                                                                )}
+		                                                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground outline-none transition-colors enabled:hover:bg-foreground/[0.08] enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60"
 		                                                                onClick={remove}
 		                                                            >
-		                                                                <X className="h-3 w-3" />
+		                                                                <X className="h-3.5 w-3.5" />
 		                                                            </button>
 		                                                        </div>
 		                                                    )

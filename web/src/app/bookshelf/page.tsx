@@ -1,13 +1,15 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef, type ChangeEvent } from 'react'
+import { useState, useEffect, useCallback, useRef, type ChangeEvent, type CSSProperties, type MouseEvent } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
-import { actApi, Novel, novelApi, sceneApi, snippetApi, termsApi, chapterApi, uploadApi } from '@/lib/api'
-import { useAuthStore, useSettingsStore } from '@/lib/store'
+import { actApi, Novel, novelApi, snippetApi, termsApi, chapterApi, uploadApi } from '@/lib/api'
+import { useAuthStore } from '@/lib/store'
+import { novelBookCover, useNovelBookStore, type CoverPlace } from '@/lib/novel-book'
+import { useShelfPortalStore } from '@/lib/shelf-portal'
 import { NovelCard } from '@/components/novel-card'
 import { NovelFormDialog } from '@/components/novel-form-dialog'
-import { NovelLoadingOverlay } from '@/components/novel-loading-overlay'
 import { Button } from '@/components/ui/button'
 import {
     Dialog,
@@ -35,10 +37,15 @@ import { Plus, LogOut, BookOpen, Settings, ChevronDown, Import, Loader2, MoreHor
 import { SettingsDialog } from '@/components/settings-dialog'
 import { TavernImportDialog } from '@/components/tavern-import-dialog'
 
+/**
+ * The shelf's books land one after another on the way in from the front pages, and take off one
+ * after another on the way back out; past this many they go together.
+ */
+const LAST_STAGGERED_SLOT = 15
+
 export default function BookshelfPage() {
     const router = useRouter()
     const { token, user, logout, isHydrated } = useAuthStore()
-    const fastNovelOpen = useSettingsStore((s) => s.fastNovelOpen)
     const [novels, setNovels] = useState<Novel[]>([])
     const [loading, setLoading] = useState(true)
     const [formOpen, setFormOpen] = useState(false)
@@ -47,10 +54,6 @@ export default function BookshelfPage() {
     const [deletingNovel, setDeletingNovel] = useState<Novel | null>(null)
     const [importing, setImporting] = useState(false)
     const [importError, setImportError] = useState<string | null>(null)
-
-    // Loading overlay state
-    const [loadingOverlayVisible, setLoadingOverlayVisible] = useState(false)
-    const [loadingNovelTitle, setLoadingNovelTitle] = useState<string | undefined>()
 
     // Settings dialog state
     const [settingsOpen, setSettingsOpen] = useState(false)
@@ -123,28 +126,53 @@ export default function BookshelfPage() {
         setDeletingNovel(null)
     }
 
-    const handleLogout = () => {
-        logout()
-        router.replace('/login')
-    }
-
-    const handleNovelClick = (novel: Novel) => {
-        setLoadingNovelTitle(novel.title)
-        setLoadingOverlayVisible(true)
-
-        // The overlay still shows while the editor loads. The delay below only
-        // exists to fully reveal the animation; "fast open" skips it and lets
-        // navigation start immediately.
-        if (fastNovelOpen) {
-            router.push(`/editor/${novel.id}`)
-            return
+    // The way back out to the homepage (ShelfPortalLayer): the shelf's books fly into a light
+    // at the window's centre, so each is told how far that is from it.
+    const gridRef = useRef<HTMLDivElement | null>(null)
+    const leaveShelf = (signOut: boolean) => {
+        for (const slot of gridRef.current?.children ?? []) {
+            const box = slot.getBoundingClientRect()
+            const style = (slot as HTMLElement).style
+            style.setProperty('--to-x', `${window.innerWidth / 2 - (box.left + box.width / 2)}px`)
+            style.setProperty('--to-y', `${window.innerHeight / 2 - (box.top + box.height / 2)}px`)
         }
-
-        // Navigate after a short delay to show the animation
-        setTimeout(() => {
-            router.push(`/editor/${novel.id}`)
-        }, 800)
+        useShelfPortalStore.getState().leave({ signOut })
     }
+
+    // The account is signed out once the bookshelf is left behind.
+    const handleLogout = () => leaveShelf(true)
+
+    // A plain click on the name goes out through the portal; any other (a new tab) is the link's own.
+    const handleHomeClick = (event: MouseEvent<HTMLAnchorElement>) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        leaveShelf(false)
+    }
+
+    // NovelBookLayer opens the book from here and goes to the editor.
+    const handleNovelOpen = (novel: Novel, cover: CoverPlace) => {
+        useNovelBookStore.getState().startOpening(novelBookCover(novel), cover)
+    }
+
+    // A book closing out of the editor lands on its card (NovelCard says where). Once
+    // the shelf has loaded without that novel, the book is told it has nowhere to land.
+    const closingNovelId = useNovelBookStore((state) =>
+        state.transition?.kind === 'closing' ? state.transition.novel.novelId : null,
+    )
+    useEffect(() => {
+        if (loading || !closingNovelId) return
+        if (!novels.some((novel) => novel.id === closingNovelId)) {
+            useNovelBookStore.getState().setLanding(closingNovelId, 'none')
+        }
+    }, [loading, closingNovelId, novels])
+
+    // On the way in from the front pages (ShelfPortalLayer) the page over the shelf clears once
+    // the novels are here, and the shelf's books land while it does.
+    const arriving = useShelfPortalStore((state) => state.passage?.direction === 'in' && state.passage.revealing)
+    const leaving = useShelfPortalStore((state) => state.passage?.direction === 'out')
+    useEffect(() => {
+        if (!loading) useShelfPortalStore.getState().markReady('in')
+    }, [loading])
 
     const openCreateDialog = () => {
         setEditingNovel(null)
@@ -205,29 +233,13 @@ export default function BookshelfPage() {
                 )
             )
             for (const chapter of imported.manuscript.chapters) {
-                const firstScene = chapter.scenes[0]
-                const createdChapter = await chapterApi.create(novel.id, {
+                await chapterApi.create(novel.id, {
                     title: chapter.title,
                     actNumber: chapter.actNumber,
                     order: chapter.order,
-                    content: firstScene?.contentHtml ?? '',
+                    content: chapter.content,
+                    summary: chapter.summary,
                 })
-
-                const defaultScene = createdChapter.scenes?.[0]
-                if (defaultScene) {
-                    await sceneApi.update(defaultScene.id, {
-                        content: firstScene?.contentHtml ?? '',
-                        summary: firstScene?.summary,
-                    })
-                }
-
-                for (const scene of chapter.scenes.slice(1)) {
-                    const createdScene = await sceneApi.create(createdChapter.id)
-                    await sceneApi.update(createdScene.id, {
-                        content: scene.contentHtml,
-                        summary: scene.summary,
-                    })
-                }
             }
             setNovels((prev) => [novel, ...prev])
         } catch (error) {
@@ -298,18 +310,12 @@ export default function BookshelfPage() {
                 })
             }
 
-            const createdChapter = await chapterApi.create(novel.id, {
+            await chapterApi.create(novel.id, {
                 title: imported.firstChapter.title,
                 actNumber: 1,
                 order: 1,
                 content: imported.firstChapter.contentHtml,
             })
-            const defaultScene = createdChapter.scenes?.[0]
-            if (defaultScene) {
-                await sceneApi.update(defaultScene.id, {
-                    content: imported.firstChapter.contentHtml,
-                })
-            }
 
             setNovels((prev) => [novel, ...prev])
         } catch (error) {
@@ -400,20 +406,18 @@ export default function BookshelfPage() {
     }
 
     return (
-        <div className="min-h-dvh bg-background">
-            {/* Loading Overlay */}
-            <NovelLoadingOverlay
-                isVisible={loadingOverlayVisible}
-                novelTitle={loadingNovelTitle}
-            />
-
+        <div
+            className="onw-shelf min-h-dvh bg-background"
+            data-arriving={arriving ? '' : undefined}
+            data-leaving={leaving ? '' : undefined}
+        >
             {/* Header */}
-            <header className="border-b bg-card sticky top-0 z-10">
+            <header className="onw-shelf-header border-b bg-card sticky top-0 z-10">
                 <div className="container mx-auto flex items-center justify-between gap-2 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] md:py-4">
-                    <div className="flex min-w-0 items-center gap-2">
+                    <Link href="/" className="flex min-w-0 items-center gap-2" onClick={handleHomeClick}>
                         <BookOpen className="h-6 w-6 shrink-0 text-primary" />
                         <h1 className="truncate text-lg font-bold md:text-xl">OpenNovelWriter</h1>
-                    </div>
+                    </Link>
                     <div className="flex shrink-0 items-center gap-1 md:gap-4">
                         <span className="hidden text-sm text-muted-foreground md:inline">
                             {t('welcome', { username: user?.username ?? '' })}
@@ -467,7 +471,7 @@ export default function BookshelfPage() {
 
             {/* Main Content */}
             <main className="container mx-auto px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:py-8 md:pb-8">
-                <div className="mb-4 flex items-center justify-between md:mb-8">
+                <div className="onw-shelf-rise mb-4 flex items-center justify-between md:mb-8">
                     <h2 className="text-xl font-bold md:text-2xl">{t('title')}</h2>
                     <div className="hidden md:block">{renderPrimaryActions()}</div>
                 </div>
@@ -496,11 +500,11 @@ export default function BookshelfPage() {
                 )}
 
                 {loading ? (
-                    <div className="text-center py-12 text-muted-foreground">
+                    <div className="onw-shelf-rise text-center py-12 text-muted-foreground">
                         {tCommon('loading')}
                     </div>
                 ) : novels.length === 0 ? (
-                    <div className="text-center py-12">
+                    <div className="onw-shelf-rise text-center py-12">
                         <BookOpen className="h-16 w-16 mx-auto text-muted-foreground/50 mb-4" />
                         <p className="text-muted-foreground mb-4">
                             {t('empty')}
@@ -512,21 +516,26 @@ export default function BookshelfPage() {
                         </Button>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-6 lg:grid-cols-4">
-                        {novels.map((novel) => (
-                            <NovelCard
+                    <div ref={gridRef} className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-6 lg:grid-cols-4">
+                        {novels.map((novel, index) => (
+                            <div
                                 key={novel.id}
-                                novel={novel}
-                                onClick={handleNovelClick}
-                                onEdit={(n) => {
-                                    setEditingNovel(n)
-                                    setFormOpen(true)
-                                }}
-                                onDelete={(n) => {
-                                    setDeletingNovel(n)
-                                    setDeleteConfirmOpen(true)
-                                }}
-                            />
+                                className="onw-shelf-slot grid"
+                                style={{ '--slot': Math.min(index, LAST_STAGGERED_SLOT) } as CSSProperties}
+                            >
+                                <NovelCard
+                                    novel={novel}
+                                    onOpen={handleNovelOpen}
+                                    onEdit={(n) => {
+                                        setEditingNovel(n)
+                                        setFormOpen(true)
+                                    }}
+                                    onDelete={(n) => {
+                                        setDeletingNovel(n)
+                                        setDeleteConfirmOpen(true)
+                                    }}
+                                />
+                            </div>
                         ))}
                     </div>
                 )}
@@ -563,7 +572,7 @@ export default function BookshelfPage() {
             <Button
                 type="button"
                 size="icon"
-                className="fixed z-40 h-14 w-14 rounded-full shadow-lg md:hidden right-[max(1rem,env(safe-area-inset-right,0px))] bottom-[max(1rem,env(safe-area-inset-bottom,0px))]"
+                className="onw-shelf-fab fixed z-40 h-14 w-14 rounded-full shadow-lg md:hidden right-[max(1rem,env(safe-area-inset-right,0px))] bottom-[max(1rem,env(safe-area-inset-bottom,0px))]"
                 onClick={openCreateDialog}
                 aria-label={t('createNovel')}
             >

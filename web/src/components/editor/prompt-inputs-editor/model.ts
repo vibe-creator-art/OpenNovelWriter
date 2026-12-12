@@ -28,7 +28,7 @@ import {
     outlineApi,
     snippetApi,
     type Act,
-    type ChapterWithScenes,
+    type Chapter,
     type NovelLabel,
     type OutlineSummary,
     type Prompt,
@@ -37,7 +37,7 @@ import {
 import { useStoredTermEntries } from '@/components/editor/terms/use-stored-term-entries'
 import { useTermEntriesStore } from '@/components/editor/terms/term-entries-store'
 import {
-    buildPreviewSceneOptions,
+    buildPreviewChapterOptions,
     buildMultiSelectionLabel,
     buildSingleSelectionLabel,
     getChapterDisplayLabel,
@@ -48,7 +48,7 @@ import {
     isCustomInput,
     sortOptionsAlpha,
 } from '@/components/editor/prompt-inputs-editor/utils'
-import { findRenderedTermIds, renderTermTemplateText, renderTermTemplateValue } from '@/lib/term-template'
+import { findRenderedTermIds, renderTermTemplateValue } from '@/lib/term-template'
 import { buildTermMentionMatcher, findMentionedTermIds } from '@/components/editor/terms/term-mentions-utils'
 import type {
     AllowedSettingsOpenState,
@@ -61,15 +61,22 @@ import type {
 import { type DragEndEvent, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { collectIncludedComponentPrompts, extractStringArgCallsFromMessages } from '@/lib/prompt-template'
+import { markdownToPlainText } from '@/lib/markdown/plain-text'
 import { buildNovelOutlineTexts } from '@/lib/novel-outline'
 import { NOVEL_OUTLINE_DATA_CHANGED_EVENT, type NovelOutlineDataChangedDetail } from '@/lib/novel-outline-events'
 import { NOVEL_SETTINGS_CHANGED_EVENT, type NovelSettingsChangedDetail } from '@/lib/novel-settings-events'
-import { renderPromptTemplateMessages, type PromptTemplateRenderOptions, type PromptTemplateRenderWarning } from '@/lib/prompt-template-render'
-import { findPreviousSceneContent } from '@/lib/scene-continuation'
+import {
+    renderPromptTemplateMessages,
+    type PromptTemplateInputValue,
+    type PromptTemplateRenderContext,
+    type PromptTemplateRenderResult,
+} from '@/lib/prompt-template-render'
+import { componentInputsFromUsers, isEmptyPromptTemplateInput, NO_PROMPT_LIBRARY_ISSUES, type PromptLibraryIssues } from '@/lib/prompt-validation'
+import { findPreviousChapterContent } from '@/lib/continuation'
 
 const EMPTY_OPTIONS: PromptDropdownOption[] = []
 const EMPTY_MESSAGES: PromptMessage[] = []
-const EMPTY_CHAPTERS: ChapterWithScenes[] = []
+const EMPTY_CHAPTERS: Chapter[] = []
 
 type ImportedPromptInput = {
     input: PromptInputDefinition
@@ -83,14 +90,14 @@ export type PersistedInputsEditorPreviewState = {
     customPreviewStateByInputId?: Record<string, CustomPreviewState>
     contentSelectionPreviewStateByInputId?: Record<string, ContentSelectionPreviewState>
     checkboxPreviewCheckedByInputId?: Record<string, boolean>
-    previewSceneIdOverride?: string | null
+    previewChapterIdOverride?: string | null
 }
 
 type InputsEditorPreviewState = {
     customPreviewStateByInputId: Record<string, CustomPreviewState>
     contentSelectionPreviewStateByInputId: Record<string, ContentSelectionPreviewState>
     checkboxPreviewCheckedByInputId: Record<string, boolean>
-    previewSceneIdOverride: string | null
+    previewChapterIdOverride: string | null
 }
 
 const VOLATILE_PREVIEW_STATE_STORAGE_KEY = '__volatile__'
@@ -124,20 +131,20 @@ function makeUniqueInputName(params: {
     return `${baseName} ${index}`
 }
 
-type SceneContinuationHtmlSplit = { beforeHtml: string; afterHtml: string }
+type ContinuationHtmlSplit = { beforeHtml: string; afterHtml: string }
 
-function splitSceneHtmlBySceneContinuationPanelId(
-    sceneHtml: string,
+function splitChapterHtmlByContinuationPanelId(
+    chapterHtml: string,
     panelId: string
-): SceneContinuationHtmlSplit | null {
-    const html = sceneHtml ?? ''
+): ContinuationHtmlSplit | null {
+    const html = chapterHtml ?? ''
     const id = (panelId ?? '').trim()
     if (!html || !id) return null
 
     if (typeof window !== 'undefined') {
         try {
             const doc = new DOMParser().parseFromString(html, 'text/html')
-            const candidates = Array.from(doc.querySelectorAll('onw-scene-continuation[data-panel-id]'))
+            const candidates = Array.from(doc.querySelectorAll('onw-continuation[data-panel-id]'))
             const element =
                 candidates.find((el) => String(el.getAttribute('data-panel-id') ?? '') === id) ?? null
             if (!element) return null
@@ -164,12 +171,12 @@ function splitSceneHtmlBySceneContinuationPanelId(
 
     const attrIndex = html.indexOf(`data-panel-id="${id}"`)
     if (attrIndex < 0) return null
-    const tagStart = html.lastIndexOf('<onw-scene-continuation', attrIndex)
+    const tagStart = html.lastIndexOf('<onw-continuation', attrIndex)
     if (tagStart < 0) return null
     const openEnd = html.indexOf('>', attrIndex)
     if (openEnd < 0) return null
 
-    const closeTag = '</onw-scene-continuation>'
+    const closeTag = '</onw-continuation>'
     const closeIndex = html.indexOf(closeTag, openEnd)
     const tagEnd = closeIndex >= 0 ? closeIndex + closeTag.length : openEnd + 1
 
@@ -271,9 +278,9 @@ function loadPersistedInputsEditorPreviewState(storageKey: string | null | undef
             contentSelectionPreviewStateByInputId:
                 coerceContentSelectionPreviewStateRecord(parsed.contentSelectionPreviewStateByInputId) ?? undefined,
             checkboxPreviewCheckedByInputId: coerceBooleanRecord(parsed.checkboxPreviewCheckedByInputId) ?? undefined,
-            previewSceneIdOverride:
-                typeof parsed.previewSceneIdOverride === 'string' && parsed.previewSceneIdOverride.trim()
-                    ? parsed.previewSceneIdOverride
+            previewChapterIdOverride:
+                typeof parsed.previewChapterIdOverride === 'string' && parsed.previewChapterIdOverride.trim()
+                    ? parsed.previewChapterIdOverride
                     : null,
         }
     } catch {
@@ -288,7 +295,7 @@ function normalizePersistedInputsEditorPreviewState(
         customPreviewStateByInputId: state?.customPreviewStateByInputId ?? {},
         contentSelectionPreviewStateByInputId: state?.contentSelectionPreviewStateByInputId ?? {},
         checkboxPreviewCheckedByInputId: state?.checkboxPreviewCheckedByInputId ?? {},
-        previewSceneIdOverride: state?.previewSceneIdOverride ?? null,
+        previewChapterIdOverride: state?.previewChapterIdOverride ?? null,
     }
 }
 
@@ -303,21 +310,16 @@ export type InputsEditorProps = {
     messages: PromptMessage[]
     promptId?: string
     promptCategory?: string
+    /** For a component: its check through the entries that use it, which decides which of its inputs are missing. */
+    libraryIssues?: PromptLibraryIssues | null
     allPrompts?: Prompt[]
     novelId?: string
-    chapters?: ChapterWithScenes[]
+    chapters?: Chapter[]
     acts?: { number: number; title: string | null; summary?: string | null; labelIds?: string[] }[]
-    sceneContinuationPanelId?: string | null
+    continuationPanelId?: string | null
     previewStateStorageKey?: string | null
     persistedPreviewState?: PersistedInputsEditorPreviewState | null
-    onPreviewStatePersist?: ((state: PersistedInputsEditorPreviewState) => void) | null
-    instructionTerms?: string[] | null
     instructionText?: string | null
-    chatUserInput?: string | null
-    chatUserInputTerms?: string[] | null
-    chatHistoryText?: string | null
-    chatHistoryTerms?: string[] | null
-    chatRenderOptions?: PromptTemplateRenderOptions['chat']
     onNavigateToPromptAdvanced?: ((params: { promptId: string; inputId?: string }) => void) | null
 }
 
@@ -335,21 +337,15 @@ export function useInputsEditorModel({
     messages,
     promptId,
     promptCategory,
+    libraryIssues,
     allPrompts,
     novelId,
     chapters,
     acts,
-    sceneContinuationPanelId,
+    continuationPanelId,
     previewStateStorageKey,
     persistedPreviewState,
-    onPreviewStatePersist,
-    instructionTerms,
     instructionText,
-    chatUserInput,
-    chatUserInputTerms,
-    chatHistoryText,
-    chatHistoryTerms,
-    chatRenderOptions,
     onNavigateToPromptAdvanced,
 }: InputsEditorProps) {
     const locale = useLocale()
@@ -367,11 +363,11 @@ export function useInputsEditorModel({
     const [novelOutlineCollapsesChapters, setNovelOutlineCollapsesChapters] = useState(true)
     const [novelTermContextIncludesRelations, setNovelTermContextIncludesRelations] = useState(true)
     const [novelTermContextIncludesExperiences, setNovelTermContextIncludesExperiences] = useState(true)
-    const [novelChapters, setNovelChapters] = useState<ChapterWithScenes[]>([])
+    const [novelChapters, setNovelChapters] = useState<Chapter[]>([])
     const novelLanguageLoadTokenRef = useRef(0)
     const [novelActs, setNovelActs] = useState<Act[]>([])
     const novelActsLoadTokenRef = useRef(0)
-    // Bumped when act/scene titles or summaries change elsewhere so the fetched copies of
+    // Bumped when act/chapter titles or summaries change elsewhere so the fetched copies of
     // acts/chapters below re-pull instead of serving stale outline data in the preview.
     const [novelDataRefreshNonce, setNovelDataRefreshNonce] = useState(0)
     const [novelSettingsRefreshNonce, setNovelSettingsRefreshNonce] = useState(0)
@@ -407,7 +403,7 @@ export function useInputsEditorModel({
     const [outlinePickerError, setOutlinePickerError] = useState<string | null>(null)
     const outlinePickerLoadTokenRef = useRef(0)
     const outlinePickerNovelIdRef = useRef<string | null>(null)
-    // On-demand cache of detail-outline (细纲) HTML content keyed by outline id. Only the
+    // On-demand cache of detail-outline (细纲) Markdown keyed by outline id. Only the
     // outlines actually referenced (current chapter/act + picked selections) are fetched.
     const [outlineContentById, setOutlineContentById] = useState<Record<string, string>>({})
     const outlineContentLoadingRef = useRef<Set<string>>(new Set())
@@ -441,7 +437,7 @@ export function useInputsEditorModel({
     const customPreviewStateByInputId = currentPreviewState.customPreviewStateByInputId
     const contentSelectionPreviewStateByInputId = currentPreviewState.contentSelectionPreviewStateByInputId
     const checkboxPreviewCheckedByInputId = currentPreviewState.checkboxPreviewCheckedByInputId
-    const previewSceneIdOverride = currentPreviewState.previewSceneIdOverride
+    const previewChapterIdOverride = currentPreviewState.previewChapterIdOverride
     const setCustomPreviewStateByInputId: Dispatch<SetStateAction<Record<string, CustomPreviewState>>> = useCallback(
         (value) => {
             updatePreviewState((prev) => ({
@@ -496,21 +492,6 @@ export function useInputsEditorModel({
     }, [activePreviewStateStorageKey, normalizedPersistedPreviewState, persistedPreviewState])
 
     useEffect(() => {
-        onPreviewStatePersist?.({
-            customPreviewStateByInputId,
-            contentSelectionPreviewStateByInputId,
-            checkboxPreviewCheckedByInputId,
-            previewSceneIdOverride,
-        })
-    }, [
-        checkboxPreviewCheckedByInputId,
-        contentSelectionPreviewStateByInputId,
-        customPreviewStateByInputId,
-        onPreviewStatePersist,
-        previewSceneIdOverride,
-    ])
-
-    useEffect(() => {
         if (!normalizedPreviewStateStorageKey) return
 
         safeSetLocalStorage(
@@ -519,7 +500,7 @@ export function useInputsEditorModel({
                 customPreviewStateByInputId,
                 contentSelectionPreviewStateByInputId,
                 checkboxPreviewCheckedByInputId,
-                previewSceneIdOverride,
+                previewChapterIdOverride,
             } satisfies PersistedInputsEditorPreviewState)
         )
     }, [
@@ -527,7 +508,7 @@ export function useInputsEditorModel({
         contentSelectionPreviewStateByInputId,
         customPreviewStateByInputId,
         normalizedPreviewStateStorageKey,
-        previewSceneIdOverride,
+        previewChapterIdOverride,
     ])
 
     useEffect(() => {
@@ -630,6 +611,11 @@ export function useInputsEditorModel({
 
     const effectiveNovelLanguage = novelId ? novelLanguage : null
     const isComponentPrompt = useMemo(() => normalizeKey(promptCategory ?? '') === 'component', [promptCategory])
+    // The library keeps its list in step with the open prompt, so its name there is the one being edited.
+    const promptName = useMemo(
+        () => (allPrompts ?? []).find((prompt) => prompt.id === promptId)?.name?.trim() || null,
+        [allPrompts, promptId]
+    )
 
     const componentPromptsByNameKey = useMemo(() => {
         const map = new Map<string, Prompt>()
@@ -1369,9 +1355,17 @@ export function useInputsEditorModel({
         }
     }, [inputEntryById, promptId])
 
+    // A component leaves inputs to the prompts that include it: one is missing only where such a prompt lacks it.
+    const componentInputs = useMemo(() => {
+        if (!isComponentPrompt) return null
+        const issues = libraryIssues ?? NO_PROMPT_LIBRARY_ISSUES
+        return { ...componentInputsFromUsers(issues), used: issues.users.length > 0 }
+    }, [isComponentPrompt, libraryIssues])
     const missingInputNames = useMemo(
-        () => calledInputNames.filter((name) => !inputByNameKey.has(name.toLowerCase())),
-        [calledInputNames, inputByNameKey]
+        () => componentInputs
+            ? componentInputs.missing.map((item) => item.name)
+            : calledInputNames.filter((name) => !inputByNameKey.has(name.toLowerCase())),
+        [calledInputNames, componentInputs, inputByNameKey]
     )
 
     const handleAddMissingInputs = useCallback(() => {
@@ -1403,89 +1397,64 @@ export function useInputsEditorModel({
         return items.map((chapter, index) => ({
             ...chapter,
             displayNumber: index + 1,
-            scenes: [...(chapter.scenes ?? [])].sort((a, b) => a.order - b.order),
         }))
     }, [effectiveChapters])
 
-    const previewSceneOptions = useMemo(
-        () => buildPreviewSceneOptions({ chapters: effectiveChapters, t }),
+    const previewChapterOptions = useMemo(
+        () => buildPreviewChapterOptions({ chapters: effectiveChapters, t }),
         [effectiveChapters, t]
     )
 
-    const previewSceneId = (() => {
-        const override = previewSceneIdOverride
-        if (override && previewSceneOptions.some((opt) => opt.id === override)) return override
-        return previewSceneOptions[previewSceneOptions.length - 1]?.id ?? null
+    const previewChapterId = (() => {
+        const override = previewChapterIdOverride
+        if (override && previewChapterOptions.some((opt) => opt.id === override)) return override
+        return previewChapterOptions[previewChapterOptions.length - 1]?.id ?? null
     })()
 
-    const setPreviewSceneId = useCallback((nextId: string | null) => {
+    const setPreviewChapterId = useCallback((nextId: string | null) => {
         const normalizedNextId = nextId && nextId.trim() ? nextId : null
         updatePreviewState((prev) => {
-            if (prev.previewSceneIdOverride === normalizedNextId) return prev
+            if (prev.previewChapterIdOverride === normalizedNextId) return prev
             return {
                 ...prev,
-                previewSceneIdOverride: normalizedNextId,
+                previewChapterIdOverride: normalizedNextId,
             }
         })
     }, [updatePreviewState])
 
-    const sceneById = useMemo(() => {
-        const map = new Map<string, { chapterId: string; scene: ChapterWithScenes['scenes'][number] }>()
-        sortedChapters.forEach((chapter) => {
-            chapter.scenes.forEach((scene) => {
-                map.set(scene.id, { chapterId: chapter.id, scene })
-            })
-        })
-        return map
-    }, [sortedChapters])
-
-    const previewSceneHtml = (() => {
-        if (!previewSceneId) return ''
-        const scene = sceneById.get(previewSceneId)?.scene ?? null
-        return scene?.content ?? ''
-    })()
-
-    const previewSceneText = previewSceneHtml ? htmlToText(previewSceneHtml, { paragraphSeparator: '\n' }) : ''
-    const previousPreviewSceneText = useMemo(() => {
-        if (!previewSceneId) return ''
+    const previewChapter = previewChapterId ? (sortedChapters.find((chapter) => chapter.id === previewChapterId) ?? null) : null
+    const previewChapterHtml = previewChapter?.content ?? ''
+    const previewChapterText = previewChapterHtml ? htmlToText(previewChapterHtml, { paragraphSeparator: '\n' }) : ''
+    const previousPreviewChapterText = useMemo(() => {
+        if (!previewChapterId) return ''
         return htmlToText(
-            findPreviousSceneContent({
-                chapters: sortedChapters,
-                currentChapterId: sceneById.get(previewSceneId)?.chapterId ?? null,
-                currentSceneId: previewSceneId,
-            }),
+            findPreviousChapterContent({ chapters: sortedChapters, currentChapterId: previewChapterId }),
             { paragraphSeparator: '\n' }
         )
-    }, [previewSceneId, sceneById, sortedChapters])
+    }, [previewChapterId, sortedChapters])
 
-    const sceneContinueContext = useMemo(() => {
-        const id = (sceneContinuationPanelId ?? '').trim()
-        if (id && previewSceneHtml) {
-            const split = splitSceneHtmlBySceneContinuationPanelId(previewSceneHtml, id)
+    // Prose before and after the continuation panel; with no panel the whole chapter comes before.
+    // Nothing before it falls back to the previous chapter.
+    const chapterContinueContext = useMemo(() => {
+        const id = (continuationPanelId ?? '').trim()
+        if (id && previewChapterHtml) {
+            const split = splitChapterHtmlByContinuationPanelId(previewChapterHtml, id)
             if (split) {
-                const previousText =
-                    htmlToText(split.beforeHtml, { paragraphSeparator: '\n' }).trim() || previousPreviewSceneText.trim()
-                const followText = htmlToText(split.afterHtml, { paragraphSeparator: '\n' })
                 return {
-                    previousText,
-                    followText,
-                    hasPreviousText: previousText.trim().length > 0,
-                    hasFollowText: followText.trim().length > 0,
+                    textBefore: htmlToText(split.beforeHtml, { paragraphSeparator: '\n' }).trim() || previousPreviewChapterText.trim(),
+                    textAfter: htmlToText(split.afterHtml, { paragraphSeparator: '\n' }),
                 }
             }
         }
 
-        const previousText = previewSceneText.trim() || previousPreviewSceneText.trim()
         return {
-            previousText,
-            followText: '',
-            hasPreviousText: previousText.trim().length > 0,
-            hasFollowText: false,
+            textBefore: previewChapterText.trim() || previousPreviewChapterText.trim(),
+            textAfter: '',
         }
-    }, [previewSceneHtml, previewSceneText, previousPreviewSceneText, sceneContinuationPanelId])
+    }, [continuationPanelId, previewChapterHtml, previewChapterText, previousPreviewChapterText])
 
-    // The chapter/act the current preview scene belongs to — drives the detail-outline macro.
-    const currentChapterIdForOutline = previewSceneId ? (sceneById.get(previewSceneId)?.chapterId ?? null) : null
+    // The chapter/act of the preview: their detailed outlines are `chapter.outline` / `act.outline`.
+    const currentChapterIdForOutline = previewChapterId
     const currentActNumberForOutline = useMemo(() => {
         if (!currentChapterIdForOutline) return null
         return sortedChapters.find((chapter) => chapter.id === currentChapterIdForOutline)?.actNumber ?? null
@@ -1584,7 +1553,7 @@ export function useInputsEditorModel({
         for (const [actNumber, summary] of actOutlineSummaryByNumber) {
             const raw = outlineContentById[summary.id]
             if (raw == null) continue
-            const text = htmlToText(raw, { paragraphSeparator: '\n' }).trim()
+            const text = raw.trim()
             if (text) map.set(actNumber, text)
         }
         return map
@@ -1595,7 +1564,7 @@ export function useInputsEditorModel({
         for (const [chapterId, summary] of chapterOutlineSummaryById) {
             const raw = outlineContentById[summary.id]
             if (raw == null) continue
-            const text = htmlToText(raw, { paragraphSeparator: '\n' }).trim()
+            const text = raw.trim()
             if (text) map.set(chapterId, text)
         }
         return map
@@ -1638,23 +1607,12 @@ export function useInputsEditorModel({
         () =>
             buildNovelOutlineTexts({
                 acts: effectiveActsForOutline,
-                chapters: sortedChapters.map((chapter) => ({
-                    id: chapter.id,
-                    title: chapter.title,
-                    actNumber: chapter.actNumber,
-                    order: chapter.order,
-                    scenes: chapter.scenes.map((scene) => ({
-                        id: scene.id,
-                        order: scene.order,
-                        summary: scene.summary,
-                    })),
-                })),
-                currentChapterId: previewSceneId ? (sceneById.get(previewSceneId)?.chapterId ?? null) : null,
-                currentSceneId: previewSceneId,
+                chapters: sortedChapters,
+                currentChapterId: previewChapterId,
                 language: effectiveNovelLanguage,
                 collapseChaptersWhenActSummary: novelOutlineCollapsesChapters,
             }),
-        [effectiveActsForOutline, effectiveNovelLanguage, novelOutlineCollapsesChapters, previewSceneId, sceneById, sortedChapters]
+        [effectiveActsForOutline, effectiveNovelLanguage, novelOutlineCollapsesChapters, previewChapterId, sortedChapters]
     )
 
     const chapterCountByActNumber = useMemo(() => {
@@ -1674,7 +1632,7 @@ export function useInputsEditorModel({
         if (!q) return sorted
         return sorted.filter((snippet) => {
             const title = snippet.title?.toLowerCase() ?? ''
-            const content = htmlToText(snippet.content).toLowerCase()
+            const content = markdownToPlainText(snippet.content).toLowerCase()
             return title.includes(q) || content.includes(q)
         })
     }, [snippetPickerQuery, snippetPickerSnippets])
@@ -1768,6 +1726,19 @@ export function useInputsEditorModel({
     const termEntriesById = useMemo(() => new Map(termEntries.map((entry) => [entry.id, entry])), [termEntries])
     const termMentionMatcher = useMemo(() => buildTermMentionMatcher(termEntries), [termEntries])
     const labelPickerById = useMemo(() => new Map(labelPickerLabels.map((label) => [label.id, label])), [labelPickerLabels])
+    const templateChapters = useMemo(
+        () =>
+            sortedChapters.map((chapter) => ({
+                id: chapter.id,
+                title: chapter.title,
+                order: chapter.order,
+                actNumber: chapter.actNumber,
+                summary: chapter.summary ?? null,
+                content: chapter.content ?? '',
+                labelIds: chapter.labelIds,
+            })),
+        [sortedChapters]
+    )
     const contentSelectionTemplateResources = useMemo(
         () => ({
             acts: sortedActs.map((act) => ({
@@ -1778,106 +1749,38 @@ export function useInputsEditorModel({
                     effectiveActsForOutline.find((item) => item.number === act.number)?.summary ??
                     null,
             })),
-            chapters: sortedChapters.map((chapter) => ({
-                id: chapter.id,
-                title: chapter.title,
-                order: chapter.order,
-                actNumber: chapter.actNumber,
-                scenes: chapter.scenes.map((scene) => ({
-                    id: scene.id,
-                    order: scene.order,
-                    summary: scene.summary ?? null,
-                    content: scene.content ?? '',
-                    labelIds: scene.labelIds,
-                })),
-            })),
-            chaptersById: new Map(
-                sortedChapters.map((chapter) => [
-                    chapter.id,
-                    {
-                        id: chapter.id,
-                        title: chapter.title,
-                        order: chapter.order,
-                        actNumber: chapter.actNumber,
-                        scenes: chapter.scenes.map((scene) => ({
-                            id: scene.id,
-                            order: scene.order,
-                            summary: scene.summary ?? null,
-                            content: scene.content ?? '',
-                            labelIds: scene.labelIds,
-                        })),
-                    },
-                ])
-            ),
-            scenesById: new Map(
-                sortedChapters.flatMap((chapter) =>
-                    chapter.scenes.map((scene) => [
-                        scene.id,
-                        {
-                            id: scene.id,
-                            order: scene.order,
-                            summary: scene.summary ?? null,
-                            content: scene.content ?? '',
-                            labelIds: scene.labelIds,
-                        },
-                    ] as const)
-                )
-            ),
+            chapters: templateChapters,
+            chaptersById: new Map(templateChapters.map((chapter) => [chapter.id, chapter])),
             novelOutlineFull: previewNovelOutline.full,
             outlineTextByActNumber,
             outlineTextByChapterId,
         }),
-        [effectiveActsForOutline, outlineTextByActNumber, outlineTextByChapterId, previewNovelOutline.full, sortedActs, sortedChapters]
+        [effectiveActsForOutline, outlineTextByActNumber, outlineTextByChapterId, previewNovelOutline.full, sortedActs, templateChapters]
     )
 
-    const templateContext = useMemo(
+    const templateContext = useMemo<PromptTemplateRenderContext>(
         () => ({
             novelLanguage: effectiveNovelLanguage,
-            novelOutlineStorySoFar: previewNovelOutline.storysofar,
-            novelOutlineFull: previewNovelOutline.full,
-            sceneText: previewSceneText,
-            sceneContinuePreviousText: sceneContinueContext.previousText,
-            sceneContinueFollowText: sceneContinueContext.followText,
-            sceneContinueHasPreviousText: sceneContinueContext.hasPreviousText,
-            sceneContinueHasFollowText: sceneContinueContext.hasFollowText,
-            sceneChapterOutline: currentChapterIdForOutline ? (outlineTextByChapterId.get(currentChapterIdForOutline) ?? '') : '',
-            sceneActOutline:
+            novelStorySoFar: previewNovelOutline.storysofar,
+            novelFullSummary: previewNovelOutline.full,
+            chapterTextBefore: chapterContinueContext.textBefore,
+            chapterTextAfter: chapterContinueContext.textAfter,
+            chapterOutline: currentChapterIdForOutline ? (outlineTextByChapterId.get(currentChapterIdForOutline) ?? '') : '',
+            actOutline:
                 typeof currentActNumberForOutline === 'number' ? (outlineTextByActNumber.get(currentActNumberForOutline) ?? '') : '',
-            instructionText: instructionText ?? '',
-            instructionTerms: instructionTerms ?? [],
-            chatUserInput: chatUserInput ?? '',
-            chatUserInputTerms: chatUserInputTerms ?? [],
-            chatHistoryText: chatHistoryText ?? '',
-            chatHistoryTerms: chatHistoryTerms ?? [],
+            instruction: instructionText ?? '',
         }),
         [
-            chatHistoryTerms,
-            chatHistoryText,
-            chatUserInput,
-            chatUserInputTerms,
+            chapterContinueContext,
             currentActNumberForOutline,
             currentChapterIdForOutline,
             effectiveNovelLanguage,
-            instructionTerms,
             instructionText,
             outlineTextByActNumber,
             outlineTextByChapterId,
             previewNovelOutline.full,
             previewNovelOutline.storysofar,
-            previewSceneText,
-            sceneContinueContext,
         ]
-    )
-
-    const resolveTermText = useCallback(
-        (termId: string) => {
-            const id = (termId ?? '').trim()
-            if (!id) return null
-            const entry = termEntriesById.get(id) ?? null
-            const rendered = renderTermTemplateText(entry)
-            return rendered || null
-        },
-        [termEntriesById]
     )
 
     const resolveTermValue = useCallback(
@@ -1915,23 +1818,33 @@ export function useInputsEditorModel({
         termsById: termEntriesById,
         snippets: snippetPickerSnippets,
         resolveTermValue,
+        currentChapterId: currentChapterIdForOutline,
+        currentActNumber: currentActNumberForOutline,
         locale,
-    }), [inputByNameKey, contentSelectionPreviewStateByInputId, contentSelectionTemplateResources, termEntriesById, snippetPickerSnippets, resolveTermValue, locale])
+    }), [
+        inputByNameKey,
+        contentSelectionPreviewStateByInputId,
+        contentSelectionTemplateResources,
+        termEntriesById,
+        snippetPickerSnippets,
+        resolveTermValue,
+        currentChapterIdForOutline,
+        currentActNumberForOutline,
+        locale,
+    ])
 
     const buildInputPreviewValue = useCallback(
-        (input: PromptInputDefinition): string => {
+        (input: PromptInputDefinition): PromptTemplateInputValue | null => {
             if (input.type === 'checkbox') {
-                const checked = checkboxPreviewCheckedByInputId[input.id] ?? input.checkbox.defaultChecked
-                if (!checked) return ''
-                return (input.checkbox.displayName || input.name).trim()
+                return { kind: 'checkbox', checked: checkboxPreviewCheckedByInputId[input.id] ?? input.checkbox.defaultChecked }
             }
 
             if (input.type === 'custom') {
                 const state = customPreviewStateByInputId[input.id] ?? input.custom.defaultContent
-                return renderPromptCustomInputValue(input, state)
+                return { kind: 'text', value: renderPromptCustomInputValue(input, state) }
             }
 
-            return contentResolvers.resolveValue(input.name)
+            return contentResolvers.resolveContentInput(input.name)
         },
         [checkboxPreviewCheckedByInputId, customPreviewStateByInputId, contentResolvers]
     )
@@ -1980,7 +1893,7 @@ export function useInputsEditorModel({
         const seen = new Set<string>()
         for (const input of previewInputs) {
             if (!input.required) continue
-            if (buildInputPreviewValue(input).trim()) continue
+            if (!isEmptyPromptTemplateInput(buildInputPreviewValue(input))) continue
             const name = input.name.trim() || t('advanced.inputs.untitled')
             const key = name.toLowerCase()
             if (seen.has(key)) continue
@@ -2018,20 +1931,17 @@ export function useInputsEditorModel({
         [componentPromptsByNameKey, promptId]
     )
 
-    const renderedResult = useMemo(() => {
-        if (isComponentPrompt) return { texts: [], warnings: [], renderedTermIds: [] as string[] }
-        const sourceMessages = messages ?? EMPTY_MESSAGES
+    const renderedResult = useMemo((): PromptTemplateRenderResult & { renderedTermIds: string[] } => {
+        if (isComponentPrompt) return { texts: [], errors: [], warnings: [], renderedTermIds: [] }
         const termValues = new Map<string, string>()
         const result = renderPromptTemplateMessages({
-            options: { chat: chatRenderOptions },
-            texts: sourceMessages.map((message) => message.content ?? ''),
+            texts: (messages ?? EMPTY_MESSAGES).map((message) => message.content ?? ''),
             context: templateContext,
             resolvers: {
                 resolveInput: resolveInputValue,
                 resolveInclude: resolveIncludeContent,
-                ...contentResolvers.resolvers,
                 resolveTextTermIds,
-                resolveTermText,
+                applyTermPolicy: contentResolvers.applyTermPolicy,
                 resolveTermValue: (id) => {
                     const text = resolveTermValue(id)
                     if (text) termValues.set(id, text)
@@ -2041,38 +1951,28 @@ export function useInputsEditorModel({
         })
         return { ...result, renderedTermIds: findRenderedTermIds(result.texts, termValues) }
     }, [
-        chatRenderOptions,
         isComponentPrompt,
         messages,
         resolveIncludeContent,
         resolveInputValue,
         contentResolvers,
-        resolveTermText,
         resolveTextTermIds,
         resolveTermValue,
         templateContext,
     ])
 
-    const renderedMessages = useMemo(() => (messages ?? EMPTY_MESSAGES).map((message, index) => ({
-        id: message.id, role: message.role, content: renderedResult.texts[index] ?? '',
-    })), [messages, renderedResult])
+    // With errors there are no texts, so no messages: nothing can be shown as sent or be sent.
+    const renderedMessages = useMemo(() => renderedResult.texts.map((content, index) => {
+        const message = (messages ?? EMPTY_MESSAGES)[index]
+        return { id: message.id, role: message.role, content }
+    }), [messages, renderedResult])
 
     const renderedTermEntries = useMemo(() => renderedResult.renderedTermIds
         .flatMap((id) => { const entry = termEntriesById.get(id); return entry ? [entry] : [] })
         .sort((a, b) => a.title.localeCompare(b.title, locale, { sensitivity: 'base' })), [renderedResult.renderedTermIds, termEntriesById, locale])
 
-    const renderedWarnings = useMemo(() => {
-        const all = renderedResult.warnings
-        const unique: PromptTemplateRenderWarning[] = []
-        const seen = new Set<string>()
-        for (const warning of all) {
-            const key = `${warning.type}:${warning.name.toLowerCase()}`
-            if (seen.has(key)) continue
-            seen.add(key)
-            unique.push(warning)
-        }
-        return unique
-    }, [renderedResult])
+    const renderedErrors = renderedResult.errors
+    const renderedWarnings = renderedResult.warnings
 
     const defaultContent = customInput?.custom.defaultContent ?? { dropdownOptionIds: [], text: '' }
     const customAllowMultiple = customInput?.custom.dropdown.allowMultiple ?? true
@@ -2152,6 +2052,7 @@ export function useInputsEditorModel({
         handleUpdateCustomPreviewState,
         importedInputs,
         includedComponents,
+        componentInputs,
         inputDefinitions: value,
         inputValues,
         invalidIncludes,
@@ -2177,14 +2078,15 @@ export function useInputsEditorModel({
         outlinePickerLoading,
         outlinePickerOutlines,
         outlinePickerQuery,
-        previewSceneId,
-        previewSceneOptions,
-        setPreviewSceneId,
+        previewChapterId,
+        previewChapterOptions,
+        setPreviewChapterId,
         previewInputs,
+        promptName,
+        renderedErrors,
         renderedMessages,
         renderedTermEntries,
         renderedWarnings,
-        renderedChatState: renderedResult.chatState,
         selectInput,
         selectedInput,
         selectedInputId,
@@ -2193,7 +2095,6 @@ export function useInputsEditorModel({
         sensors,
         setAllowedSettingsOpenByInputId,
         setCheckboxPreviewCheckedByInputId,
-        setContentSelectionPreviewStateByInputId,
         setCustomPreviewStateByInputId,
         setEditingOptionId,
         setLabelPickerError,

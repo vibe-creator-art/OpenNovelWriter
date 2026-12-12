@@ -1,5 +1,8 @@
-const { syncSceneRetrievalIndex } = require('./scene-retrieval-index.cjs')
+const { isSectionBreakLine, mergeChapterContent } = require('./manuscript-edit.cjs')
+const { syncChapterRetrievalIndex } = require('./chapter-retrieval-index.cjs')
 
+// The words of manuscript HTML on one line. A section break (<hr>), and a line that reads as one
+// (`* * *`), is not text: the editor's counts skip those lines of the plain text too (word-count.ts).
 function htmlToPlainText(html) {
     return String(html ?? '')
         .replace(/<br\s*\/?>/gi, '\n')
@@ -11,6 +14,9 @@ function htmlToPlainText(html) {
         .replace(/&gt;/g, '>')
         .replace(/&quot;/g, '"')
         .replace(/&#39;/g, "'")
+        .split('\n')
+        .filter((line) => !isSectionBreakLine(line))
+        .join(' ')
         .replace(/\s+/g, ' ')
         .trim()
 }
@@ -37,21 +43,11 @@ function getLocalDateKey(date = new Date()) {
 }
 
 async function getNovelTotalWordCount(db, novelId) {
-    const aggregate = await db.scene.aggregate({
-        where: { chapter: { novelId } },
+    const aggregate = await db.chapter.aggregate({
+        where: { novelId },
         _sum: { wordCount: true },
     })
     return aggregate._sum.wordCount ?? 0
-}
-
-async function updateChapterWordCount(db, chapterId) {
-    const aggregate = await db.scene.aggregate({
-        where: { chapterId },
-        _sum: { wordCount: true },
-    })
-    const wordCount = aggregate._sum.wordCount ?? 0
-    await db.chapter.update({ where: { id: chapterId }, data: { wordCount } })
-    return wordCount
 }
 
 async function recordNovelWritingDelta(db, novelId, delta, dateKey = getLocalDateKey()) {
@@ -66,30 +62,44 @@ async function recordNovelWritingDelta(db, novelId, delta, dateKey = getLocalDat
     return endingWordCount
 }
 
-async function updateSceneContentWithStats(prisma, sceneId, content, options = {}) {
+/**
+ * Write a chapter's content and keep its word count, writing stats and the retrieval index in step.
+ * `options.baseContent` is the stored content an author's edit started from: when the chapter has
+ * been changed since (Agent wrote to it), the edit is merged into the stored text by block
+ * instead of replacing it. `dropped` lists the Agent changes that lost to the author's, with where
+ * each stood in `previousContent` (see mergeChapterContent).
+ */
+async function updateChapterContentWithStats(prisma, chapterId, authorContent, options = {}) {
     const result = await prisma.$transaction(async (tx) => {
-        const existing = await tx.scene.findUnique({
-            where: { id: sceneId },
-            select: { id: true, wordCount: true, chapterId: true, chapter: { select: { novelId: true } } },
+        const existing = await tx.chapter.findUnique({
+            where: { id: chapterId },
+            select: { id: true, content: true, wordCount: true, novelId: true },
         })
-        if (!existing) throw new Error(`Scene ${sceneId} was not found.`)
+        if (!existing) throw new Error(`Chapter ${chapterId} was not found.`)
+
+        let content = authorContent
+        let dropped = []
+        if (typeof options.baseContent === 'string' && existing.content !== options.baseContent && existing.content !== content) {
+            const merge = mergeChapterContent(options.baseContent, content, existing.content)
+            content = merge.html
+            dropped = merge.dropped
+        }
 
         const wordCount = calculateManuscriptWordCount(content)
         const delta = wordCount - existing.wordCount
-        const scene = await tx.scene.update({
-            where: { id: sceneId },
+        const chapter = await tx.chapter.update({
+            where: { id: chapterId },
             data: { content, wordCount },
         })
-        await syncSceneRetrievalIndex(tx, {
-            sceneId,
-            novelId: existing.chapter.novelId,
+        await syncChapterRetrievalIndex(tx, {
+            chapterId,
+            novelId: existing.novelId,
             content,
         })
-        await updateChapterWordCount(tx, existing.chapterId)
         const endingWordCount = options.recordStats === false
-            ? await getNovelTotalWordCount(tx, existing.chapter.novelId)
-            : await recordNovelWritingDelta(tx, existing.chapter.novelId, delta, options.dateKey)
-        return { scene, delta, endingWordCount }
+            ? await getNovelTotalWordCount(tx, existing.novelId)
+            : await recordNovelWritingDelta(tx, existing.novelId, delta, options.dateKey)
+        return { chapter, previousContent: existing.content, delta, endingWordCount, dropped }
     })
 
     return result
@@ -99,7 +109,6 @@ module.exports = {
     calculateManuscriptWordCount,
     getLocalDateKey,
     getNovelTotalWordCount,
-    updateChapterWordCount,
     recordNovelWritingDelta,
-    updateSceneContentWithStats,
+    updateChapterContentWithStats,
 }

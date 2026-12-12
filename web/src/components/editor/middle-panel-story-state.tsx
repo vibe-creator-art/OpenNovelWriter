@@ -1,497 +1,608 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import {
     Activity,
-    ArrowRight,
-    BookOpenText,
-    ChevronLeft,
-    ChevronRight,
-    CircleStop,
-    Clock3,
-    Eye,
+    CircleUserRound,
+    Crosshair,
+    EyeOff,
     Filter,
-    GitBranch,
     Network,
     Orbit,
-    Pause,
-    Play,
     RadioTower,
     RefreshCw,
     Search,
-    Sparkles,
     TimerOff,
-    UsersRound,
     X,
-    Zap,
 } from 'lucide-react'
 
-import { StoryStateGraph } from '@/components/editor/story-state-graph'
+import { StoryEntityFacesProvider, StoryEntityKindIcon, compareStoryEntityKinds } from '@/components/editor/story-entity-kind'
+import { buildWholeGraphLayout, StoryStateGraph, type StoryGraphEntity } from '@/components/editor/story-state-graph'
+import { StoryStateLegend } from '@/components/editor/story-state-legend'
+import { onStoryStateChange } from '@/components/editor/story-state-events'
+import { StoryStateScrubber } from '@/components/editor/story-state-scrubber'
+import { StoryStateSideColumn, type StoryStateDetail } from '@/components/editor/story-state-side-column'
 import { StoryStateTimeline } from '@/components/editor/story-state-timeline'
 import {
-    getStoryFactMomentState,
-    resolveStoryFacts,
-    storyFactMatchesSearch,
-    storyFactTouchesEntity,
+    bundleStoryEdges,
+    countUnfiled,
+    focusStoryGraph,
+    indexStoryState,
+    searchStoryState,
+    storyBundleId,
+    storyEntityFaces,
+    storyEntityWeights,
+    storyLegend,
+    storyMomentActivity,
+    storyMomentScene,
+    storyNeighbourhood,
+    storyNodeChips,
+    storyTimelineLanes,
+    type StoryEdgeBundle,
+    type StoryEntityFace,
+    type StoryFaceTerm,
+    type StoryFactView,
+    type StoryNodeChip,
 } from '@/components/editor/story-state-visualization-utils'
-import { Badge } from '@/components/ui/badge'
+import { useStoredTermEntries } from '@/components/editor/terms/use-stored-term-entries'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select'
-import {
-    storyStateApi,
-    type StoryStateVisualizationData,
-    type StoryStateVisualizationEpisode,
-    type StoryStateVisualizationFact,
-} from '@/lib/api'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { storyStateApi } from '@/lib/api'
+import type { StoryStateSnapshot } from '@/lib/story-state-model'
 import { cn } from '@/lib/utils'
 
 type StoryStateMode = 'graph' | 'timeline'
 
-function episodeSourceLabel(episode: StoryStateVisualizationEpisode, manualLabel: string, sceneLabel: string) {
-    if (episode.sourceKind === 'MANUAL') return manualLabel
-    if (episode.sourceKind === 'SCENE_SUMMARY') return sceneLabel
-    return episode.sourceKind
-}
+/** Whether 「只看选中」 is on, remembered per browser. It is on until the author turns it off. */
+const FOCUS_STORAGE_KEY = 'editor_story_state_focus_selected'
+/** Whether entities show their terms' pictures, remembered per browser. On until the author turns it off. */
+const AVATARS_STORAGE_KEY = 'editor_story_state_show_avatars'
+const NO_FACES: ReadonlyMap<string, StoryEntityFace> = new Map()
+const PLAY_STEP_MS = 1100
+/** The unfiled note shows once this share of what is in view is unfiled. */
+const UNFILED_NOTE_SHARE = 0.25
 
-function episodeSyncLabel(episode: StoryStateVisualizationEpisode, t: (key: string) => string) {
-    if (episode.syncStatus === 'outdated') return t('outdatedSource')
-    if (episode.syncStatus === 'source_empty') return t('emptySummarySource')
-    if (episode.inactiveAt || episode.syncStatus === 'inactive') return t('inactiveSource')
-    return null
+/** A switch of this view that is on unless this browser has turned it off. */
+function readStoredSwitch(key: string) {
+    if (typeof window === 'undefined') return true
+    return window.localStorage.getItem(key) !== '0'
 }
 
 export function MiddlePanelStoryState({
     novelId,
-    onNavigateToScene,
+    onNavigateToChapter,
 }: {
     novelId: string
-    onNavigateToScene: (chapterId: string, sceneId: string) => void
+    onNavigateToChapter: (chapterId: string) => void
 }) {
     const t = useTranslations('editor.storyStateDashboard')
-    const [data, setData] = useState<StoryStateVisualizationData | null>(null)
-    const [loading, setLoading] = useState(true)
+    const [loaded, setLoaded] = useState<{ novelId: string; snapshot: StoryStateSnapshot } | null>(null)
     const [error, setError] = useState<string | null>(null)
-    const [mode, setMode] = useState<StoryStateMode>('graph')
-    const [selectedMomentIndex, setSelectedMomentIndex] = useState(0)
-    const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null)
-    const [selectedFactId, setSelectedFactId] = useState<string | null>(null)
-    const [query, setQuery] = useState('')
-    const [kindFilter, setKindFilter] = useState('ALL')
-    const [playing, setPlaying] = useState(false)
-
-    const load = useCallback(async () => {
-        setLoading(true)
-        setError(null)
-        try {
-            const next = await storyStateApi.visualization(novelId)
-            setData(next)
-            setSelectedMomentIndex(Math.max(0, next.moments.length - 1))
-            setSelectedEntityId(null)
-            setSelectedFactId(null)
-        } catch (reason) {
-            console.error('Failed to load Story State visualization:', reason)
-            setError(reason instanceof Error ? reason.message : t('loadError'))
-        } finally {
-            setLoading(false)
-        }
-    }, [novelId, t])
-
-    useEffect(() => { void load() }, [load])
+    const [reloadToken, setReloadToken] = useState(0)
+    const [refreshing, setRefreshing] = useState(false)
+    // The novel's terms, for the pictures of entities that share a term's name.
+    const terms = useStoredTermEntries(novelId)
 
     useEffect(() => {
-        if (!playing || !data || data.moments.length < 2) return
-        const timer = window.setInterval(() => {
-            setSelectedMomentIndex((current) => Math.min(current + 1, data.moments.length - 1))
-        }, 1100)
-        return () => window.clearInterval(timer)
-    }, [data, playing])
+        let canceled = false
+        storyStateApi.snapshot(novelId)
+            .then((snapshot) => {
+                if (canceled) return
+                setLoaded({ novelId, snapshot })
+                setError(null)
+            })
+            .catch((reason) => {
+                console.error('Failed to load Story State:', reason)
+                if (!canceled) setError(reason instanceof Error ? reason.message : t('loadError'))
+            })
+            .finally(() => {
+                if (!canceled) setRefreshing(false)
+            })
+        return () => { canceled = true }
+    }, [novelId, reloadToken, t])
 
-    useEffect(() => {
-        if (data && selectedMomentIndex >= data.moments.length - 1) setPlaying(false)
-    }, [data, selectedMomentIndex])
+    const reload = useCallback(() => {
+        setRefreshing(true)
+        setReloadToken((token) => token + 1)
+    }, [])
 
-    const moments = useMemo(() => data?.moments ?? [], [data?.moments])
-    const entities = useMemo(() => data?.entities ?? [], [data?.entities])
-    const episodes = useMemo(() => data?.episodes ?? [], [data?.episodes])
-    const resolvedFacts = useMemo(() => resolveStoryFacts(data?.facts ?? [], moments), [data?.facts, moments])
-    const credibleFacts = useMemo(() => resolvedFacts.filter((fact) => fact.credible), [resolvedFacts])
-    const selectedMoment = moments[selectedMomentIndex] ?? null
-    const entityById = useMemo(() => new Map(entities.map((entity) => [entity.id, entity] as const)), [entities])
-    const episodeById = useMemo(() => new Map(episodes.map((episode) => [episode.id, episode] as const)), [episodes])
-    const entityNames = useMemo(() => new Map(entities.map((entity) => [entity.id, entity.name] as const)), [entities])
-    const selectedEntity = selectedEntityId ? entityById.get(selectedEntityId) ?? null : null
-    const selectedFact = selectedFactId ? resolvedFacts.find((fact) => fact.id === selectedFactId) ?? null : null
+    // The right panel edits and deletes facts; show the result here too.
+    useEffect(() => onStoryStateChange(novelId, reload), [novelId, reload])
 
-    const factStates = useMemo(() => new Map(credibleFacts.map((fact) => [fact.id, getStoryFactMomentState(fact, selectedMoment)] as const)), [credibleFacts, selectedMoment])
-    const activeFacts = useMemo(() => credibleFacts.filter((fact) => {
-        const state = factStates.get(fact.id)
-        return state === 'active' || state === 'starts'
-    }), [credibleFacts, factStates])
-    const startingFacts = useMemo(() => credibleFacts.filter((fact) => factStates.get(fact.id) === 'starts'), [credibleFacts, factStates])
-    const endingFacts = useMemo(() => credibleFacts.filter((fact) => factStates.get(fact.id) === 'ends'), [credibleFacts, factStates])
-    const activeEntityIds = useMemo(() => new Set(activeFacts.flatMap((fact) => [fact.subjectEntityId, fact.objectEntityId].filter((id): id is string => Boolean(id)))), [activeFacts])
+    const snapshot = loaded?.novelId === novelId ? loaded.snapshot : null
 
-    const availableKinds = useMemo(() => Array.from(new Set(entities.map((entity) => entity.kind))).sort(), [entities])
-    const directMatchingEntityIds = useMemo(() => {
-        const normalized = query.trim().toLocaleLowerCase()
-        if (!normalized) return new Set(entities.map((entity) => entity.id))
-        return new Set(entities.filter((entity) => [
-            entity.name,
-            entity.summary ?? '',
-            ...entity.aliases.map((alias) => alias.alias),
-        ].some((value) => value.toLocaleLowerCase().includes(normalized))).map((entity) => entity.id))
-    }, [entities, query])
-    const searchMatchingFacts = useMemo(() => credibleFacts.filter((fact) => storyFactMatchesSearch(fact, query, entityNames)), [credibleFacts, entityNames, query])
-    const searchContextEntityIds = useMemo(() => new Set([
-        ...directMatchingEntityIds,
-        ...searchMatchingFacts.flatMap((fact) => [fact.subjectEntityId, fact.objectEntityId].filter((id): id is string => Boolean(id))),
-    ]), [directMatchingEntityIds, searchMatchingFacts])
-    const visibleEntities = useMemo(() => entities.filter((entity) =>
-        (kindFilter === 'ALL' || entity.kind === kindFilter)
-        && (!query.trim() || searchContextEntityIds.has(entity.id))), [entities, kindFilter, query, searchContextEntityIds])
-    const visibleEntityIds = useMemo(() => new Set(visibleEntities.map((entity) => entity.id)), [visibleEntities])
-    const visibleFacts = useMemo(() => credibleFacts.filter((fact) => {
-        const matchesQuery = !query.trim()
-            || storyFactMatchesSearch(fact, query, entityNames)
-            || directMatchingEntityIds.has(fact.subjectEntityId)
-            || Boolean(fact.objectEntityId && directMatchingEntityIds.has(fact.objectEntityId))
-        const matchesKind = kindFilter === 'ALL'
-            || visibleEntityIds.has(fact.subjectEntityId)
-            || Boolean(fact.objectEntityId && visibleEntityIds.has(fact.objectEntityId))
-        return matchesQuery && matchesKind
-    }), [credibleFacts, directMatchingEntityIds, entityNames, kindFilter, query, visibleEntityIds])
-
-    const selectedEntityCurrentFacts = useMemo(() => selectedEntityId
-        ? activeFacts.filter((fact) => storyFactTouchesEntity(fact, selectedEntityId))
-        : [], [activeFacts, selectedEntityId])
-    const momentEpisodes = useMemo(() => selectedMoment
-        ? episodes.filter((episode) => episode.referenceMomentId === selectedMoment.id)
-        : episodes.filter((episode) => episode.referenceMomentId === null), [episodes, selectedMoment])
-    const hasStoryState = moments.length > 0 || entities.length > 0 || resolvedFacts.length > 0 || episodes.length > 0
-
-    const selectMomentIndex = useCallback((index: number) => {
-        setPlaying(false)
-        setSelectedMomentIndex(Math.max(0, Math.min(index, moments.length - 1)))
-    }, [moments.length])
-
-    const renderFactLine = (fact: StoryStateVisualizationFact, tone: 'starts' | 'ends' | 'active') => {
-        const subject = entityById.get(fact.subjectEntityId)
-        const object = fact.objectEntityId ? entityById.get(fact.objectEntityId) : null
-        return (
-            <button
-                key={fact.id}
-                type="button"
-                onClick={() => {
-                    setSelectedEntityId(null)
-                    setSelectedFactId(fact.id)
-                }}
-                className={cn(
-                    'w-full rounded-xl border border-ss-border bg-ss-fill p-3 text-left transition-colors hover:bg-ss-fill-hover',
-                    tone === 'starts' && 'border-ss-starts-border bg-ss-starts-fill',
-                    tone === 'ends' && 'border-ss-ends-border bg-ss-ends-fill'
-                )}
-            >
-                <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.14em] text-ss-text-muted">
-                    <span className={cn('h-1.5 w-1.5 rounded-full bg-ss-accent', tone === 'starts' && 'bg-ss-starts', tone === 'ends' && 'bg-ss-ends')} />
-                    {fact.predicateKey}
-                    {fact.staleCredible ? <span className="ml-auto normal-case tracking-normal text-ss-text-faint">{t('staleCredible')}</span> : null}
-                </div>
-                <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-ss-text-secondary">
-                    <span className="truncate">{subject?.name}</span>
-                    <ArrowRight className="h-3 w-3 shrink-0 text-ss-text-faint" />
-                    <span className="truncate">{object?.name ?? fact.objectValue}</span>
-                </div>
-            </button>
-        )
-    }
-
-    if (loading && !data) {
+    if (!snapshot && !error) {
         return (
             <div className="onw-story-state-shell relative flex h-full min-h-[620px] items-center justify-center overflow-hidden">
                 <div className="relative z-10 text-center">
-                    <Orbit className="mx-auto h-10 w-10 animate-spin text-ss-accent [animation-duration:3s]" />
+                    <Orbit className="mx-auto h-10 w-10 animate-spin text-ss-accent [animation-duration:3s] motion-reduce:animate-none" />
                     <div className="mt-4 text-sm tracking-wide">{t('loading')}</div>
                 </div>
             </div>
         )
     }
 
-    if (error || !data) {
+    if (!snapshot) {
         return (
             <div className="onw-story-state-shell relative flex h-full min-h-[620px] items-center justify-center overflow-hidden px-6 text-center">
                 <div className="relative z-10">
-                    <TimerOff className="mx-auto h-10 w-10 text-ss-ends" />
-                    <div className="mt-4 text-sm text-ss-ends-text">{error || t('loadError')}</div>
-                    <Button className="mt-5" variant="outline" onClick={() => void load()}><RefreshCw className="h-4 w-4" />{t('retry')}</Button>
+                    <TimerOff className="mx-auto h-10 w-10 text-destructive" />
+                    <div className="mt-4 text-sm text-destructive">{error || t('loadError')}</div>
+                    <Button className="mt-5" variant="outline" onClick={reload} disabled={refreshing}>
+                        <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />{t('retry')}
+                    </Button>
                 </div>
             </div>
         )
     }
 
     return (
-        <div className="onw-story-state-shell relative flex h-[calc(100vh-3.5rem)] min-h-[680px] flex-col overflow-hidden">
-            <header className="relative z-20 shrink-0 border-b border-ss-border bg-ss-header px-5 py-4 backdrop-blur-xl">
-                <div className="flex flex-wrap items-center gap-4">
-                    <div className="flex min-w-52 items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-ss-accent-border bg-gradient-to-br from-ss-accent/30 to-ss-accent-2/15 shadow-[0_0_28px_color-mix(in_srgb,var(--ss-accent)_25%,transparent)]">
-                            <Orbit className="h-5 w-5 text-ss-accent-text" />
-                        </div>
-                        <div>
-                            <h1 className="font-semibold tracking-wide">{t('title')}</h1>
-                            <p className="mt-0.5 text-[11px] text-ss-text-muted">{t('subtitle')}</p>
-                        </div>
+        <StoryStateView
+            key={novelId}
+            snapshot={snapshot}
+            terms={terms}
+            refreshing={refreshing}
+            refreshError={error}
+            onRefresh={reload}
+            onNavigateToChapter={onNavigateToChapter}
+        />
+    )
+}
+
+function StoryStateView({
+    snapshot,
+    terms,
+    refreshing,
+    refreshError,
+    onRefresh,
+    onNavigateToChapter,
+}: {
+    snapshot: StoryStateSnapshot
+    terms: ReadonlyArray<StoryFaceTerm>
+    refreshing: boolean
+    refreshError: string | null
+    onRefresh: () => void
+    onNavigateToChapter: (chapterId: string) => void
+}) {
+    const t = useTranslations('editor.storyStateDashboard')
+    const ts = useTranslations('editor.storyState')
+    const [mode, setMode] = useState<StoryStateMode>('graph')
+    /** The moment the scrubber is on; null follows the latest. */
+    const [momentId, setMomentId] = useState<string | null>(null)
+    const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null)
+    const [detail, setDetail] = useState<StoryStateDetail | null>(null)
+    const [query, setQuery] = useState('')
+    const [kindFilter, setKindFilter] = useState('ALL')
+    const [hiddenCategories, setHiddenCategories] = useState<ReadonlySet<string>>(() => new Set())
+    const [focusSelected, setFocusSelected] = useState(() => readStoredSwitch(FOCUS_STORAGE_KEY))
+    const [showAvatars, setShowAvatars] = useState(() => readStoredSwitch(AVATARS_STORAGE_KEY))
+    const [playing, setPlaying] = useState(false)
+
+    const index = useMemo(() => indexStoryState(snapshot), [snapshot])
+    const wholeLayout = useMemo(() => buildWholeGraphLayout(index), [index])
+    const weights = useMemo(() => storyEntityWeights(index), [index])
+    const faces = useMemo(() => storyEntityFaces(snapshot.entities, terms), [snapshot.entities, terms])
+    const activity = useMemo(() => storyMomentActivity(index), [index])
+    const moments = index.moments
+
+    const chosenIndex = momentId ? moments.findIndex((moment) => moment.id === momentId) : -1
+    const momentIndex = chosenIndex >= 0 ? chosenIndex : moments.length - 1
+    const moment = moments[momentIndex] ?? null
+    const atOrder = moment?.storyOrder ?? null
+    const scene = useMemo(() => storyMomentScene(index, atOrder), [atOrder, index])
+
+    // A selection that no longer exists after a reload is simply not shown.
+    const selectedId = selectedEntityId && index.entityById.has(selectedEntityId) ? selectedEntityId : null
+    const shownDetail = detail?.type === 'fact' && !index.factById.has(detail.factId) ? null : detail
+
+    const categoryName = useCallback((category: string) => ts(`categories.${category}`), [ts])
+    const search = useMemo(() => searchStoryState(index, query, categoryName), [categoryName, index, query])
+    const kindOk = useCallback((entityId: string | null) => entityId !== null
+        && (kindFilter === 'ALL' || index.entityById.get(entityId)?.kind === kindFilter), [index, kindFilter])
+    const kinds = useMemo(() => Array.from(new Set(snapshot.entities.map((entity) => entity.kind))).sort(compareStoryEntityKinds), [snapshot.entities])
+    const unsourcedCount = useMemo(() => index.facts.filter((fact) => !fact.sourced).length, [index])
+
+    // ---- the graph at this moment ----
+    /** Entities something happens to, begins for or ends for at this very moment: each gets a mark on its node. */
+    const changedIds = useMemo(() => {
+        const ids = new Set<string>()
+        for (const fact of [...scene.happens, ...scene.starts, ...scene.ends]) {
+            ids.add(fact.subjectEntityId)
+            if (fact.objectEntityId) ids.add(fact.objectEntityId)
+        }
+        return ids
+    }, [scene])
+    const graphFacts = useMemo(() => scene.holding.filter((fact) => kindOk(fact.subjectEntityId) || kindOk(fact.objectEntityId)), [kindOk, scene.holding])
+    const drawnFacts = useMemo(() => graphFacts.filter((fact) => !hiddenCategories.has(fact.category)), [graphFacts, hiddenCategories])
+    const graph = useMemo(() => {
+        const allBundles = bundleStoryEdges(drawnFacts, atOrder)
+        const chips = storyNodeChips(drawnFacts)
+        const drawnIds = new Set(drawnFacts.flatMap((fact) => (fact.objectEntityId ? [fact.subjectEntityId, fact.objectEntityId] : [fact.subjectEntityId])))
+        const focusCenterId = focusSelected && selectedId ? selectedId : null
+        let bundles: StoryEdgeBundle[] = allBundles
+        let ids: Set<string> = drawnIds
+        if (focusCenterId) {
+            const focused = focusStoryGraph(allBundles, focusCenterId)
+            bundles = focused.bundles
+            ids = focused.entityIds
+        } else if (selectedId && wholeLayout.has(selectedId)) {
+            ids = new Set([...drawnIds, selectedId])
+        }
+        const entities: StoryGraphEntity[] = Array.from(ids).flatMap((id) => {
+            const entity = index.entityById.get(id)
+            return entity
+                ? [{ entity, chips: chips.get(id) ?? [], debut: scene.debutEntityIds.has(id), changed: changedIds.has(id), absent: !drawnIds.has(id) }]
+                : []
+        })
+        return { bundles, entities, focusCenterId }
+    }, [atOrder, changedIds, drawnFacts, focusSelected, index, scene.debutEntityIds, selectedId, wholeLayout])
+
+    const selectedBundleId = useMemo(() => {
+        if (shownDetail?.type === 'pair') return storyBundleId(shownDetail.aId, shownDetail.bId)
+        if (shownDetail?.type === 'fact') {
+            const fact = index.factById.get(shownDetail.factId)
+            if (fact?.objectEntityId && fact.objectEntityId !== fact.subjectEntityId) return storyBundleId(fact.subjectEntityId, fact.objectEntityId)
+        }
+        return null
+    }, [index, shownDetail])
+
+    // ---- the timeline ----
+    const timelineSourced = useMemo(() => index.facts.filter((fact) => fact.sourced && kindOk(fact.subjectEntityId)), [index, kindOk])
+    const lanes = useMemo(() => {
+        const facts = timelineSourced.filter((fact) => !hiddenCategories.has(fact.category))
+        let result = storyTimelineLanes(index, facts)
+        if (search) result = result.filter((lane) => search.entityIds.has(lane.entity.id))
+        if (focusSelected && selectedId) {
+            const around = storyNeighbourhood(bundleStoryEdges(index.facts.filter((fact) => fact.sourced), null), selectedId)
+            result = result.filter((lane) => around.has(lane.entity.id))
+        }
+        return result
+    }, [focusSelected, hiddenCategories, index, search, selectedId, timelineSourced])
+
+    const legendFacts: StoryFactView[] = mode === 'graph' ? graphFacts : timelineSourced
+    const legend = useMemo(() => storyLegend(legendFacts), [legendFacts])
+    const unfiledInView = useMemo(() => countUnfiled(legendFacts), [legendFacts])
+    const unfiledHint = unfiledInView >= 3 && unfiledInView >= legendFacts.length * UNFILED_NOTE_SHARE ? unfiledInView : null
+
+    // ---- playing through the moments ----
+    useEffect(() => {
+        if (!playing) return
+        const timer = window.setInterval(() => {
+            const current = moments.findIndex((item) => item.id === momentId)
+            const position = current >= 0 ? current : moments.length - 1
+            if (position >= moments.length - 1) {
+                setPlaying(false)
+                return
+            }
+            setMomentId(moments[position + 1].id)
+        }, PLAY_STEP_MS)
+        return () => window.clearInterval(timer)
+    }, [momentId, moments, playing])
+
+    const selectMomentIndex = useCallback((next: number) => {
+        setPlaying(false)
+        const clamped = Math.max(0, Math.min(next, moments.length - 1))
+        if (moments[clamped]) setMomentId(moments[clamped].id)
+    }, [moments])
+
+    const togglePlay = () => {
+        if (playing) {
+            setPlaying(false)
+            return
+        }
+        if (momentIndex >= moments.length - 1 && moments[0]) setMomentId(moments[0].id)
+        setPlaying(true)
+    }
+
+    // ---- selection ----
+    const selectEntity = useCallback((entityId: string) => {
+        setSelectedEntityId(entityId)
+        setDetail(null)
+    }, [])
+    const openFact = useCallback((factId: string) => setDetail({ type: 'fact', factId }), [])
+    const openChip = useCallback((entityId: string, chip: StoryNodeChip) => {
+        setSelectedEntityId(entityId)
+        setDetail(chip.factIds.length === 1 ? { type: 'fact', factId: chip.factIds[0] } : null)
+    }, [])
+    const openBundle = useCallback((bundle: StoryEdgeBundle) => {
+        setDetail(bundle.facts.length === 1
+            ? { type: 'fact', factId: bundle.facts[0].id }
+            : { type: 'pair', aId: bundle.sourceId, bId: bundle.targetId })
+    }, [])
+    /** Steps back: first the open detail, then the selected entity. */
+    const clearOne = useCallback(() => {
+        if (detail) setDetail(null)
+        else setSelectedEntityId(null)
+    }, [detail])
+    const clearAll = () => {
+        setDetail(null)
+        setSelectedEntityId(null)
+    }
+
+    const toggleFocus = () => {
+        const next = !focusSelected
+        setFocusSelected(next)
+        window.localStorage.setItem(FOCUS_STORAGE_KEY, next ? '1' : '0')
+    }
+    const toggleAvatars = () => {
+        const next = !showAvatars
+        setShowAvatars(next)
+        window.localStorage.setItem(AVATARS_STORAGE_KEY, next ? '1' : '0')
+    }
+
+    const toggleCategory = (category: string) => setHiddenCategories((current) => {
+        const next = new Set(current)
+        if (next.has(category)) next.delete(category)
+        else next.add(category)
+        return next
+    })
+
+    const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        const target = event.target as HTMLElement
+        if (target.closest('input, textarea, select, [role="combobox"], [role="listbox"]')) return
+        if (event.key === 'Escape') clearOne()
+        else if (event.key === 'ArrowLeft' && momentIndex > 0) selectMomentIndex(momentIndex - 1)
+        else if (event.key === 'ArrowRight' && momentIndex < moments.length - 1) selectMomentIndex(momentIndex + 1)
+        else return
+        event.preventDefault()
+    }
+
+    const hasStoryState = moments.length > 0 || snapshot.entities.length > 0 || snapshot.facts.length > 0
+    const filtering = kindFilter !== 'ALL' || hiddenCategories.size > 0 || search !== null
+
+    let notice: ReactNode = null
+    if (focusSelected && !selectedId) notice = <CanvasNotice icon={<Crosshair className="h-3.5 w-3.5" />}>{t('focusPickHint')}</CanvasNotice>
+    else if (graph.entities.length === 0) notice = <CanvasNotice>{filtering ? t('noMatches') : t('nothingHere')}</CanvasNotice>
+    else if (search && search.entityIds.size === 0) notice = <CanvasNotice>{t('noMatches')}</CanvasNotice>
+
+    const view = (
+        <div
+            className="onw-story-state-shell relative flex h-[calc(100vh-3.5rem)] min-h-[680px] flex-col overflow-hidden"
+            onKeyDown={onKeyDown}
+        >
+            <header className="relative z-20 shrink-0 border-b border-ss-border bg-ss-header px-5 py-3">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+                    <div className="min-w-0">
+                        <h1 className="text-[15px] font-semibold leading-5">{t('title')}</h1>
+                        <p className="mt-0.5 text-[11px] leading-4 text-ss-text-muted">{t('subtitle')}</p>
                     </div>
 
-                    <div className="flex rounded-xl border border-ss-border bg-ss-fill p-1">
-                        <Button type="button" size="sm" variant="ghost" className={cn('h-8 gap-2 text-ss-text-muted hover:bg-ss-fill-hover hover:text-ss-text', mode === 'graph' && 'bg-ss-accent-soft text-ss-accent-text')} onClick={() => setMode('graph')}>
-                            <Network className="h-3.5 w-3.5" />{t('graphMode')}
-                        </Button>
-                        <Button type="button" size="sm" variant="ghost" className={cn('h-8 gap-2 text-ss-text-muted hover:bg-ss-fill-hover hover:text-ss-text', mode === 'timeline' && 'bg-ss-accent-soft text-ss-accent-text')} onClick={() => setMode('timeline')}>
-                            <Activity className="h-3.5 w-3.5" />{t('timelineMode')}
-                        </Button>
+                    <div className="flex rounded-lg bg-ss-fill p-0.5" role="tablist">
+                        <ModeButton active={mode === 'graph'} icon={<Network className="h-3.5 w-3.5" />} label={t('graphMode')} onClick={() => setMode('graph')} />
+                        <ModeButton active={mode === 'timeline'} icon={<Activity className="h-3.5 w-3.5" />} label={t('timelineMode')} onClick={() => setMode('timeline')} />
+                    </div>
+
+                    {/* Counts are said in words, not boxed: what changes at this moment is told by the side column. */}
+                    <div className="hidden min-w-0 items-center gap-3 text-[11px] text-ss-text-muted xl:flex">
+                        <Stat label={t('presentEntities')} count={scene.presentEntityIds.size} />
+                        <span className="h-3 w-px bg-ss-border-strong" />
+                        <Stat label={t('holdingStates')} count={scene.holding.length} />
+                        {unsourcedCount > 0 && (
+                            <span className="flex items-center gap-1 text-ss-text-faint" title={`${t('hiddenUnsourced', { count: unsourcedCount })}\n${t('hiddenUnsourcedHint')}`}>
+                                <EyeOff className="h-3 w-3" />
+                                <span className="tabular-nums">{unsourcedCount}</span>
+                            </span>
+                        )}
                     </div>
 
                     <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-                        <div className="relative w-56">
+                        <div className="relative w-52 2xl:w-60">
                             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ss-text-muted" />
-                            <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('searchPlaceholder')} className="h-9 border-ss-border bg-ss-fill pl-9 pr-8 text-ss-text placeholder:text-ss-text-faint focus-visible:border-ss-accent/50 focus-visible:ring-ss-accent/15" />
-                            {query && <button type="button" onClick={() => setQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ss-text-muted hover:text-ss-text"><X className="h-3.5 w-3.5" /></button>}
+                            <Input
+                                value={query}
+                                onChange={(event) => setQuery(event.target.value)}
+                                onKeyDown={(event) => {
+                                    if (event.key === 'Escape') setQuery('')
+                                }}
+                                placeholder={t('searchPlaceholder')}
+                                className={cn('h-8 border-ss-border bg-ss-surface pl-9 text-[13px] text-ss-text shadow-none placeholder:text-ss-text-faint focus-visible:border-ss-accent/50 focus-visible:ring-ss-accent/10', search ? 'pr-16' : 'pr-3')}
+                            />
+                            {search && (
+                                <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
+                                    <span className="text-[10px] tabular-nums text-ss-text-faint">{t('searchMatches', { count: search.entityIds.size })}</span>
+                                    <button type="button" onClick={() => setQuery('')} className="text-ss-text-muted hover:text-ss-text" aria-label={t('clearSearch')}>
+                                        <X className="h-3.5 w-3.5" />
+                                    </button>
+                                </div>
+                            )}
                         </div>
                         <Select value={kindFilter} onValueChange={setKindFilter}>
-                            <SelectTrigger size="sm" className="h-9 w-40 border-ss-border bg-ss-fill text-ss-text-secondary"><Filter className="h-3.5 w-3.5" /><SelectValue /></SelectTrigger>
-                            <SelectContent className="border-ss-border bg-ss-canvas text-ss-text-secondary">
+                            <SelectTrigger size="sm" className="h-8 w-32 border-ss-border bg-ss-surface text-ss-text-secondary shadow-none">
+                                {kindFilter === 'ALL' && <Filter className="h-3.5 w-3.5" />}
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
                                 <SelectItem value="ALL">{t('allKinds')}</SelectItem>
-                                {availableKinds.map((kind) => <SelectItem key={kind} value={kind}>{kind}</SelectItem>)}
+                                {kinds.map((kind) => (
+                                    <SelectItem key={kind} value={kind}>
+                                        <StoryEntityKindIcon kind={kind} className="h-3.5 w-3.5" />
+                                        {ts(`kinds.${kind}`)}
+                                    </SelectItem>
+                                ))}
                             </SelectContent>
                         </Select>
-                        <Button type="button" variant="ghost" size="icon" className="text-ss-text-muted hover:bg-ss-fill-hover hover:text-ss-text" onClick={() => void load()} disabled={loading} title={t('refresh')}>
-                            <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
+                        {/* Offered only when a term's picture can be shown: otherwise it would switch nothing. */}
+                        {faces.size > 0 && (
+                            <HeaderSwitch on={showAvatars} onToggle={toggleAvatars} icon={<CircleUserRound className="h-3.5 w-3.5" />} label={t('showAvatars')} hint={t('showAvatarsHint')} />
+                        )}
+                        <HeaderSwitch on={focusSelected} onToggle={toggleFocus} icon={<Crosshair className="h-3.5 w-3.5" />} label={t('focusSelected')} hint={t('focusSelectedHint')} />
+                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-ss-text-muted hover:bg-ss-fill-hover hover:text-ss-text" onClick={onRefresh} disabled={refreshing} title={refreshError ?? t('refresh')} aria-label={t('refresh')}>
+                            <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin', refreshError && 'text-destructive')} />
                         </Button>
                     </div>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                    <div className="flex items-center gap-2 rounded-full border border-ss-border bg-ss-fill px-3 py-1.5 text-[11px] text-ss-text-muted"><UsersRound className="h-3.5 w-3.5 text-ss-accent-2" />{t('activeEntities', { count: activeEntityIds.size })}</div>
-                    <div className="flex items-center gap-2 rounded-full border border-ss-border bg-ss-fill px-3 py-1.5 text-[11px] text-ss-text-muted"><GitBranch className="h-3.5 w-3.5 text-ss-accent" />{t('activeFacts', { count: activeFacts.length })}</div>
-                    <div className="flex items-center gap-2 rounded-full border border-ss-starts-border bg-ss-starts-fill px-3 py-1.5 text-[11px] text-ss-starts-text"><Zap className="h-3.5 w-3.5" />{t('startsCount', { count: startingFacts.length })}</div>
-                    <div className="flex items-center gap-2 rounded-full border border-ss-ends-border bg-ss-ends-fill px-3 py-1.5 text-[11px] text-ss-ends-text"><CircleStop className="h-3.5 w-3.5" />{t('endsCount', { count: endingFacts.length })}</div>
-                    {resolvedFacts.length > credibleFacts.length && <div className="ml-auto flex items-center gap-1.5 text-[10px] text-ss-text-faint"><Eye className="h-3 w-3" />{t('credibleOnly', { count: resolvedFacts.length - credibleFacts.length })}</div>}
-                </div>
             </header>
 
             {!hasStoryState ? (
                 <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center p-8 text-center">
-                    <div className="max-w-lg rounded-[2rem] border border-ss-border bg-ss-fill px-10 py-12 shadow-2xl backdrop-blur-xl">
-                        <RadioTower className="mx-auto h-11 w-11 text-ss-accent" />
+                    <div className="max-w-lg rounded-2xl border border-ss-border bg-ss-surface px-10 py-12 shadow-[var(--ss-node-shadow)]">
+                        <RadioTower className="mx-auto h-10 w-10 text-ss-text-faint" />
                         <h2 className="mt-5 text-lg font-semibold">{t('emptyTitle')}</h2>
                         <p className="mt-3 text-sm leading-6 text-ss-text-muted">{t('emptyDescription')}</p>
                     </div>
                 </div>
             ) : (
                 <>
-                    <div className="relative z-10 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_360px]">
-                        <div className="relative min-w-0 overflow-hidden border-r border-ss-border">
+                    <div className="relative z-10 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_clamp(300px,30%,380px)]">
+                        <div className="relative flex min-w-0 flex-col overflow-hidden border-r border-ss-border">
                             {mode === 'graph' ? (
-                                visibleEntities.length > 0 ? (
+                                <div className="relative min-h-0 flex-1">
                                     <StoryStateGraph
-                                        entities={visibleEntities}
-                                        facts={visibleFacts}
-                                        selectedMoment={selectedMoment}
-                                        selectedEntityId={selectedEntityId}
-                                        selectedFactId={selectedFactId}
-                                        onSelectEntity={setSelectedEntityId}
-                                        onSelectFact={setSelectedFactId}
+                                        entities={graph.entities}
+                                        bundles={graph.bundles}
+                                        wholeLayout={wholeLayout}
+                                        weights={weights}
+                                        focusCenterId={graph.focusCenterId}
+                                        fitKey={kindFilter}
+                                        selectedEntityId={selectedId}
+                                        selectedBundleId={selectedBundleId}
+                                        search={search}
+                                        onSelectEntity={selectEntity}
+                                        onOpenChip={openChip}
+                                        onOpenBundle={openBundle}
+                                        onClear={clearOne}
+                                        overlay={(
+                                            <StoryStateLegend
+                                                legend={legend}
+                                                hidden={hiddenCategories}
+                                                onToggle={toggleCategory}
+                                                onShowAll={() => setHiddenCategories(new Set())}
+                                                unfiledHint={unfiledHint}
+                                            />
+                                        )}
+                                        notice={notice}
                                     />
-                                ) : (
-                                    <div className="flex h-full items-center justify-center text-sm text-ss-text-muted">{t('noMatches')}</div>
-                                )
+                                </div>
                             ) : (
-                                <StoryStateTimeline
-                                    moments={moments}
-                                    episodes={episodes}
-                                    entities={entities}
-                                    facts={visibleFacts}
-                                    selectedMomentIndex={selectedMomentIndex}
-                                    selectedEntityId={selectedEntityId}
-                                    selectedFactId={selectedFactId}
-                                    onSelectMoment={selectMomentIndex}
-                                    onSelectEntity={setSelectedEntityId}
-                                    onSelectFact={setSelectedFactId}
-                                />
+                                <>
+                                    {legend.length > 0 && (
+                                        <div className="shrink-0 border-b border-ss-border bg-ss-header">
+                                            <StoryStateLegend
+                                                legend={legend}
+                                                hidden={hiddenCategories}
+                                                onToggle={toggleCategory}
+                                                onShowAll={() => setHiddenCategories(new Set())}
+                                                unfiledHint={unfiledHint}
+                                                inline
+                                            />
+                                        </div>
+                                    )}
+                                    <div className="min-h-0 flex-1">
+                                        <StoryStateTimeline
+                                            index={index}
+                                            lanes={lanes}
+                                            atOrder={atOrder}
+                                            selectedEntityId={selectedId}
+                                            selectedFactId={shownDetail?.type === 'fact' ? shownDetail.factId : null}
+                                            onSelectMoment={(id) => {
+                                                setPlaying(false)
+                                                setMomentId(id)
+                                            }}
+                                            onSelectEntity={selectEntity}
+                                            onOpenFact={(factId, entityId) => {
+                                                setSelectedEntityId(entityId)
+                                                setDetail({ type: 'fact', factId })
+                                            }}
+                                            onOpenEvents={(entityId, order) => {
+                                                const at = moments.find((item) => item.storyOrder === order)
+                                                if (at) {
+                                                    setPlaying(false)
+                                                    setMomentId(at.id)
+                                                }
+                                                setSelectedEntityId(entityId)
+                                                setDetail({ type: 'events', entityId, order })
+                                            }}
+                                        />
+                                    </div>
+                                </>
                             )}
-                            <div className="pointer-events-none absolute left-4 top-4 rounded-full border border-ss-border bg-ss-header px-3 py-1.5 text-[10px] text-ss-text-muted shadow-lg backdrop-blur-md">
-                                {mode === 'graph' ? t('graphHint') : t('timelineHint')}
-                            </div>
                         </div>
 
-                        <aside className="min-h-0 overflow-y-auto bg-ss-sidebar p-4 backdrop-blur-xl onw-editor-scrollbar">
-                            {(selectedEntity || selectedFact) && (
-                                <section className="mb-5 rounded-2xl border border-ss-accent-2/20 bg-ss-accent-2/[0.06] p-4 shadow-[0_0_28px_color-mix(in_srgb,var(--ss-accent-2)_8%,transparent)]">
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div className="flex min-w-0 items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-ss-accent-2">
-                                            <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                                            <span className="truncate">{selectedFact ? t('factDetails') : t('entityDetails')}</span>
-                                        </div>
-                                        <Button type="button" variant="ghost" size="icon-sm" className="h-6 w-6 text-ss-text-muted hover:bg-ss-fill-hover hover:text-ss-text" onClick={() => { setSelectedEntityId(null); setSelectedFactId(null) }}><X className="h-3.5 w-3.5" /></Button>
-                                    </div>
-
-                                    {selectedEntity && !selectedFact && (
-                                        <div className="mt-4">
-                                            <div className="flex items-center gap-2">
-                                                <h2 className="text-base font-semibold">{selectedEntity.name}</h2>
-                                                <Badge className="border-ss-accent-border bg-ss-accent-soft text-[9px] text-ss-accent-text">{selectedEntity.kind}</Badge>
-                                            </div>
-                                            {selectedEntity.summary && <p className="mt-3 whitespace-pre-wrap text-xs leading-5 text-ss-text-muted">{selectedEntity.summary}</p>}
-                                            {selectedEntity.aliases.length > 0 && (
-                                                <div className="mt-3 flex flex-wrap gap-1.5">
-                                                    {selectedEntity.aliases.map((alias) => <span key={alias.id} title={alias.sourceKind} className="rounded-full border border-ss-border bg-ss-fill px-2 py-1 text-[10px] text-ss-text-muted">{alias.alias}</span>)}
-                                                </div>
-                                            )}
-                                            <div className="mt-4 border-t border-ss-border pt-3">
-                                                <div className="mb-2 text-[10px] uppercase tracking-[0.14em] text-ss-text-muted">{t('currentFacts')}</div>
-                                                <div className="space-y-2">
-                                                    {selectedEntityCurrentFacts.length > 0
-                                                        ? selectedEntityCurrentFacts.map((fact) => renderFactLine(fact, factStates.get(fact.id) === 'starts' ? 'starts' : 'active'))
-                                                        : <div className="text-xs text-ss-text-faint">{t('noCurrentFacts')}</div>}
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {selectedFact && (
-                                        <div className="mt-4">
-                                            <div className="flex flex-wrap items-center gap-2"><Badge className="border-ss-accent-border bg-ss-accent-soft text-ss-accent-text">{selectedFact.predicateKey}</Badge>{selectedFact.staleCredible && <Badge variant="outline">{t('staleCredible')}</Badge>}{!selectedFact.credible && <Badge variant="destructive">{t('notCredible')}</Badge>}</div>
-                                            <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-ss-text-secondary">{selectedFact.factText}</p>
-                                            <div className="mt-3 rounded-xl border border-ss-border bg-ss-fill p-3 text-[11px] text-ss-text-muted">
-                                                <div>{entityById.get(selectedFact.subjectEntityId)?.name} <ArrowRight className="mx-1 inline h-3 w-3" /> {selectedFact.objectEntityId ? entityById.get(selectedFact.objectEntityId)?.name : selectedFact.objectValue}</div>
-                                                <div className="mt-2 flex items-center gap-1.5 text-ss-text-muted"><Clock3 className="h-3 w-3" />[{moments.find((moment) => moment.id === selectedFact.validFromMomentId)?.label ?? t('storyBeginning')}, {moments.find((moment) => moment.id === selectedFact.validToMomentId)?.label ?? t('stillValid')})</div>
-                                            </div>
-                                            <div className="mt-4 space-y-2">
-                                                <div className="text-[10px] uppercase tracking-[0.14em] text-ss-text-muted">{t('sources')}</div>
-                                                {selectedFact.evidence.length > 0 ? selectedFact.evidence.map((evidence) => {
-                                                    const episode = episodeById.get(evidence.episodeId)
-                                                    if (!episode) return null
-                                                    const syncLabel = episodeSyncLabel(episode, t)
-                                                    return (
-                                                        <button
-                                                            type="button"
-                                                            key={`${selectedFact.id}-${episode.id}`}
-                                                            disabled={!episode.sourceScene}
-                                                            onClick={() => episode.sourceScene && onNavigateToScene(episode.sourceScene.chapter.id, episode.sourceScene.id)}
-                                                            className="w-full rounded-xl border border-ss-border bg-ss-fill p-3 text-left disabled:cursor-default enabled:hover:bg-ss-fill-hover"
-                                                        >
-                                                            <div className="flex items-center gap-2 text-[10px]"><span className={evidence.role === 'SUPPORTS' ? 'text-ss-starts' : 'text-ss-ends'}>{evidence.role}</span><span className="text-ss-text-faint">·</span><span className="text-ss-text-muted">{episodeSourceLabel(episode, t('manualSource'), t('sceneSummarySource'))}</span>{syncLabel && <span className="ml-auto text-ss-ends/70">{syncLabel}</span>}</div>
-                                                            <p className="mt-1.5 line-clamp-3 text-[11px] leading-5 text-ss-text-muted">{episode.content}</p>
-                                                            {episode.sourceScene && <div className="mt-1 text-[10px] text-ss-accent">{episode.sourceScene.chapter.title} · {t('sceneNumber', { number: episode.sourceScene.order + 1 })}</div>}
-                                                        </button>
-                                                    )
-                                                }) : <div className="text-xs text-ss-text-faint">{t('noSources')}</div>}
-                                            </div>
-                                        </div>
-                                    )}
-                                </section>
-                            )}
-
-                            <section>
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <div className="text-xs font-semibold uppercase tracking-[0.16em] text-ss-text-secondary">{t('momentChanges')}</div>
-                                        <div className="mt-1 max-w-64 truncate text-[11px] text-ss-text-faint">{selectedMoment?.label ?? t('globalState')}</div>
-                                    </div>
-                                    <div className="flex gap-1.5"><Badge className="border-ss-starts-border bg-ss-starts-fill text-ss-starts-text">+{startingFacts.length}</Badge><Badge className="border-ss-ends-border bg-ss-ends-fill text-ss-ends-text">−{endingFacts.length}</Badge></div>
-                                </div>
-
-                                <div className="mt-4 space-y-5">
-                                    <div>
-                                        <div className="mb-2 flex items-center gap-2 text-[10px] uppercase tracking-[0.14em] text-ss-starts"><Zap className="h-3 w-3" />{t('starts')}</div>
-                                        <div className="space-y-2">{startingFacts.length > 0 ? startingFacts.map((fact) => renderFactLine(fact, 'starts')) : <div className="rounded-xl border border-dashed border-ss-border px-3 py-5 text-center text-xs text-ss-text-faint">{t('noStarts')}</div>}</div>
-                                    </div>
-                                    <div>
-                                        <div className="mb-2 flex items-center gap-2 text-[10px] uppercase tracking-[0.14em] text-ss-ends"><CircleStop className="h-3 w-3" />{t('ends')}</div>
-                                        <div className="space-y-2">{endingFacts.length > 0 ? endingFacts.map((fact) => renderFactLine(fact, 'ends')) : <div className="rounded-xl border border-dashed border-ss-border px-3 py-5 text-center text-xs text-ss-text-faint">{t('noEnds')}</div>}</div>
-                                    </div>
-                                    {momentEpisodes.length > 0 && (
-                                        <div>
-                                            <div className="mb-2 flex items-center gap-2 text-[10px] uppercase tracking-[0.14em] text-ss-episodes"><BookOpenText className="h-3 w-3" />{t('episodesAtMoment')}</div>
-                                            <div className="space-y-2">{momentEpisodes.map((episode) => {
-                                                const syncLabel = episodeSyncLabel(episode, t)
-                                                return (
-                                                    <button key={episode.id} type="button" disabled={!episode.sourceScene} onClick={() => episode.sourceScene && onNavigateToScene(episode.sourceScene.chapter.id, episode.sourceScene.id)} className="w-full rounded-xl border border-ss-episodes/20 bg-ss-episodes-fill p-3 text-left disabled:cursor-default enabled:hover:bg-ss-fill-hover">
-                                                        <div className="flex items-center gap-2 text-[10px] text-ss-episodes-text"><span>{episodeSourceLabel(episode, t('manualSource'), t('sceneSummarySource'))}</span>{syncLabel && <span className="ml-auto text-ss-ends/70">{syncLabel}</span>}</div>
-                                                        <p className="mt-1.5 line-clamp-3 text-[11px] leading-5 text-ss-text-muted">{episode.content}</p>
-                                                    </button>
-                                                )
-                                            })}</div>
-                                        </div>
-                                    )}
-                                </div>
-                            </section>
-                        </aside>
+                        <StoryStateSideColumn
+                            index={index}
+                            scene={scene}
+                            moment={moment}
+                            selectedEntityId={selectedId}
+                            detail={shownDetail}
+                            onSelectEntity={selectEntity}
+                            onOpenFact={openFact}
+                            onBack={() => setDetail(null)}
+                            onClose={clearAll}
+                            onNavigateToChapter={onNavigateToChapter}
+                        />
                     </div>
 
-                    <div className="relative z-20 shrink-0 border-t border-ss-border bg-ss-header px-5 py-3 backdrop-blur-xl">
-                        <div className="flex items-center gap-4">
-                            <div className="flex shrink-0 items-center gap-1">
-                                <Button type="button" variant="ghost" size="icon-sm" className="text-ss-text-muted hover:bg-ss-fill-hover hover:text-ss-text" disabled={moments.length === 0 || selectedMomentIndex <= 0} onClick={() => selectMomentIndex(selectedMomentIndex - 1)} title={t('previousMoment')}><ChevronLeft className="h-4 w-4" /></Button>
-                                <Button type="button" variant="ghost" size="icon" className="h-9 w-9 rounded-full border border-ss-accent-border bg-ss-accent-soft text-ss-accent-text hover:bg-ss-fill-hover" disabled={moments.length < 2} onClick={() => {
-                                    if (selectedMomentIndex >= moments.length - 1) setSelectedMomentIndex(0)
-                                    setPlaying((current) => !current)
-                                }} title={playing ? t('pause') : t('play')}>
-                                    {playing ? <Pause className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current" />}
-                                </Button>
-                                <Button type="button" variant="ghost" size="icon-sm" className="text-ss-text-muted hover:bg-ss-fill-hover hover:text-ss-text" disabled={moments.length === 0 || selectedMomentIndex >= moments.length - 1} onClick={() => selectMomentIndex(selectedMomentIndex + 1)} title={t('nextMoment')}><ChevronRight className="h-4 w-4" /></Button>
-                            </div>
-
-                            <div className="min-w-0 flex-1">
-                                <div className="relative h-7">
-                                    {moments.map((moment, index) => {
-                                        const starts = credibleFacts.filter((fact) => fact.validFromMomentId === moment.id).length
-                                        const ends = credibleFacts.filter((fact) => fact.validToMomentId === moment.id).length
-                                        const hasChanges = starts > 0 || ends > 0
-                                        return <button
-                                            key={moment.id}
-                                            type="button"
-                                            onClick={() => selectMomentIndex(index)}
-                                            className="absolute top-1/2 z-20 flex h-[17px] w-[17px] -translate-x-1/2 -translate-y-1/2 items-center justify-center"
-                                            style={{ left: `${moments.length <= 1 ? 0 : index / (moments.length - 1) * 100}%` }}
-                                            title={`${moment.label}: +${starts} / -${ends}`}
-                                            aria-label={`${moment.label}: +${starts} / -${ends}`}
-                                        >
-                                            {index === selectedMomentIndex && <span className="onw-story-state-moment-thumb pointer-events-none absolute inset-0" />}
-                                            <span className={cn('relative rounded-full bg-ss-text-faint', hasChanges ? 'h-2 w-2 bg-ss-accent shadow-[0_0_8px_color-mix(in_srgb,var(--ss-accent)_65%,transparent)]' : 'h-1.5 w-1.5')} />
-                                        </button>
-                                    })}
-                                    <input
-                                        type="range"
-                                        min={0}
-                                        max={Math.max(0, moments.length - 1)}
-                                        step={1}
-                                        value={selectedMomentIndex}
-                                        disabled={moments.length < 2}
-                                        onChange={(event) => selectMomentIndex(Number(event.target.value))}
-                                        className="onw-story-state-range absolute inset-0 z-10 w-full"
-                                        aria-label={t('storyTimeline')}
-                                    />
-                                </div>
-                                <div className="flex items-center justify-between gap-3 text-[10px] text-ss-text-faint"><span className="max-w-48 truncate">{moments[0]?.label ?? t('globalState')}</span><span className="max-w-48 truncate text-right">{moments.at(-1)?.label ?? ''}</span></div>
-                            </div>
-
-                            <div className="w-64 shrink-0 text-right">
-                                <div className="truncate text-sm font-semibold text-ss-text">{selectedMoment?.label ?? t('globalState')}</div>
-                                <div className="mt-1 font-mono text-[10px] text-ss-text-faint">{selectedMoment ? `storyOrder: ${selectedMoment.storyOrder}` : t('noStoryOrder')}</div>
-                            </div>
-                        </div>
-                    </div>
+                    <StoryStateScrubber
+                        moments={moments}
+                        activity={activity}
+                        momentIndex={momentIndex}
+                        playing={playing}
+                        onSelect={selectMomentIndex}
+                        onTogglePlay={togglePlay}
+                    />
                 </>
             )}
+        </div>
+    )
+    // Every mark under the view, in the graph, the timeline and the side column, reads its picture from here.
+    return <StoryEntityFacesProvider value={showAvatars ? faces : NO_FACES}>{view}</StoryEntityFacesProvider>
+}
+
+function ModeButton({ active, icon, label, onClick }: { active: boolean; icon: ReactNode; label: string; onClick: () => void }) {
+    return (
+        <Button
+            type="button"
+            role="tab"
+            aria-selected={active}
+            size="sm"
+            variant="ghost"
+            className={cn(
+                'h-7 gap-1.5 rounded-md px-2.5 text-xs text-ss-text-muted hover:bg-transparent hover:text-ss-text',
+                active && 'bg-ss-surface font-medium text-ss-text shadow-[0_1px_2px_rgb(0_0_0/0.12)] hover:bg-ss-surface'
+            )}
+            onClick={onClick}
+        >
+            {icon}{label}
+        </Button>
+    )
+}
+
+function Stat({ label, count }: { label: string; count: number }) {
+    return (
+        <span className="flex min-w-0 items-baseline gap-1.5">
+            <span className="truncate">{label}</span>
+            <span className="text-[13px] font-semibold tabular-nums text-ss-text">{count}</span>
+        </span>
+    )
+}
+
+function HeaderSwitch({ on, onToggle, icon, label, hint }: { on: boolean; onToggle: () => void; icon: ReactNode; label: string; hint: string }) {
+    return (
+        <button
+            type="button"
+            role="switch"
+            aria-checked={on}
+            onClick={onToggle}
+            title={hint}
+            className={cn('onw-ss-switch flex h-8 items-center gap-2 rounded-md border px-2.5 text-xs transition-colors', on ? 'is-on' : 'border-ss-border bg-ss-surface text-ss-text-muted hover:bg-ss-fill-hover hover:text-ss-text')}
+        >
+            {icon}
+            {label}
+            <span className="onw-ss-switch-track relative h-3.5 w-6 rounded-full">
+                <span className="onw-ss-switch-knob absolute top-0.5 h-2.5 w-2.5 rounded-full" />
+            </span>
+        </button>
+    )
+}
+
+function CanvasNotice({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
+    return (
+        <div className="flex items-center gap-2 rounded-lg border border-ss-border bg-ss-header px-3 py-1.5 text-[11px] text-ss-text-muted shadow-[var(--ss-node-shadow)]">
+            {icon}
+            {children}
         </div>
     )
 }

@@ -1,4 +1,4 @@
-import type { ChapterWithScenes } from '@/lib/api'
+import type { Chapter } from '@/lib/api'
 import { htmlToText } from '@/lib/html-to-text'
 import {
     buildMentionRegex,
@@ -9,9 +9,6 @@ import {
 } from '@/components/editor/terms/term-mentions-utils'
 
 export type ManuscriptMention = {
-    chapterId: string
-    sceneId: string
-    sceneNumber: number
     before: string
     match: string
     after: string
@@ -27,60 +24,53 @@ export type ManuscriptMentionGroup = {
     mentions: ManuscriptMention[]
 }
 
-export type SummaryMentionScene = {
+export type SummaryMentionChapter = {
     chapterId: string
     chapterIndex: number
     chapterTitle: string
-    sceneId: string
-    sceneNumber: number
     summary: string
     matches: TextMentionMatch[]
     count: number
 }
 
-export type ManuscriptMentionSparkline = {
-    totalCount: number
-    sceneMentions: number[]
+export type ChapterMentionCount = {
+    chapterId: string
+    /** 1-based position of the chapter in reading order. */
+    number: number
+    title: string
+    actNumber: number
+    count: number
 }
 
-export function scanEntryManuscriptMentionSparkline(
+export type ManuscriptMentionCounts = { totalCount: number; chapters: ChapterMentionCount[] }
+
+function sortChapters(chapters: Chapter[]) {
+    return [...chapters].sort((a, b) => a.actNumber - b.actNumber || a.order - b.order)
+}
+
+/** How often the term occurs in each chapter, every chapter in reading order, those without it at 0. */
+export function scanEntryChapterMentionCounts(
     entryTitle: string,
     entryAliases: string | undefined,
-    chapters: ChapterWithScenes[],
-) {
-    const phrases = getMentionPhrasesFromTitleAndAliases(entryTitle, entryAliases)
-    const regex = buildMentionRegex(phrases)
-    if (!regex) {
-        return { totalCount: 0, sceneMentions: [] as number[] }
-    }
-
-    const sortedChapters = [...chapters].sort((a, b) => a.actNumber - b.actNumber || a.order - b.order)
-    const sceneMentions: number[] = []
+    chapters: Chapter[],
+): ManuscriptMentionCounts {
+    const regex = buildMentionRegex(getMentionPhrasesFromTitleAndAliases(entryTitle, entryAliases))
     let totalCount = 0
 
-    for (const chapter of sortedChapters) {
-        const scenes = [...(chapter.scenes ?? [])].sort((a, b) => a.order - b.order)
+    const counts = sortChapters(chapters).map((chapter, index): ChapterMentionCount => {
+        const text = regex ? htmlToText(chapter.content) : ''
+        const count = regex && text ? countMentionsInText(text, regex) : 0
+        totalCount += count
+        return { chapterId: chapter.id, number: index + 1, title: chapter.title, actNumber: chapter.actNumber, count }
+    })
 
-        for (const scene of scenes) {
-            const text = htmlToText(scene.content)
-            if (!text) {
-                sceneMentions.push(0)
-                continue
-            }
-
-            const count = countMentionsInText(text, regex)
-            totalCount += count
-            sceneMentions.push(count > 0 ? 1 : 0)
-        }
-    }
-
-    return { totalCount, sceneMentions }
+    return { totalCount, chapters: counts }
 }
 
 export function scanEntryManuscriptMentions(
     entryTitle: string,
     entryAliases: string | undefined,
-    chapters: ChapterWithScenes[],
+    chapters: Chapter[],
     options?: { includeSnippets?: boolean; snippetRadius?: number }
 ) {
     const includeSnippets = options?.includeSnippets ?? false
@@ -92,104 +82,72 @@ export function scanEntryManuscriptMentions(
         return { totalCount: 0, groups: [] as ManuscriptMentionGroup[] }
     }
 
-    const sortedChapters = [...chapters].sort((a, b) => a.actNumber - b.actNumber || a.order - b.order)
-    const chapterIndexById = new Map(sortedChapters.map((chapter, idx) => [chapter.id, idx + 1] as const))
-
     const groups: ManuscriptMentionGroup[] = []
     let totalCount = 0
 
-    for (const chapter of sortedChapters) {
-        const scenes = [...(chapter.scenes ?? [])].sort((a, b) => a.order - b.order)
-        const mentions: ManuscriptMention[] = []
+    for (const [chapterIndex, chapter] of sortChapters(chapters).entries()) {
+        const text = htmlToText(chapter.content)
+        if (!text) continue
 
-        for (const [sceneIndex, scene] of scenes.entries()) {
-            const text = htmlToText(scene.content)
-            if (!text) continue
+        const matches = findMentionsInText(text, regex)
+        totalCount += matches.length
+        if (!includeSnippets || matches.length === 0) continue
 
-            const matches = findMentionsInText(text, regex)
-            totalCount += matches.length
-            if (!includeSnippets) continue
-
-            for (const match of matches) {
-                const start = match.start
-                const end = match.end
-                const startSnippet = Math.max(0, start - snippetRadius)
-                const endSnippet = Math.min(text.length, end + snippetRadius)
-
-                const before = text.slice(startSnippet, start).replace(/\s+/g, ' ')
-                const value = text.slice(start, end).replace(/\s+/g, ' ')
-                const after = text.slice(end, endSnippet).replace(/\s+/g, ' ')
-
-                mentions.push({
-                    chapterId: chapter.id,
-                    sceneId: scene.id,
-                    sceneNumber: sceneIndex + 1,
-                    before,
-                    match: value,
-                    after,
-                    prefixEllipsis: startSnippet > 0,
-                    suffixEllipsis: endSnippet < text.length,
-                })
+        const mentions: ManuscriptMention[] = matches.map((match) => {
+            const startSnippet = Math.max(0, match.start - snippetRadius)
+            const endSnippet = Math.min(text.length, match.end + snippetRadius)
+            return {
+                before: text.slice(startSnippet, match.start).replace(/\s+/g, ' '),
+                match: text.slice(match.start, match.end).replace(/\s+/g, ' '),
+                after: text.slice(match.end, endSnippet).replace(/\s+/g, ' '),
+                prefixEllipsis: startSnippet > 0,
+                suffixEllipsis: endSnippet < text.length,
             }
-        }
+        })
 
-        if (mentions.length > 0) {
-            groups.push({
-                chapterId: chapter.id,
-                chapterIndex: chapterIndexById.get(chapter.id) ?? 0,
-                chapterTitle: chapter.title,
-                count: mentions.length,
-                mentions,
-            })
-        }
+        groups.push({
+            chapterId: chapter.id,
+            chapterIndex: chapterIndex + 1,
+            chapterTitle: chapter.title,
+            count: mentions.length,
+            mentions,
+        })
     }
 
     return { totalCount, groups }
 }
 
-export function scanEntrySummaryMentionScenes(
+export function scanEntrySummaryMentionChapters(
     entryTitle: string,
     entryAliases: string | undefined,
-    chapters: ChapterWithScenes[],
+    chapters: Chapter[],
 ) {
     const phrases = getMentionPhrasesFromTitleAndAliases(entryTitle, entryAliases)
     const regex = buildMentionRegex(phrases)
     if (!regex) {
-        return { totalCount: 0, scenes: [] as SummaryMentionScene[] }
+        return { totalCount: 0, chapters: [] as SummaryMentionChapter[] }
     }
 
-    const sortedChapters = [...chapters].sort((a, b) => a.actNumber - b.actNumber || a.order - b.order)
-    const chapterIndexById = new Map(sortedChapters.map((chapter, idx) => [chapter.id, idx + 1] as const))
-
-    const sceneMentions: SummaryMentionScene[] = []
+    const summaryMentions: SummaryMentionChapter[] = []
     let totalCount = 0
 
-    for (const chapter of sortedChapters) {
-        const chapterScenes = [...(chapter.scenes ?? [])].sort((a, b) => a.order - b.order)
+    for (const [chapterIndex, chapter] of sortChapters(chapters).entries()) {
+        const summary = (chapter.summary ?? '').trim()
+        if (!summary) continue
 
-        for (const [sceneIndex, scene] of chapterScenes.entries()) {
-            const summary = (scene.summary ?? '').trim()
-            if (!summary) continue
+        const matches = findMentionsInText(summary, regex)
+        if (matches.length === 0) continue
 
-            const matches = findMentionsInText(summary, regex)
-            if (matches.length === 0) continue
-
-            totalCount += matches.length
-            sceneMentions.push({
-                chapterId: chapter.id,
-                chapterIndex: chapterIndexById.get(chapter.id) ?? 0,
-                chapterTitle: chapter.title,
-                sceneId: scene.id,
-                sceneNumber: sceneIndex + 1,
-                summary,
-                matches,
-                count: matches.length,
-            })
-        }
+        totalCount += matches.length
+        summaryMentions.push({
+            chapterId: chapter.id,
+            chapterIndex: chapterIndex + 1,
+            chapterTitle: chapter.title,
+            summary,
+            matches,
+            count: matches.length,
+        })
     }
 
-    return {
-        totalCount,
-        scenes: sceneMentions.slice().sort((a, b) => a.chapterIndex - b.chapterIndex || a.sceneNumber - b.sceneNumber),
-    }
+    return { totalCount, chapters: summaryMentions }
 }

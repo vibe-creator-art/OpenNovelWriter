@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode, type TextareaHTMLAttributes } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { cn } from '@/lib/utils'
 import { findMentionsInText, getMentionDecoration, toMentionPhraseKey, type TermMentionMatcher } from '@/components/editor/terms/term-mentions-utils'
 import { htmlToMarkdown } from '@/lib/html-to-markdown'
@@ -135,6 +135,22 @@ export function TermMentionsHighlightTextarea({
         if (autoResize) resizeTextarea()
         syncOverlayTransform()
     }, [value, autoResize, resizeTextarea, syncOverlayTransform])
+
+    // Its width can change with the page (a sidebar opening, the window resized): the text wraps
+    // anew, so the height is fitted again.
+    useEffect(() => {
+        const textarea = textareaRef.current
+        if (!autoResize || !textarea || typeof ResizeObserver === 'undefined') return
+
+        let width = textarea.clientWidth
+        const observer = new ResizeObserver(() => {
+            if (textarea.clientWidth === width) return
+            width = textarea.clientWidth
+            resizeTextarea()
+        })
+        observer.observe(textarea)
+        return () => observer.disconnect()
+    }, [autoResize, resizeTextarea])
 
     return (
         <div className={cn('relative w-full min-w-0', containerClassName)}>

@@ -16,7 +16,7 @@ export function MobileEditorCommands({ editor, items, onSelect }: {
     items: EditorCommandMenuItem[]
     onSelect: (id: string, editor: Editor) => void
 }) {
-    const t = useTranslations('editor.scene')
+    const t = useTranslations('editor.chapter')
     const isMobile = useIsMobile()
     const [focused, setFocused] = useState(false)
     const [open, setOpen] = useState(false)

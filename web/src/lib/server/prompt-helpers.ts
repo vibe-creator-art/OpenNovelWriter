@@ -5,6 +5,7 @@ import {
     type PromptCategory,
     type PromptMessage,
 } from '@/lib/prompts'
+import { normalizeModelRefs, parseModelRefsJson, type ModelRef } from '@/lib/model-refs'
 import { normalizePromptInputs, type PromptInputDefinition } from '@/lib/prompt-inputs'
 import { safeParseRevisionHistoryJson } from '@/lib/revision-history'
 
@@ -39,25 +40,39 @@ function normalizeMessagesArray(promptId: string, input: unknown): PromptMessage
         .filter((item): item is PromptMessage => item !== null)
 }
 
+function normalizeIdList(value: unknown[]): string[] {
+    const seen = new Set<string>()
+    const result: string[] = []
+    for (const item of value) {
+        if (typeof item !== 'string') continue
+        const trimmed = item.trim()
+        if (!trimmed || seen.has(trimmed)) continue
+        seen.add(trimmed)
+        result.push(trimmed)
+    }
+    return result
+}
+
 function safeParseStringArrayJson(value: string | null | undefined): string[] {
     if (!value) return []
     try {
         const parsed = JSON.parse(value) as unknown
-        if (!Array.isArray(parsed)) return []
-
-        const seen = new Set<string>()
-        const result: string[] = []
-        for (const item of parsed) {
-            if (typeof item !== 'string') continue
-            const trimmed = item.trim()
-            if (!trimmed || seen.has(trimmed)) continue
-            seen.add(trimmed)
-            result.push(trimmed)
-        }
-        return result
+        return Array.isArray(parsed) ? normalizeIdList(parsed) : []
     } catch {
         return []
     }
+}
+
+/** `modelRefs` of a prompt request body: undefined when absent, null when not a list. */
+export function parsePromptModelRefsInput(value: unknown): ModelRef[] | null | undefined {
+    if (value === undefined) return undefined
+    return Array.isArray(value) ? normalizeModelRefs(value) : null
+}
+
+/** `modelSetIds` of a prompt request body: undefined when absent, null when not a list. */
+export function parsePromptModelSetIdsInput(value: unknown): string[] | null | undefined {
+    if (value === undefined) return undefined
+    return Array.isArray(value) ? normalizeIdList(value) : null
 }
 
 function normalizeStoredInputs(promptId: string, inputsJson: string | null | undefined): PromptInputDefinition[] {
@@ -151,7 +166,7 @@ type PromptRecord = {
     description: string | null
     messagesJson: string
     inputsJson?: string | null
-    modelGroupIdsJson?: string | null
+    modelRefsJson?: string | null
     modelSetIdsJson?: string | null
     agentCallMode?: string | null
     historyJson?: string | null
@@ -176,7 +191,7 @@ export function toPromptDto(record: PromptRecord) {
 
     const inputs = normalizeStoredInputs(record.id, record.inputsJson)
     const history = safeParseRevisionHistoryJson(record.historyJson)
-    const modelGroupIds = safeParseStringArrayJson(record.modelGroupIdsJson ?? null)
+    const modelRefs = parseModelRefsJson(record.modelRefsJson)
     const modelSetIds = safeParseStringArrayJson(record.modelSetIdsJson ?? null)
 
     return {
@@ -186,7 +201,7 @@ export function toPromptDto(record: PromptRecord) {
         description: record.description,
         messages,
         inputs,
-        modelGroupIds,
+        modelRefs,
         modelSetIds,
         agentCallMode: normalizePromptAgentCallMode(record.agentCallMode),
         history,

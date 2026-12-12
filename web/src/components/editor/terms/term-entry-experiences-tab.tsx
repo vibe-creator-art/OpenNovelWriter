@@ -111,7 +111,7 @@ export function TermEntryExperiencesTab({ entry, onUpdate }: TermEntryExperience
     }
 
     return (
-        <div className="p-4">
+        <div className="px-5 py-4 max-md:px-4">
             <div className="text-xs text-muted-foreground">{t('terms.panel.experiences.help')}</div>
 
             {items.length === 0 ? (

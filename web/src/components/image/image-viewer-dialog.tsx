@@ -9,7 +9,7 @@ import { UserImage } from '@/components/image/user-image'
 
 /**
  * Context-injected action buttons appended to every viewer opened within the
- * provider's subtree (e.g. the chat / codex panels add "import to term
+ * provider's subtree (e.g. the agent panel adds "import to term
  * gallery"). Saves threading a prop through each viewer entry point.
  */
 const ImageViewerExtraActionsContext = createContext<((src: string) => React.ReactNode) | null>(null)
@@ -56,19 +56,20 @@ function blobToPng(blob: Blob): Promise<Blob> {
 
 /**
  * Delegated click boundary for rendered markdown: clicking any descendant
- * carrying `data-onw-image` (emitted by simple-markdown for `![](…)`) opens
+ * carrying `data-onw-image` (emitted by the Markdown renderer for `![](…)`) opens
  * that URL in the shared viewer.
  */
-export function ImageViewerBoundary({ children }: { children: React.ReactNode }) {
+export function ImageViewerBoundary({ children, className }: { children: React.ReactNode; className?: string }) {
     const [src, setSrc] = useState<string | null>(null)
 
     return (
         <div
+            className={className}
             onClick={(event) => {
                 const el = (event.target as HTMLElement).closest<HTMLElement>('[data-onw-image]')
                 const url = el?.getAttribute('data-onw-image')
                 if (!url) return
-                // Boundaries can nest (e.g. a model-reply card inside a Codex
+                // Boundaries can nest (e.g. a model-reply card inside an Agent
                 // message); only the innermost one should open a viewer.
                 event.stopPropagation()
                 setSrc(url)

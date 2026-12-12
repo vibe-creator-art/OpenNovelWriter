@@ -1,650 +1,387 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { useTranslations } from 'next-intl'
-import {
-    DndContext,
-    DragEndEvent,
-    DragOverlay,
-    DragStartEvent,
-    KeyboardSensor,
-    PointerSensor,
-    closestCenter,
-    pointerWithin,
-    useDraggable,
-    useDroppable,
-    useSensor,
-    useSensors,
-} from '@dnd-kit/core'
-import {
-    SortableContext,
-    arrayMove,
-    sortableKeyboardCoordinates,
-    useSortable,
-    verticalListSortingStrategy,
-} from '@dnd-kit/sortable'
+import { useMemo, useState, type FormEvent } from 'react'
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import { GripVertical, Loader2, Plus, Trash2, X } from 'lucide-react'
+import { useTranslations } from 'next-intl'
+
+import { ModelChecklist } from '@/components/ai/model-checklist'
+import { ModelIcon } from '@/components/ai/model-icon'
+import { useModelLabel } from '@/components/ai/use-model-label'
+import { errorMessage } from '@/components/settings/settings-utils'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { ModelGroupLogoIcon } from '@/components/ai/model-group-logo-icon'
-import { ApiError, aiApi } from '@/lib/api'
-import { cn } from '@/lib/utils'
-import { createId, type ModelGroup, type ModelSet, type ModelSetMember, useAiStore } from '@/lib/ai-store'
+import type { AgentConnectionModelGroup, AgentConnectionType } from '@/lib/agent-models'
+import { ApiError, aiApi, type ModelSet } from '@/lib/api'
+import { toModelOptions } from '@/lib/model-catalog'
+import { modelRefKey, sameModelRef, type ModelOption, type ModelRef } from '@/lib/model-refs'
 import { dispatchModelSetsChangedEvent } from '@/lib/model-set-events'
-import { ChevronDown, ChevronRight, GripVertical, Plus, Trash2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
-interface DragItemData {
-    type: 'model-group' | 'member'
-    groupId: string
-    setId?: string
-    label?: string
-}
+/** Why a member is greyed: pickers leave it out, but the set keeps it. */
+type MemberStatus = 'ok' | 'hidden' | 'notReady' | 'missing'
 
-type RenameSetResult = {
-    ok: boolean
-    name: string
+type MemberView = {
+    ref: ModelRef
+    /** modelRefKey; also the member's sortable id, never parsed back. */
+    key: string
+    label: string
+    name: string | undefined
+    providerType: AgentConnectionType | undefined
+    status: MemberStatus
 }
 
 const normalizeName = (value: string) => value.trim().toLocaleLowerCase()
 
-export function ModelSetsCard() {
-    const t = useTranslations('settings.ai')
-    const {
-        groups,
-        sets,
-        setSets,
-        addSet,
-        updateSet: updateSetLocal,
-        removeSet: removeSetLocal,
-        setSetMembers: setSetMembersLocal,
-    } = useAiStore()
+/** Named lists of models that prompts bind as a whole. Each change is saved at once. */
+export function ModelSetsCard({ groups, sets, onSetsChange }: {
+    /** Every connection's models, hidden ones included (flagged). */
+    groups: AgentConnectionModelGroup[]
+    sets: ModelSet[]
+    /** The sets after a change made here. */
+    onSetsChange: (update: (sets: ModelSet[]) => ModelSet[]) => void
+}) {
+    const t = useTranslations('settings.usage.sets')
+    const modelLabel = useModelLabel()
+    const [newName, setNewName] = useState('')
+    const [creating, setCreating] = useState(false)
+    const [adding, setAdding] = useState<ModelSet | null>(null)
+    const [error, setError] = useState<string | null>(null)
 
-    const [newSetName, setNewSetName] = useState('')
-    const [setError, setSetError] = useState<string | null>(null)
-    const [activeDragItem, setActiveDragItem] = useState<DragItemData | null>(null)
+    const options = useMemo(() => toModelOptions(groups), [groups])
 
-    const groupMap = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups])
-    const trimmedNewSetName = newSetName.trim()
-    const canAddSet = trimmedNewSetName.length > 0
-
-    const isSetNameDuplicate = useCallback(
-        (name: string, excludeId?: string) => {
-            const normalizedName = normalizeName(name)
-            return sets.some(
-                (setItem) =>
-                    setItem.id !== excludeId && normalizeName(setItem.name) === normalizedName
-            )
-        },
-        [sets]
-    )
-
-    const sensors = useSensors(
-        useSensor(PointerSensor),
-        useSensor(KeyboardSensor, {
-            coordinateGetter: sortableKeyboardCoordinates,
-        })
-    )
-
-    useEffect(() => {
-        let cancelled = false
-
-        aiApi
-            .listModelSets()
-            .then((data) => {
-                if (cancelled) return
-                setSets(data.sets ?? [])
-                setSetError(null)
-            })
-            .catch((error) => {
-                if (cancelled) return
-                setSetError(error instanceof Error ? error.message : String(error))
-            })
-
-        return () => {
-            cancelled = true
+    const viewMember = useMemo(() => {
+        const optionsByKey = new Map(options.map((option) => [option.key, option]))
+        const groupsById = new Map(groups.map((group) => [group.connectionId, group]))
+        return (ref: ModelRef): MemberView => {
+            const key = modelRefKey(ref)
+            const option = optionsByKey.get(key)
+            const group = groupsById.get(ref.connectionId)
+            // The model lists leave out a not-ready connection's models.
+            const status: MemberStatus = option ? (option.shown ? 'ok' : 'hidden')
+                : group && !group.ready ? 'notReady'
+                    : 'missing'
+            return {
+                ref,
+                key,
+                label: option ? modelLabel(option) : group ? modelLabel({ name: ref.modelId, connectionName: group.name }) : ref.modelId,
+                name: option?.name,
+                providerType: group?.providerType,
+                status,
+            }
         }
-    }, [setSets])
+    }, [groups, modelLabel, options])
 
-    const renameSet = useCallback(
-        async (id: string, nextName: string): Promise<RenameSetResult> => {
-            const currentSet = sets.find((setItem) => setItem.id === id)
-            if (!currentSet) {
-                return { ok: false, name: nextName }
-            }
+    const nameTaken = (name: string, exceptId?: string) =>
+        sets.some((set) => set.id !== exceptId && normalizeName(set.name) === normalizeName(name))
 
-            const trimmedName = nextName.trim()
-            if (!trimmedName) {
-                setSetError(t('errors.missingSetName'))
-                return { ok: false, name: currentSet.name }
-            }
+    const saveError = (nextError: unknown) => nextError instanceof ApiError && nextError.status === 409
+        ? t('errors.nameExists')
+        : errorMessage(nextError, t('errors.saveFailed'))
 
-            if (isSetNameDuplicate(trimmedName, id)) {
-                setSetError(t('errors.setNameExists'))
-                return { ok: false, name: currentSet.name }
-            }
-
-            if (trimmedName === currentSet.name) {
-                setSetError(null)
-                return { ok: true, name: currentSet.name }
-            }
-
-            updateSetLocal(id, { name: trimmedName })
-            try {
-                await aiApi.updateModelSet(id, { name: trimmedName })
-                setSetError(null)
-                dispatchModelSetsChangedEvent()
-                return { ok: true, name: trimmedName }
-            } catch (error) {
-                updateSetLocal(id, { name: currentSet.name })
-                if (error instanceof ApiError) {
-                    if (error.status === 409) {
-                        setSetError(t('errors.setNameExists'))
-                    } else if (error.status === 400) {
-                        setSetError(t('errors.missingSetName'))
-                    } else {
-                        setSetError(error.message)
-                    }
-                } else {
-                    setSetError(error instanceof Error ? error.message : String(error))
-                }
-                return { ok: false, name: currentSet.name }
-            }
-        },
-        [isSetNameDuplicate, sets, t, updateSetLocal]
-    )
-
-    const removeSet = async (id: string) => {
-        removeSetLocal(id)
+    const createSet = async (event: FormEvent) => {
+        event.preventDefault()
+        const name = newName.trim()
+        if (!name) return
+        if (nameTaken(name)) return setError(t('errors.nameExists'))
+        setCreating(true)
         try {
-            await aiApi.deleteModelSet(id)
+            const { set } = await aiApi.createModelSet({ name })
+            onSetsChange((current) => [...current, set])
+            setNewName('')
+            setError(null)
             dispatchModelSetsChangedEvent()
-        } catch {
-            // ignore
+        } catch (nextError) {
+            setError(saveError(nextError))
+        } finally {
+            setCreating(false)
         }
     }
 
-    const setMembers = (setId: string, members: ModelSetMember[]) => {
-        setSetMembersLocal(setId, members)
-        aiApi
-            .setModelSetMembers(
-                setId,
-                members.map((member) => ({ groupId: member.groupId }))
-            )
-            .then(() => dispatchModelSetsChangedEvent())
-            .catch(() => {})
-    }
-
-    const collisionDetectionStrategy = useCallback(
-        (args: Parameters<typeof pointerWithin>[0]) => {
-            const pointerCollisions = pointerWithin(args)
-            if (pointerCollisions.length > 0) {
-                return pointerCollisions
-            }
-
-            if (!args.pointerCoordinates) {
-                return closestCenter(args)
-            }
-
-            return []
-        },
-        []
-    )
-
-    const handleAddSet = async () => {
-        setSetError(null)
-
-        const name = newSetName.trim()
+    /** Resolves to the name the set has afterwards. */
+    const renameSet = async (set: ModelSet, nextName: string) => {
+        const name = nextName.trim()
+        if (name === set.name) return set.name
         if (!name) {
-            setSetError(t('errors.missingSetName'))
-            return
+            setError(t('errors.missingName'))
+            return set.name
         }
-
-        if (isSetNameDuplicate(name)) {
-            setSetError(t('errors.setNameExists'))
-            return
+        if (nameTaken(name, set.id)) {
+            setError(t('errors.nameExists'))
+            return set.name
         }
-
-        setNewSetName('')
-
         try {
-            const data = await aiApi.createModelSet({ name })
-            addSet(data.set)
+            await aiApi.renameModelSet(set.id, name)
+            onSetsChange((current) => current.map((item) => item.id === set.id ? { ...item, name } : item))
+            setError(null)
             dispatchModelSetsChangedEvent()
-        } catch (error) {
-            console.error('Failed to create model set:', error)
-            if (error instanceof ApiError && error.status === 409) {
-                setSetError(t('errors.setNameExists'))
-                return
-            }
-            if (error instanceof ApiError && error.status === 400) {
-                setSetError(t('errors.missingSetName'))
-                return
-            }
-            setSetError(error instanceof Error ? error.message : String(error))
+            return name
+        } catch (nextError) {
+            setError(saveError(nextError))
+            return set.name
         }
     }
 
-    const handleDragStart = (event: DragStartEvent) => {
-        const data = event.active.data.current as DragItemData | undefined
-        setActiveDragItem(data || null)
-    }
-
-    const handleDragCancel = () => {
-        setActiveDragItem(null)
-    }
-
-    const handleDragEnd = async (event: DragEndEvent) => {
-        const { active, over } = event
-        setActiveDragItem(null)
-
-        if (!over) return
-
-        const activeData = active.data.current as DragItemData | undefined
-        if (!activeData) return
-
-        const overId = String(over.id)
-        const targetSetId = resolveSetId(overId)
-        if (!targetSetId) return
-
-        const targetSet = sets.find((setItem) => setItem.id === targetSetId)
-        if (!targetSet) return
-
-        const insertIndex = resolveInsertIndex(overId, targetSet)
-
-        if (activeData.type === 'model-group') {
-            if (targetSet.members.some((member) => member.groupId === activeData.groupId)) return
-            const nextMembers = [...targetSet.members]
-            nextMembers.splice(insertIndex, 0, { id: createId(), groupId: activeData.groupId })
-            setMembers(targetSetId, nextMembers)
-            return
-        }
-
-        if (activeData.type === 'member') {
-            const sourceSetId = activeData.setId
-            if (!sourceSetId) return
-
-            const sourceSet = sets.find((setItem) => setItem.id === sourceSetId)
-            if (!sourceSet) return
-
-            const memberGroupId = activeData.groupId
-            const activeIndex = sourceSet.members.findIndex((member) => member.groupId === memberGroupId)
-            if (activeIndex === -1) return
-
-            if (sourceSetId === targetSetId) {
-                const overGroupId = parseMemberGroupId(overId)
-                const overIndex = overGroupId
-                    ? targetSet.members.findIndex((member) => member.groupId === overGroupId)
-                    : -1
-                if (overIndex === -1 || overIndex === activeIndex) return
-                const reordered = arrayMove(targetSet.members, activeIndex, overIndex)
-                setMembers(targetSetId, reordered)
-                return
-            }
-
-            const nextSourceMembers = sourceSet.members.filter((member) => member.groupId !== memberGroupId)
-            if (targetSet.members.some((member) => member.groupId === memberGroupId)) {
-                setMembers(sourceSetId, nextSourceMembers)
-                return
-            }
-
-            const nextTargetMembers = [...targetSet.members]
-            nextTargetMembers.splice(insertIndex, 0, { id: createId(), groupId: memberGroupId })
-
-            setSetMembersLocal(sourceSetId, nextSourceMembers)
-            setSetMembersLocal(targetSetId, nextTargetMembers)
-            Promise.all([
-                aiApi.setModelSetMembers(
-                    sourceSetId,
-                    nextSourceMembers.map((member) => ({ groupId: member.groupId }))
-                ),
-                aiApi.setModelSetMembers(
-                    targetSetId,
-                    nextTargetMembers.map((member) => ({ groupId: member.groupId }))
-                ),
-            ])
-                .then(() => dispatchModelSetsChangedEvent())
-                .catch(() => {})
+    const deleteSet = async (set: ModelSet) => {
+        if (!window.confirm(t('confirmDelete', { name: set.name }))) return
+        try {
+            await aiApi.deleteModelSet(set.id)
+            onSetsChange((current) => current.filter((item) => item.id !== set.id))
+            setError(null)
+            dispatchModelSetsChangedEvent()
+        } catch (nextError) {
+            setError(errorMessage(nextError, t('errors.saveFailed')))
         }
     }
 
-    const dragOverlayLabel = useMemo(() => {
-        if (!activeDragItem) return null
-        const group = groupMap.get(activeDragItem.groupId)
-        return activeDragItem.label || group?.name || t('dragPreview')
-    }, [activeDragItem, groupMap, t])
+    /** Shown at once; put back if the server refuses. */
+    const saveMembers = async (setId: string, members: ModelRef[]) => {
+        const previous = sets.find((set) => set.id === setId)?.members
+        const replace = (next: ModelRef[]) => onSetsChange((current) => current.map((set) => set.id === setId ? { ...set, members: next } : set))
+        replace(members)
+        try {
+            await aiApi.setModelSetMembers(setId, members)
+            setError(null)
+            dispatchModelSetsChangedEvent()
+        } catch (nextError) {
+            if (previous) replace(previous)
+            setError(errorMessage(nextError, t('errors.saveFailed')))
+        }
+    }
 
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle>{t('modelSetsTitle')}</CardTitle>
-                <CardDescription>{t('modelSetsDescription')}</CardDescription>
+        <Card className="min-w-0 gap-3">
+            <CardHeader className="pb-1.5">
+                <CardTitle>{t('title')}</CardTitle>
+                <p className="text-sm text-muted-foreground">{t('description')}</p>
             </CardHeader>
-            <CardContent className="space-y-6">
-                <div className="flex flex-wrap items-center gap-2">
+            <CardContent className="space-y-4">
+                <form className="flex flex-wrap gap-2" onSubmit={(event) => void createSet(event)}>
                     <Input
-                        value={newSetName}
-                        onChange={(event) => {
-                            setNewSetName(event.target.value)
-                            if (setError) setSetError(null)
-                        }}
-                        placeholder={t('setNamePlaceholder')}
-                        className="max-w-xs"
+                        value={newName}
+                        autoComplete="off"
+                        placeholder={t('namePlaceholder')}
+                        aria-label={t('namePlaceholder')}
+                        className="min-w-[11rem] flex-1 sm:max-w-xs"
+                        onChange={(event) => setNewName(event.target.value)}
                     />
-                    <Button variant="outline" onClick={handleAddSet} disabled={!canAddSet}>
-                        <Plus className="h-4 w-4" />
-                        {t('addSet')}
+                    <Button type="submit" variant="outline" disabled={creating || !newName.trim()}>
+                        {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                        {t('create')}
                     </Button>
-                </div>
-                {setError && <div className="text-xs text-destructive">{setError}</div>}
+                </form>
+                {error && <div className="text-sm text-destructive">{error}</div>}
 
-                <DndContext
-                    sensors={sensors}
-                    collisionDetection={collisionDetectionStrategy}
-                    autoScroll
-                    onDragStart={handleDragStart}
-                    onDragCancel={handleDragCancel}
-                    onDragEnd={handleDragEnd}
-                >
-                    <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
-                        <div className="space-y-3">
-                            <div className="text-sm font-semibold">{t('availableGroupsTitle')}</div>
-                            <div className="rounded-lg border border-muted">
-                                <ScrollArea className="h-[360px]">
-                                    <div className="p-3 space-y-2">
-                                        {groups.length === 0 ? (
-                                            <div className="text-xs text-muted-foreground">{t('noModelGroups')}</div>
-                                        ) : (
-                                            groups.map((group) => (
-                                                <AvailableGroupItem
-                                                    key={group.id}
-                                                    groupId={group.id}
-                                                    group={group}
-                                                    label={group.name}
-                                                />
-                                            ))
-                                        )}
-                                    </div>
-                                </ScrollArea>
-                            </div>
-                        </div>
-
-                        <div className="space-y-4">
-                            {sets.map((setItem) => (
-                                <ModelSetCard
-                                    key={setItem.id}
-                                    setItem={setItem}
-                                    groups={groups}
-                                    onRenameSet={renameSet}
-                                    onRemoveSet={removeSet}
-                                    onSetMembers={setMembers}
-                                />
-                            ))}
-                        </div>
+                {sets.length === 0 ? (
+                    <div className="text-sm text-muted-foreground">{t('empty')}</div>
+                ) : (
+                    <div className="space-y-3">
+                        {sets.map((set) => (
+                            <ModelSetItem
+                                key={set.id}
+                                set={set}
+                                members={set.members.map(viewMember)}
+                                onRename={(name) => renameSet(set, name)}
+                                onDelete={() => void deleteSet(set)}
+                                onMembersChange={(members) => void saveMembers(set.id, members)}
+                                onAddModels={() => setAdding(set)}
+                            />
+                        ))}
                     </div>
-
-                    {typeof document === 'undefined'
-                        ? null
-                        : createPortal(
-                            <DragOverlay>
-                                {dragOverlayLabel ? (
-                                    <div className="pointer-events-none rounded-md border bg-background px-3 py-2 text-xs shadow-xl flex items-center gap-2 z-[9999]">
-                                        <GripVertical className="h-3 w-3 text-muted-foreground" />
-                                        <span className="max-w-[220px] truncate">{dragOverlayLabel}</span>
-                                    </div>
-                                ) : null}
-                            </DragOverlay>,
-                            document.body
-                        )}
-                </DndContext>
+                )}
             </CardContent>
+            {adding && (
+                <AddModelsDialog
+                    key={adding.id}
+                    set={adding}
+                    options={options}
+                    onClose={() => setAdding(null)}
+                    onAdd={(refs) => {
+                        const members = sets.find((set) => set.id === adding.id)?.members ?? adding.members
+                        setAdding(null)
+                        void saveMembers(adding.id, [...members, ...refs])
+                    }}
+                />
+            )}
         </Card>
     )
 }
 
-function resolveSetId(overId: string) {
-    if (overId.startsWith('set-')) {
-        return overId.replace('set-', '')
-    }
-    if (overId.startsWith('member-')) {
-        return parseMemberSetId(overId)
-    }
-    return null
-}
-
-function parseMemberSetId(value: string) {
-    const segments = value.split('-')
-    return segments.length >= 3 ? segments[1] : null
-}
-
-function parseMemberGroupId(value: string) {
-    if (!value.startsWith('member-')) return null
-    const segments = value.split('-')
-    return segments.length >= 3 ? segments[2] : null
-}
-
-function resolveInsertIndex(overId: string, setItem: ModelSet) {
-    if (overId.startsWith('set-')) {
-        return setItem.members.length
-    }
-    const groupId = parseMemberGroupId(overId)
-    if (!groupId) return setItem.members.length
-    const index = setItem.members.findIndex((member) => member.groupId === groupId)
-    return index === -1 ? setItem.members.length : index
-}
-
-function AvailableGroupItem({ groupId, group, label }: { groupId: string; group?: ModelGroup | null; label: string }) {
-    const { attributes, listeners, setNodeRef, isDragging, transform } = useDraggable({
-        id: `group-${groupId}`,
-        data: {
-            type: 'model-group',
-            groupId,
-            label,
-        } satisfies DragItemData,
-    })
-
-    const style = transform
-        ? { transform: `translate3d(${Math.round(transform.x)}px, ${Math.round(transform.y)}px, 0)` }
-        : undefined
-
-    return (
-        <div
-            ref={setNodeRef}
-            {...attributes}
-            {...listeners}
-            style={style}
-            className={cn(
-                'flex items-center gap-2 rounded-md border border-muted px-2 py-1 text-xs cursor-grab bg-background',
-                isDragging && 'opacity-0'
-            )}
-        >
-            <GripVertical className="h-3 w-3 text-muted-foreground" />
-            <ModelGroupLogoIcon group={group} fallbackLabel={label} />
-            <span className="truncate">{label}</span>
-        </div>
-    )
-}
-
-function ModelSetCard({
-    setItem,
-    groups,
-    onRenameSet,
-    onRemoveSet,
-    onSetMembers,
-}: {
-    setItem: ModelSet
-    groups: ModelGroup[]
-    onRenameSet: (id: string, name: string) => Promise<RenameSetResult>
-    onRemoveSet: (id: string) => void
-    onSetMembers: (setId: string, members: ModelSetMember[]) => void
+function ModelSetItem({ set, members, onRename, onDelete, onMembersChange, onAddModels }: {
+    set: ModelSet
+    /** The set's members in order, one view per member. */
+    members: MemberView[]
+    onRename: (name: string) => Promise<string>
+    onDelete: () => void
+    onMembersChange: (members: ModelRef[]) => void
+    onAddModels: () => void
 }) {
-    const t = useTranslations('settings.ai')
-    const [collapsed, setCollapsed] = useState(true)
-    const [nameDraft, setNameDraft] = useState(setItem.name)
-    const [isEditingName, setIsEditingName] = useState(false)
+    const t = useTranslations('settings.usage.sets')
+    // The typed name while the field has focus; null shows the saved name.
+    const [draftName, setDraftName] = useState<string | null>(null)
+    const sensors = useSensors(
+        useSensor(PointerSensor),
+        useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    )
+    const keys = members.map((member) => member.key)
 
-    const visibleMembers = groups.length === 0
-        ? setItem.members
-        : setItem.members.filter((member) => groups.some((group) => group.id === member.groupId))
-    const memberIds = visibleMembers.map((member) => `member-${setItem.id}-${member.groupId}`)
-
-    const commitNameDraft = async () => {
-        const result = await onRenameSet(setItem.id, nameDraft)
-        setNameDraft(result.name)
-        setIsEditingName(false)
+    const commitName = async () => {
+        if (draftName === null) return
+        await onRename(draftName)
+        setDraftName(null)
     }
 
-    const removeMember = (groupId: string) => {
-        onSetMembers(
-            setItem.id,
-            setItem.members.filter((member) => member.groupId !== groupId)
-        )
+    const reorder = ({ active, over }: DragEndEvent) => {
+        if (!over || active.id === over.id) return
+        const from = keys.indexOf(String(active.id))
+        const to = keys.indexOf(String(over.id))
+        if (from < 0 || to < 0) return
+        onMembersChange(arrayMove(set.members, from, to))
     }
-
-    const { setNodeRef, isOver } = useDroppable({ id: `set-${setItem.id}` })
 
     return (
-        <div
-            ref={setNodeRef}
-            className={cn(
-                'rounded-lg border border-muted p-4 space-y-4',
-                isOver && 'border-primary/60'
-            )}
-        >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setCollapsed(!collapsed)}
-                            className="text-muted-foreground hover:text-foreground"
-                            aria-label={collapsed ? t('expandSet') : t('collapseSet')}
-                        >
-                            {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                        </button>
-                        {setItem.fixed ? (
-                            <div className="text-sm font-semibold">{setItem.name}</div>
-                        ) : (
-                            <Input
-                                value={isEditingName ? nameDraft : setItem.name}
-                                onFocus={() => {
-                                    setIsEditingName(true)
-                                    setNameDraft(setItem.name)
-                                }}
-                                onChange={(event) => setNameDraft(event.target.value)}
-                                onBlur={() => {
-                                    void commitNameDraft()
-                                }}
-                                onKeyDown={(event) => {
-                                    if (event.key === 'Enter') {
-                                        event.preventDefault()
-                                        event.currentTarget.blur()
-                                    }
-                                }}
-                                className="max-w-xs"
-                            />
-                        )}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                        {t('setOrderHint')} · {t('setSummary', { count: visibleMembers.length })}
-                    </div>
-                </div>
-
-                {!setItem.fixed && (
-                    <Button variant="ghost" size="icon" onClick={() => onRemoveSet(setItem.id)}>
-                        <Trash2 className="h-4 w-4 text-muted-foreground" />
-                        <span className="sr-only">{t('deleteSet')}</span>
+        <div className="space-y-3 rounded-lg border p-3">
+            <div className="flex flex-wrap items-center gap-2">
+                <Input
+                    value={draftName ?? set.name}
+                    autoComplete="off"
+                    aria-label={t('name')}
+                    className="h-8 min-w-0 flex-1 font-medium sm:max-w-xs"
+                    onFocus={() => setDraftName(set.name)}
+                    onChange={(event) => setDraftName(event.target.value)}
+                    onBlur={() => void commitName()}
+                    onKeyDown={(event) => {
+                        if (event.key !== 'Enter') return
+                        event.preventDefault()
+                        event.currentTarget.blur()
+                    }}
+                />
+                <span className="text-xs text-muted-foreground">{t('memberCount', { count: set.members.length })}</span>
+                <div className="ml-auto flex items-center gap-1">
+                    <Button type="button" size="sm" variant="outline" onClick={onAddModels}>
+                        <Plus className="h-4 w-4" />{t('addModels')}
                     </Button>
-                )}
-            </div>
-
-            {collapsed ? (
-                <div className="rounded-md border border-dashed border-muted px-3 py-3 text-xs text-muted-foreground">
-                    {visibleMembers.length === 0 ? t('emptySet') : t('collapsedMembersHint', { count: visibleMembers.length })}
+                    <Button type="button" size="icon-sm" variant="ghost" className="text-muted-foreground" aria-label={t('delete')} title={t('delete')} onClick={onDelete}>
+                        <Trash2 className="h-4 w-4" />
+                    </Button>
                 </div>
+            </div>
+            {members.length === 0 ? (
+                <div className="rounded-md border border-dashed px-3 py-3 text-xs text-muted-foreground">{t('noMembers')}</div>
             ) : (
-                <SortableContext items={memberIds} strategy={verticalListSortingStrategy}>
-                    <div className="space-y-2">
-                        {visibleMembers.length === 0 ? (
-                            <div className="rounded-md border border-dashed border-muted px-3 py-3 text-xs text-muted-foreground">
-                                {t('emptySet')}
-                            </div>
-                        ) : (
-                            visibleMembers.map((member) => {
-                                const group = groups.find((item) => item.id === member.groupId)
-                                return (
-                                    <SetMemberItem
-                                        key={`member-${setItem.id}-${member.groupId}`}
-                                        setId={setItem.id}
-                                        groupId={member.groupId}
-                                        group={group}
-                                        label={group?.name || member.groupId}
-                                        onRemove={() => removeMember(member.groupId)}
-                                    />
-                                )
-                            })
-                        )}
-                    </div>
-                </SortableContext>
+                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder}>
+                    <SortableContext items={keys} strategy={verticalListSortingStrategy}>
+                        <div className="space-y-1.5">
+                            {members.map((member) => (
+                                <SetMemberRow
+                                    key={member.key}
+                                    member={member}
+                                    onRemove={() => onMembersChange(set.members.filter((ref) => !sameModelRef(ref, member.ref)))}
+                                />
+                            ))}
+                        </div>
+                    </SortableContext>
+                </DndContext>
             )}
         </div>
     )
 }
 
-function SetMemberItem({
-    setId,
-    groupId,
-    group,
-    label,
-    onRemove,
-}: {
-    setId: string
-    groupId: string
-    group?: ModelGroup | null
-    label: string
-    onRemove: () => void
-}) {
-    const t = useTranslations('settings.ai')
-    const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-        id: `member-${setId}-${groupId}`,
-        data: {
-            type: 'member',
-            setId,
-            groupId,
-        } satisfies DragItemData,
+function SetMemberRow({ member, onRemove }: { member: MemberView; onRemove: () => void }) {
+    const t = useTranslations('settings.usage.sets')
+    const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+        id: member.key,
+        data: { ref: member.ref },
     })
 
-    const style = {
-        transform: CSS.Transform.toString(transform),
-        transition,
-    }
     return (
         <div
             ref={setNodeRef}
-            style={style}
+            style={{ transform: CSS.Transform.toString(transform), transition }}
             className={cn(
-                'flex items-center justify-between rounded-md border border-muted bg-background px-3 py-2 text-xs',
-                isDragging && 'opacity-50'
+                'flex min-h-9 items-center gap-2 rounded-md border bg-background px-1.5 py-1 text-sm max-md:min-h-11',
+                isDragging && 'relative z-10 shadow-md'
             )}
         >
-            <div className="flex items-center gap-2 min-w-0">
-                <button
-                    type="button"
-                    {...attributes}
-                    {...listeners}
-                    className="cursor-grab text-muted-foreground hover:text-foreground"
-                    aria-label={t('dragPreview')}
-                >
-                    <GripVertical className="h-3 w-3" />
-                </button>
-                <ModelGroupLogoIcon group={group} fallbackLabel={label} />
-                <span className="truncate">{label}</span>
-            </div>
-            <Button variant="ghost" size="sm" onClick={onRemove}>
-                {t('removeMember')}
+            <button
+                type="button"
+                ref={setActivatorNodeRef}
+                {...attributes}
+                {...listeners}
+                className="flex h-7 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                aria-label={t('dragHandle', { model: member.label })}
+            >
+                <GripVertical className="h-4 w-4" />
+            </button>
+            <span className={cn('flex min-w-0 flex-1 items-center gap-2', member.status !== 'ok' && 'opacity-60')}>
+                <ModelIcon modelId={member.ref.modelId} providerType={member.providerType} label={member.name} />
+                <span className="min-w-0 break-words md:truncate">{member.label}</span>
+            </span>
+            {member.status !== 'ok' && <span className="shrink-0 text-xs text-muted-foreground">{t(`reasons.${member.status}`)}</span>}
+            <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                className="shrink-0 text-muted-foreground"
+                aria-label={t('removeMember', { model: member.label })}
+                title={t('removeMember', { model: member.label })}
+                onClick={onRemove}
+            >
+                <X className="h-4 w-4" />
             </Button>
         </div>
+    )
+}
+
+/** Tick models to append to a set; the set's own members are listed ticked and locked. */
+function AddModelsDialog({ set, options, onClose, onAdd }: {
+    set: ModelSet
+    options: ModelOption[]
+    onClose: () => void
+    onAdd: (refs: ModelRef[]) => void
+}) {
+    const t = useTranslations('settings.usage.sets')
+    const tCommon = useTranslations('common')
+    const [picked, setPicked] = useState<string[]>([])
+    const memberKeys = useMemo(() => set.members.map(modelRefKey), [set])
+    const selectedKeys = useMemo(() => [...memberKeys, ...picked], [memberKeys, picked])
+
+    const add = () => {
+        const byKey = new Map(options.map((option) => [option.key, option]))
+        onAdd(picked.flatMap((key) => {
+            const option = byKey.get(key)
+            return option ? [{ connectionId: option.connectionId, modelId: option.modelId }] : []
+        }))
+    }
+
+    return (
+        <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+            <DialogContent className="sm:max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>{t('addModelsTitle', { name: set.name })}</DialogTitle>
+                    <DialogDescription>{t('addModelsHint')}</DialogDescription>
+                </DialogHeader>
+                <ModelChecklist
+                    options={options}
+                    selectedKeys={selectedKeys}
+                    disabledKeys={memberKeys}
+                    onChange={(keys) => {
+                        const members = new Set(memberKeys)
+                        setPicked(keys.filter((key) => !members.has(key)))
+                    }}
+                    emptyText={t('noModels')}
+                />
+                <DialogFooter>
+                    <Button type="button" variant="outline" onClick={onClose}>{tCommon('cancel')}</Button>
+                    <Button type="button" onClick={add} disabled={picked.length === 0}>
+                        <Plus className="h-4 w-4" />{t('addPicked', { count: picked.length })}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     )
 }

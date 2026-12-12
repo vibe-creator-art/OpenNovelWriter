@@ -4,28 +4,21 @@ import { getCurrentUser } from '@/lib/auth'
 import { normalizePromptAgentCallMode, normalizePromptCategory } from '@/lib/prompts'
 import { normalizePromptInputs } from '@/lib/prompt-inputs'
 import { recordRevisionHistory, safeParseRevisionHistoryJson } from '@/lib/revision-history'
-import { getPromptApiErrorDetail, getPromptPrimaryMessageContent, normalizeIncomingMessages, normalizeStoredMessages, toPromptDto } from '@/lib/server/prompt-helpers'
+import {
+    getPromptApiErrorDetail,
+    getPromptPrimaryMessageContent,
+    normalizeIncomingMessages,
+    normalizeStoredMessages,
+    parsePromptModelRefsInput,
+    parsePromptModelSetIdsInput,
+    toPromptDto,
+} from '@/lib/server/prompt-helpers'
+import { keepOwnedModelRefs } from '@/lib/server/prompt-model-binding-sync'
 import { loadPromptNameKeys, toPromptNameKey } from '@/lib/server/prompt-names'
 import { isPresetAuthoringEnabled } from '@/lib/preset-authoring'
 
 interface RouteParams {
     params: Promise<{ id: string }>
-}
-
-function normalizeStringIdList(value: unknown) {
-    if (value === undefined) return undefined
-    if (!Array.isArray(value)) return null
-
-    const seen = new Set<string>()
-    const result: string[] = []
-    for (const item of value) {
-        if (typeof item !== 'string') continue
-        const trimmed = item.trim()
-        if (!trimmed || seen.has(trimmed)) continue
-        seen.add(trimmed)
-        result.push(trimmed)
-    }
-    return result
 }
 
 export async function GET(request: NextRequest, { params }: RouteParams) {
@@ -98,8 +91,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
         const sortOrder = typeof body?.sortOrder === 'number' ? body.sortOrder : undefined
         const inputsRaw = body?.inputs
         const isNsfw = body?.isNsfw
-        const modelGroupIds = normalizeStringIdList(body?.modelGroupIds)
-        const modelSetIds = normalizeStringIdList(body?.modelSetIds)
+        const modelRefs = parsePromptModelRefsInput(body?.modelRefs)
+        const modelSetIds = parsePromptModelSetIdsInput(body?.modelSetIds)
         const hasAgentCallMode = body?.agentCallMode !== undefined
         const agentCallMode = normalizePromptAgentCallMode(body?.agentCallMode)
 
@@ -115,8 +108,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
         if (isNsfw !== undefined && typeof isNsfw !== 'boolean') {
             return NextResponse.json({ detail: 'Invalid isNsfw' }, { status: 400 })
         }
-        if (modelGroupIds === null) {
-            return NextResponse.json({ detail: 'Invalid modelGroupIds' }, { status: 400 })
+        if (modelRefs === null) {
+            return NextResponse.json({ detail: 'Invalid modelRefs' }, { status: 400 })
         }
         if (modelSetIds === null) {
             return NextResponse.json({ detail: 'Invalid modelSetIds' }, { status: 400 })
@@ -150,8 +143,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
         if (inputsRaw !== undefined) {
             updateData.inputsJson = JSON.stringify(normalizePromptInputs(inputsRaw))
         }
-        if (modelGroupIds !== undefined) {
-            updateData.modelGroupIdsJson = JSON.stringify(modelGroupIds)
+        if (modelRefs !== undefined) {
+            updateData.modelRefsJson = JSON.stringify(await keepOwnedModelRefs(user.userId, modelRefs))
         }
         if (modelSetIds !== undefined) {
             updateData.modelSetIdsJson = JSON.stringify(modelSetIds)

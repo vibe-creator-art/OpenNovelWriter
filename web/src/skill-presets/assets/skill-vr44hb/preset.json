@@ -3,11 +3,11 @@
   "version": 1,
   "metadata": {
     "presetId": "skill-vr44hb",
-    "name": "预设-场景续写",
+    "name": "预设-章节续写",
     "description": "用户提供续写面板 ID 并交代后续任务时，检查面板提示词、生成或修改草稿",
-    "revision": 1.5,
+    "revision": 1.9,
     "enabled": true,
-    "exportedAt": "2026-06-20T08:49:24.759Z"
+    "exportedAt": "2026-12-11T12:00:00.000Z"
   },
   "entrySkill": "skill",
   "skills": [

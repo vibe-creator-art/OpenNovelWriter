@@ -1,3 +1,4 @@
+import type { ModelRef } from '@/lib/model-refs'
 import type { ContentSelectionTarget, PromptInputDefinition, PromptInputValue } from '@/lib/prompt-inputs'
 
 export type ContinuationInputs = {
@@ -15,7 +16,8 @@ export type ContinuationPromptSnapshot = {
     inputValues: Record<string, PromptInputValue>
     termIds: string[]
     messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
-    modelGroupIds: string[]
+    /** The prompt's bound models, the one selected in the panel first. */
+    modelRefs: ModelRef[]
     missingInputs: string[]
 }
 
@@ -34,6 +36,7 @@ export function continuationInputsFromValues(definitions: PromptInputDefinition[
     return result
 }
 
+/** The messages as the engine rendered them; one that rendered to nothing is left out, as the panel leaves it out. */
 export function continuationConversationMarkdown(messages: Array<{ role: string; content: string }>) {
-    return messages.filter((message) => message.content.trim()).map((message) => `## ${message.role}\n\n${message.content.trim()}`).join('\n\n') + '\n'
+    return messages.filter((message) => message.content).map((message) => `## ${message.role}\n\n${message.content}`).join('\n\n') + '\n'
 }

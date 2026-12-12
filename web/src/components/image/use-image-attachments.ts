@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { uploadApi } from '@/lib/api'
 
 /**
- * Composer image attachments shared by the chat and Codex panels.
+ * Composer image attachments for the Agent panel.
  *
  * Files arrive via paste / drag-drop / file picker, upload immediately through
  * `uploadApi.image` (each becomes a managed `/uploads/...` URL), and show as a

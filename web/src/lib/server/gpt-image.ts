@@ -1,11 +1,10 @@
 import fs from 'fs/promises'
 import path from 'path'
 
-import { getCodexSessionWorkspacePath } from '@/lib/server/codex-session-workspace'
-import {
-    resolveGptImageProvider,
-    type GptImageProvider,
-} from '@/lib/server/gpt-image-connection'
+import { getPrismaClient } from '@/lib/db'
+import { generateChatGptImage, selectChatGptConnection } from '@/lib/server/agent/chatgpt-backend'
+import { getAgentSessionWorkspacePath } from '@/lib/server/agent-session-workspace'
+import { resolveModelPurpose } from '@/lib/server/model-purposes'
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 1_800_000
 const MAX_BATCH_IMAGES = 64
@@ -56,16 +55,47 @@ type ResolvedImageJob = Omit<ImageJob, 'images' | 'mask'> & {
     mask: ResolvedImageSource | null
 }
 
+export type ImageBackendChoice = 'auto' | 'chatgpt' | 'api'
+
+/** The image model picked under Settings > Model usage: an OpenAI-style `/images` endpoint. */
+export type ImageApiProvider = {
+    apiKey: string
+    baseUrl: string
+    modelId: string
+}
+
+/** One image service: the user's ChatGPT subscription, or the image model's API (plan §5.5). */
+export type ImageBackend = {
+    kind: 'chatgpt' | 'api'
+    /** Shown in the gallery. */
+    model: string
+    request(job: ResolvedImageJob, prompt: string, signal?: AbortSignal): Promise<BackendImage[]>
+}
+
+type BackendImage = {
+    bytes: Buffer
+    revisedPrompt: string | null
+    /** Quality the service reports it used; null when it does not say. */
+    quality: string | null
+}
+
 export type GeneratedImageArtifact = {
     ok: true
     ref: string
     suggestedLink: string
+    backend: ImageBackend['kind']
     imageCount: number
     manifestPath: string
-    items: Array<{ id: string; label: string; ref: string }>
+    /** size: the saved image's real dimensions, which may differ from the request. */
+    items: Array<{ id: string; label: string; ref: string; size: string | null; quality: string | null }>
+    /** Batch items the image service failed on; the other items are saved. */
+    failed?: Array<{ id: string; label: string; error: string }>
+    notes: string[]
 }
 
-type GenerateCodexImageArtifactsInput = {
+export type GeneratedImageOutput = { id: string; bytes: Buffer; mimeType: string }
+
+type GenerateImageArtifactsInput = {
     ownerId: string
     sessionId: string
     directoryPath: string
@@ -134,32 +164,112 @@ export function validateGptImageSize(value: unknown): string {
     return size
 }
 
-export async function generateCodexImageArtifacts(
-    input: GenerateCodexImageArtifactsInput
-): Promise<GeneratedImageArtifact> {
-    const provider = await resolveGptImageProvider(input.ownerId)
-    return generateCodexImageArtifactsWithProvider(input, provider)
+/**
+ * The backend for a generate_images call. auto: the ChatGPT subscription when a ChatGPT connection
+ * is signed in (the session's own connection first), else the image model picked under Settings >
+ * Model usage. Neither a mask nor a size changes the choice; nothing falls back silently.
+ */
+export async function resolveImageBackend(input: { ownerId: string; sessionId: string; backend: ImageBackendChoice }): Promise<ImageBackend> {
+    if (input.backend !== 'api') {
+        const session = await getPrismaClient({ ensureModel: 'agentSession' }).agentSession.findFirst({
+            where: { id: input.sessionId, ownerId: input.ownerId },
+            select: { connectionId: true },
+        })
+        const connection = await selectChatGptConnection(input.ownerId, session?.connectionId)
+        if (connection) return createChatGptImageBackend(input.ownerId, connection.id)
+        if (input.backend === 'chatgpt') {
+            throw new Error('No ChatGPT connection is signed in. Sign in under Settings > Connections, or use backend "api".')
+        }
+    }
+    // A picked model whose connection can no longer serve images throws here with its own message.
+    const image = await resolveModelPurpose(getPrismaClient({ ensureModel: 'modelPurpose' }), input.ownerId, 'image')
+    if (image) return createApiImageBackend({ apiKey: image.apiKey, baseUrl: image.baseUrl, modelId: image.modelId })
+    throw new Error(input.backend === 'api'
+        ? 'No image model is configured. Choose an image model under Settings > Model usage.'
+        : 'No image service is available. Sign in to a ChatGPT connection under Settings > Connections, or choose an image model under Settings > Model usage.')
 }
 
-export async function generateCodexImageArtifactsWithProvider(
-    input: GenerateCodexImageArtifactsInput,
-    provider: GptImageProvider
-): Promise<GeneratedImageArtifact> {
-    const { apiKey, baseUrl, modelId: model } = provider
+export function createApiImageBackend(provider: ImageApiProvider): ImageBackend {
+    return {
+        kind: 'api',
+        model: provider.modelId,
+        request: (job, prompt, signal) => requestImages({ ...provider, model: provider.modelId, job, prompt, signal }),
+    }
+}
+
+/** One request per image; the subscription backend makes one image per call (25–50 s each, V4). */
+export function createChatGptImageBackend(ownerId: string, connectionId: string): ImageBackend {
+    return {
+        kind: 'chatgpt',
+        model: 'ChatGPT',
+        async request(job, prompt, signal) {
+            const toUrl = (source: ResolvedImageSource) => {
+                if ('fileId' in source) {
+                    throw new Error('File IDs only work with the image API. Pass the image as a path or URL, or use backend "api".')
+                }
+                return imageSourceUrl(source)
+            }
+            const images = await Promise.all(job.images.map(toUrl))
+            const mask = job.mask ? await toUrl(job.mask) : null
+            const results: BackendImage[] = []
+            for (let index = 0; index < job.n; index += 1) {
+                const result = await generateChatGptImage({ ownerId, connectionId, signal }, {
+                    prompt,
+                    images,
+                    mask,
+                    size: job.size,
+                    quality: job.quality,
+                    background: job.background,
+                    outputFormat: job.outputFormat,
+                    outputCompression: job.outputCompression,
+                    moderation: job.moderation,
+                    inputFidelity: job.inputFidelity,
+                })
+                results.push({ bytes: result.bytes, revisedPrompt: result.revisedPrompt, quality: result.quality })
+            }
+            return results
+        },
+    }
+}
+
+/**
+ * Generate a batch, save it under the session's artifacts/ with a gallery manifest, and return the saved images.
+ * Every item's inputs are checked before anything is generated. When the image service fails on some items,
+ * the others are still saved and the failures are listed; only a batch where every item failed is an error.
+ */
+export async function generateImageArtifacts(
+    input: GenerateImageArtifactsInput,
+    backend: ImageBackend
+): Promise<{ result: GeneratedImageArtifact; outputs: GeneratedImageOutput[] }> {
     const paths = await resolveOutputDirectory(input.ownerId, input.sessionId, input.directoryPath)
+    const jobs = []
+    for (const job of input.batch.items) jobs.push(await resolveJobInputs(job, paths.artifactsRoot))
     const tempDirectory = await fs.mkdtemp(path.join(paths.parent, `.${paths.name}-`))
     const manifestItems: JsonObject[] = []
+    const outputs: GeneratedImageOutput[] = []
+    const failed: Array<{ id: string; label: string; error: string }> = []
+    let usedMask = false
 
     try {
-        for (const job of input.batch.items) {
-            const resolved = await resolveJobInputs(job, paths.artifactsRoot)
+        for (const resolved of jobs) {
             const prompt = appendImageRoles(resolved.prompt, resolved.images)
-            const results = await requestImages({ apiKey, baseUrl, model, job: resolved, prompt, signal: input.signal })
+            let results
+            try {
+                results = await backend.request(resolved, prompt, input.signal)
+            } catch (error) {
+                if (input.signal?.aborted || jobs.length === 1) throw error
+                failed.push({ id: resolved.id, label: resolved.label, error: error instanceof Error ? error.message : String(error) })
+                continue
+            }
+            usedMask ||= resolved.mask !== null
             for (let index = 0; index < results.length; index += 1) {
                 const result = results[index]
+                const info = tryInspectImage(result.bytes)
+                const format = info?.format ?? resolved.outputFormat
                 const variantId = results.length === 1 ? resolved.id : `${resolved.id}-v${index + 1}`
-                const fileName = `${variantId}.${resolved.outputFormat}`
+                const fileName = `${variantId}.${format === 'jpeg' ? 'jpeg' : format}`
                 await fs.writeFile(path.join(tempDirectory, fileName), result.bytes)
+                outputs.push({ id: variantId, bytes: result.bytes, mimeType: `image/${format}` })
                 manifestItems.push({
                     id: variantId,
                     label: results.length === 1 ? resolved.label : `${resolved.label} ${index + 1}`,
@@ -167,8 +277,10 @@ export async function generateCodexImageArtifactsWithProvider(
                     prompt,
                     ...(result.revisedPrompt ? { revisedPrompt: result.revisedPrompt } : {}),
                     mode: resolved.images.length > 0 ? 'edit' : 'generate',
-                    size: resolved.size,
-                    quality: resolved.quality,
+                    requestedSize: resolved.size,
+                    size: info ? `${info.width}x${info.height}` : null,
+                    requestedQuality: resolved.quality,
+                    quality: result.quality,
                     references: resolved.images.map((image) => ({
                         ...imageSourceManifest(image),
                         ...(image.role ? { role: image.role } : {}),
@@ -177,10 +289,14 @@ export async function generateCodexImageArtifactsWithProvider(
                 })
             }
         }
+        if (manifestItems.length === 0) {
+            throw new Error(`Every image in the batch failed. First error (${failed[0].id}): ${failed[0].error}`)
+        }
 
         const manifest = {
             title: input.batch.title,
-            model,
+            backend: backend.kind,
+            model: backend.model,
             createdAt: new Date().toISOString(),
             items: manifestItems,
         }
@@ -194,20 +310,35 @@ export async function generateCodexImageArtifactsWithProvider(
     const manifestPath = toPosixPath(path.relative(paths.artifactsRoot, path.join(paths.target, 'manifest.json')))
     const ref = `image:${manifestPath}`
     const linkLabel = input.batch.title.replace(/[\[\]\r\n]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Generated images'
+    const notes = ['Sizes are what the image service produced and may differ from the request. That is expected: do not regenerate because of size.']
+    if (usedMask && backend.kind === 'chatgpt') {
+        notes.push('The ChatGPT image service does not follow masks strictly: areas outside the mask may have changed too.')
+    }
+    if (failed.length > 0) {
+        notes.push(`${failed.length} of ${jobs.length} items failed and were not saved; the others are saved here. To retry, request only the failed items with a new directoryPath.`)
+    }
     return {
-        ok: true,
-        ref,
-        suggestedLink: `[${linkLabel}](${ref})`,
-        imageCount: manifestItems.length,
-        manifestPath,
-        items: manifestItems.map((item) => {
-            const id = String(item.id)
-            return {
-                id,
-                label: String(item.label),
-                ref: `${ref}#${id}`,
-            }
-        }),
+        result: {
+            ok: true,
+            ref,
+            suggestedLink: `[${linkLabel}](${ref})`,
+            backend: backend.kind,
+            imageCount: manifestItems.length,
+            manifestPath,
+            items: manifestItems.map((item) => {
+                const id = String(item.id)
+                return {
+                    id,
+                    label: String(item.label),
+                    ref: `${ref}#${id}`,
+                    size: item.size as string | null,
+                    quality: (item.quality as string | null) ?? null,
+                }
+            }),
+            ...(failed.length > 0 ? { failed } : {}),
+            notes,
+        },
+        outputs,
     }
 }
 
@@ -337,7 +468,7 @@ async function resolveArtifactImagePath(artifactsRoot: string, rawPath: string) 
 
 async function resolveOutputDirectory(ownerId: string, sessionId: string, rawPath: string) {
     if (!path.isAbsolute(rawPath)) throw new Error('directoryPath must be an absolute path.')
-    const artifactsRoot = path.join(getCodexSessionWorkspacePath(ownerId, sessionId), 'artifacts')
+    const artifactsRoot = path.join(getAgentSessionWorkspacePath(ownerId, sessionId), 'artifacts')
     await fs.mkdir(artifactsRoot, { recursive: true })
     const realArtifactsRoot = await fs.realpath(artifactsRoot)
     const requestedTarget = path.resolve(rawPath)
@@ -345,7 +476,7 @@ async function resolveOutputDirectory(ownerId: string, sessionId: string, rawPat
     const unresolvedRelative = path.relative(path.resolve(artifactsRoot), requestedTarget)
     const relative = isContainedRelative(realRelative) ? realRelative : unresolvedRelative
     if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
-        throw new Error('directoryPath must be inside this Codex session artifacts directory.')
+        throw new Error('directoryPath must be inside this Agent session artifacts directory.')
     }
     const target = path.resolve(realArtifactsRoot, relative)
     const parent = path.dirname(target)
@@ -353,7 +484,7 @@ async function resolveOutputDirectory(ownerId: string, sessionId: string, rawPat
     const realParent = await fs.realpath(parent)
     const parentRelative = path.relative(realArtifactsRoot, realParent)
     if (parentRelative.startsWith('..') || path.isAbsolute(parentRelative)) {
-        throw new Error('directoryPath must be inside this Codex session artifacts directory.')
+        throw new Error('directoryPath must be inside this Agent session artifacts directory.')
     }
     const exists = await fs.lstat(target).then(() => true, () => false)
     if (exists) throw new Error('directoryPath already exists. Choose a new directory name.')
@@ -385,7 +516,8 @@ async function requestImages(input: {
         const response = input.job.images.length > 0
             ? await postImageEdit(input, controller.signal)
             : await postImageGeneration(input, controller.signal)
-        return await extractImageResults(response, controller.signal)
+        const quality = typeof response.quality === 'string' ? response.quality : null
+        return (await extractImageResults(response, controller.signal)).map((image) => ({ ...image, quality }))
     } catch (error) {
         if (controller.signal.aborted && !input.signal?.aborted) {
             throw new Error(`Image request timed out after ${DEFAULT_REQUEST_TIMEOUT_MS / 1000} seconds.`)
@@ -474,11 +606,16 @@ async function postImageEdit(
 
 async function imageSourceJson(source: ResolvedImageSource) {
     if ('fileId' in source) return { file_id: source.fileId }
-    if ('imageUrl' in source) return { image_url: source.imageUrl }
+    return { image_url: await imageSourceUrl(source) }
+}
+
+/** An image URL, or a data URL for a local file. */
+async function imageSourceUrl(source: Exclude<ResolvedImageSource, { fileId: string }>) {
+    if ('imageUrl' in source) return source.imageUrl
     const bytes = await fs.readFile(source.realPath)
     const imageUrl = `data:${mimeTypeForExtension(path.extname(source.realPath))};base64,${bytes.toString('base64')}`
-    if (imageUrl.length > 20_971_520) throw new Error('Local images in mixed URL/File ID requests must fit within the 20 MB data URL limit.')
-    return { image_url: imageUrl }
+    if (imageUrl.length > 20_971_520) throw new Error('Local images sent as data URLs must fit within the 20 MB data URL limit.')
+    return imageUrl
 }
 
 async function fileBlob(filePath: string) {
@@ -561,6 +698,15 @@ function inspectImage(bytes: Buffer, filePath: string): ImageInfo {
         return inspectWebp(bytes, filePath)
     }
     throw new Error(`Unsupported image format: ${filePath}`)
+}
+
+/** Format and size of a generated image; null when the bytes are not a PNG, JPEG or WebP. */
+function tryInspectImage(bytes: Buffer): ImageInfo | null {
+    try {
+        return inspectImage(bytes, 'generated image')
+    } catch {
+        return null
+    }
 }
 
 function pngHasTransparency(bytes: Buffer) {

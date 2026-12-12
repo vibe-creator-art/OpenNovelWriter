@@ -1,25 +1,33 @@
 import { createPromptContentResolvers } from '@/lib/prompt-content-resolvers'
 import { continuationConversationMarkdown, type ContinuationInputs } from '@/lib/continuation-prompt'
+import { findPreviousChapterContent } from '@/lib/continuation'
 import { prisma } from '@/lib/db'
 import { htmlToText } from '@/lib/html-to-text'
 import { buildNovelOutlineTexts } from '@/lib/novel-outline'
 import { collectIncludedComponentPrompts, extractStringArgCallsFromMessages } from '@/lib/prompt-template'
-import { renderPromptTemplateMessages, type PromptTemplateRenderResolvers } from '@/lib/prompt-template-render'
-import { deduplicateContentSelections, indexPromptInputs, normalizePromptInputValue, renderPromptCustomInputValue } from '@/lib/prompt-inputs'
-import { getTermStateEntries } from '@/lib/term-state'
 import {
-    renderTermTemplateText,
-    renderTermTemplateValue,
-} from '@/lib/term-template'
+    renderPromptTemplateMessages,
+    type PromptTemplateInputValue,
+    type PromptTemplateRenderContext,
+} from '@/lib/prompt-template-render'
+import { deduplicateContentSelections, indexPromptInputs, normalizePromptInputValue, renderPromptCustomInputValue } from '@/lib/prompt-inputs'
+import { isEmptyPromptTemplateInput } from '@/lib/prompt-validation'
+import { getTermStateEntries } from '@/lib/term-state'
+import { renderTermTemplateValue } from '@/lib/term-template'
 import { buildTermMentionMatcher, findMentionedTermIds } from '@/components/editor/terms/term-mentions-utils'
 import type { CustomTermCategory, TermEntry } from '@/components/editor/terms/types'
+import { describeBoundModels, type BoundModel } from '@/lib/server/model-runner'
 import { toPromptDto } from '@/lib/server/prompt-helpers'
+import { describePromptIssueForAgent } from '@/lib/server/prompt-issue-report'
 
 export type ComposedContinuation = {
     markdown: string
     promptName: string
-    groups: Array<{ id: string; name: string }>
+    /** The prompt's bound models a run can use, in binding order. */
+    models: BoundModel[]
     missingInputs: string[]
+    /** The template's warnings, one line each. */
+    warnings: string[]
 }
 
 function normalizeKey(value: string) {
@@ -32,21 +40,8 @@ async function loadAgentPromptByName(ownerId: string, promptName: string) {
     const records = await prisma.prompt.findMany({ where: { ownerId } })
     const dtos = records.map(toPromptDto)
     const prompt = dtos.find((item) => normalizeKey(item.name) === wanted) ?? null
-    if (!prompt || prompt.category !== 'scene_continuation') return { dtos, prompt: null }
+    if (!prompt || prompt.category !== 'chapter_continuation') return { dtos, prompt: null }
     return { dtos, prompt }
-}
-
-async function resolveBoundGroups(ownerId: string, modelGroupIds: string[]) {
-    const boundGroupIds = modelGroupIds.filter((id) => id.trim())
-    if (boundGroupIds.length === 0) return []
-    const records = await prisma.aiModelGroup.findMany({
-        where: { id: { in: boundGroupIds }, ownerId },
-        select: { id: true, name: true },
-    })
-    const byId = new Map(records.map((record) => [record.id, record]))
-    return boundGroupIds
-        .map((id) => byId.get(id) ?? null)
-        .filter((group): group is { id: string; name: string } => group !== null)
 }
 
 function toTermEntry(raw: Record<string, unknown>): TermEntry | null {
@@ -57,32 +52,32 @@ function toTermEntry(raw: Record<string, unknown>): TermEntry | null {
     return raw as unknown as TermEntry
 }
 
-/** Split the scene prose so a virtual continuation panel sits right after `afterText`. */
-function splitSceneAtAnchor(sceneText: string, afterText: string) {
+/** Split the chapter prose so a virtual continuation panel sits right after `afterText`. */
+function splitChapterAtAnchor(chapterText: string, afterText: string) {
     const anchor = afterText.trim()
     if (!anchor) {
         // Empty anchor = insert at the very front (panel before all prose).
-        return { previousText: '', followText: sceneText.trim() }
+        return { before: '', after: chapterText.trim() }
     }
-    const first = sceneText.indexOf(anchor)
+    const first = chapterText.indexOf(anchor)
     if (first === -1) {
-        throw new Error(`afterParagraph was not found in the scene prose. Copy an exact run of existing scene text, or omit it to insert at the front.`)
+        throw new Error(`afterParagraph was not found in the chapter prose. Copy an exact run of existing chapter text, or omit it to insert at the front.`)
     }
-    if (sceneText.indexOf(anchor, first + anchor.length) !== -1) {
-        throw new Error(`afterParagraph "${anchor.slice(0, 40)}…" matches more than one place in the scene. Add surrounding context so it is unique.`)
+    if (chapterText.indexOf(anchor, first + anchor.length) !== -1) {
+        throw new Error(`afterParagraph "${anchor.slice(0, 40)}…" matches more than one place in the chapter. Add surrounding context so it is unique.`)
     }
     const splitAt = first + anchor.length
     return {
-        previousText: sceneText.slice(0, splitAt).trim(),
-        followText: sceneText.slice(splitAt).trim(),
+        before: chapterText.slice(0, splitAt).trim(),
+        after: chapterText.slice(splitAt).trim(),
     }
 }
 
-export async function composeSceneContinuation(params: {
+export async function composeContinuation(params: {
     ownerId: string
     promptName: string
     novelId: string
-    sceneId: string
+    chapterId: string
     instruction: string
     inputs?: ContinuationInputs
     afterParagraph?: string
@@ -91,17 +86,17 @@ export async function composeSceneContinuation(params: {
     if (!loaded || !loaded.prompt) {
         return {
             ok: false,
-            detail: `No scene-continuation prompt named "${params.promptName}" was found.`,
+            detail: `No chapter-continuation prompt named "${params.promptName}" was found.`,
         }
     }
     const { dtos, prompt } = loaded
 
-    const scene = await prisma.scene.findFirst({
-        where: { id: params.sceneId, chapter: { novelId: params.novelId, novel: { ownerId: params.ownerId } } },
-        select: { id: true, content: true, chapterId: true, chapter: { select: { id: true, actNumber: true } } },
+    const chapter = await prisma.chapter.findFirst({
+        where: { id: params.chapterId, novelId: params.novelId, novel: { ownerId: params.ownerId } },
+        select: { id: true, content: true, actNumber: true },
     })
-    if (!scene) {
-        return { ok: false, detail: `Scene ${params.sceneId} was not found in novel ${params.novelId}.` }
+    if (!chapter) {
+        return { ok: false, detail: `Chapter ${params.chapterId} was not found in novel ${params.novelId}.` }
     }
 
     const [novel, termState, outlines, snippets] = await Promise.all([
@@ -109,6 +104,7 @@ export async function composeSceneContinuation(params: {
             where: { id: params.novelId, ownerId: params.ownerId },
             select: {
                 language: true,
+                outlineActSummaryCollapsesChapters: true,
                 labels: { select: { id: true } },
                 termContextIncludesRelations: true,
                 termContextIncludesExperiences: true,
@@ -119,7 +115,9 @@ export async function composeSceneContinuation(params: {
                         title: true,
                         actNumber: true,
                         order: true,
-                        scenes: { select: { id: true, order: true, summary: true, content: true, labelIdsJson: true } },
+                        summary: true,
+                        content: true,
+                        labelIdsJson: true,
                     },
                 },
             },
@@ -132,7 +130,7 @@ export async function composeSceneContinuation(params: {
         return { ok: false, detail: `Novel ${params.novelId} was not found.` }
     }
 
-    // Term context (for instruction.terms auto-detection + rendering), parsed the same way the editor does.
+    // Term context (for terms(...) detection and term blocks), parsed the same way the editor does.
     let termState_parsed: unknown = {}
     try {
         termState_parsed = termState?.stateJson ? JSON.parse(termState.stateJson) : {}
@@ -148,27 +146,32 @@ export async function composeSceneContinuation(params: {
         : undefined
 
     const matcher = buildTermMentionMatcher(termEntries)
-    const instructionTermIds = [...findMentionedTermIds(params.instruction, matcher)]
 
-    // Scene prose + the virtual insertion split (mirrors the manual panel: paragraphs joined by '\n').
-    const sceneText = htmlToText(scene.content ?? '', { paragraphSeparator: '\n' })
-    const { previousText, followText } = splitSceneAtAnchor(sceneText, params.afterParagraph ?? '')
+    // Chapter prose + the virtual insertion split, as the panel builds it: paragraphs joined by '\n',
+    // and with nothing before the insertion point the previous chapter stands in.
+    const chapterText = htmlToText(chapter.content ?? '', { paragraphSeparator: '\n' })
+    const { before, after: textAfter } = splitChapterAtAnchor(chapterText, params.afterParagraph ?? '')
+    const textBefore = before || htmlToText(
+        findPreviousChapterContent({ chapters: novel.chapters, currentChapterId: chapter.id }),
+        { paragraphSeparator: '\n' }
+    ).trim()
 
     const outline = buildNovelOutlineTexts({
         acts: novel.acts,
         chapters: novel.chapters,
-        currentChapterId: scene.chapterId,
-        currentSceneId: scene.id,
+        currentChapterId: chapter.id,
         language: novel.language,
+        collapseChaptersWhenActSummary: novel.outlineActSummaryCollapsesChapters,
     })
 
-    const outlineTextByChapterId = new Map(outlines.filter((item) => item.type === 'CHAPTER' && item.chapterId).map((item) => [item.chapterId!, htmlToText(item.content, { paragraphSeparator: '\n' }).trim()]))
-    const outlineTextByActNumber = new Map(outlines.filter((item) => item.type === 'ACT' && item.actNumber != null).map((item) => [item.actNumber!, htmlToText(item.content, { paragraphSeparator: '\n' }).trim()]))
-    const chapterOutlineText = outlineTextByChapterId.get(scene.chapterId) ?? ''
-    const actOutlineText = outlineTextByActNumber.get(scene.chapter.actNumber) ?? ''
+    // Detailed outlines reach the prompt as the Markdown they are stored in.
+    const outlineTextByChapterId = new Map(outlines.filter((item) => item.type === 'CHAPTER' && item.chapterId).map((item) => [item.chapterId!, item.content.trim()]))
+    const outlineTextByActNumber = new Map(outlines.filter((item) => item.type === 'ACT' && item.actNumber != null).map((item) => [item.actNumber!, item.content.trim()]))
+    const chapterOutlineText = outlineTextByChapterId.get(chapter.id) ?? ''
+    const actOutlineText = outlineTextByActNumber.get(chapter.actNumber) ?? ''
     const labelIds = (text: string): string[] => JSON.parse(text)
     const acts = novel.acts.map((act) => ({ ...act, labelIds: labelIds(act.labelIdsJson) }))
-    const chapters = novel.chapters.map((chapter) => ({ ...chapter, scenes: chapter.scenes.map((item) => ({ ...item, labelIds: labelIds(item.labelIdsJson) })) }))
+    const chapters = novel.chapters.map((item) => ({ ...item, labelIds: labelIds(item.labelIdsJson) }))
     const componentByKey = new Map<string, (typeof dtos)[number]>()
     for (const item of dtos) {
         if (item.category !== 'component') continue
@@ -217,7 +220,6 @@ export async function composeSceneContinuation(params: {
                 case 'full_novel': valid = options.fullNovel.enabled; break
                 case 'act': valid = options.act.enabled && acts.some((item) => item.number === ref.actNumber); break
                 case 'chapter': valid = options.chapter.enabled && chapters.some((item) => item.id === ref.chapterId); break
-                case 'scene': valid = options.scene.enabled && chapters.some((item) => item.scenes.some((scene) => scene.id === ref.sceneId)); break
                 case 'act_outline': valid = options.outline.enabled && options.outline.act.enabled && outlineTextByActNumber.has(ref.actNumber); break
                 case 'chapter_outline': valid = options.outline.enabled && options.outline.chapter.enabled && outlineTextByChapterId.has(ref.chapterId); break
                 case 'snippet': valid = options.snippet.enabled && snippets.some((item) => item.id === ref.snippetId); break
@@ -251,20 +253,21 @@ export async function composeSceneContinuation(params: {
             return { input, selections: value.kind === 'content_selection' ? value.selections : [] }
         },
         resources: {
-            acts, chapters, chaptersById: new Map(chapters.map((chapter) => [chapter.id, chapter])),
-            scenesById: new Map(chapters.flatMap((chapter) => chapter.scenes.map((item) => [item.id, item] as const))),
+            acts, chapters, chaptersById: new Map(chapters.map((item) => [item.id, item])),
             novelOutlineFull: outline.full, outlineTextByActNumber, outlineTextByChapterId,
         },
         termsById, snippets, resolveTermValue, locale: novel.language,
+        currentChapterId: chapter.id,
+        currentActNumber: chapter.actNumber,
     })
-    const resolveInput = (name: string): string | null => {
+    const resolveInput = (name: string): PromptTemplateInputValue | null => {
         const key = normalizeKey(name)
         const input = inputByKey.get(key)
         if (!input) return null
-        if (input.type === 'content_selection') return contentResolvers.resolveValue(name)
-        if (input.type === 'checkbox') return (checkbox.get(key) ?? input.checkbox.defaultChecked) ? (input.checkbox.displayName || input.name).trim() : ''
+        if (input.type === 'content_selection') return contentResolvers.resolveContentInput(name)
+        if (input.type === 'checkbox') return { kind: 'checkbox', checked: checkbox.get(key) ?? input.checkbox.defaultChecked }
         const value = normalizePromptInputValue(input, custom.get(key))
-        return value.kind === 'custom' ? renderPromptCustomInputValue(input, value) : ''
+        return { kind: 'text', value: value.kind === 'custom' ? renderPromptCustomInputValue(input, value) : '' }
     }
     const resolveInclude = (name: string): string | null => {
         const component = componentByKey.get(normalizeKey(name))
@@ -274,53 +277,52 @@ export async function composeSceneContinuation(params: {
         .flatMap((item) => extractStringArgCallsFromMessages(item.messages, 'input')).map(normalizeKey))
     const missingInputs = [...referencedInputs].flatMap((key) => {
         const input = inputByKey.get(key)
-        return input?.required && !resolveInput(input.name)?.trim() ? [input.name] : []
+        return input?.required && isEmptyPromptTemplateInput(resolveInput(input.name)) ? [input.name] : []
     })
 
-    const resolvers: PromptTemplateRenderResolvers = {
-        resolveInput,
-        resolveInclude,
-        ...contentResolvers.resolvers,
-        resolveTextTermIds: (text) => [...findMentionedTermIds(text, matcher)],
-        resolveTermText: (termId) => renderTermTemplateText(termsById.get(termId) ?? null) || null,
-        resolveTermValue,
-    }
-
-    const context = {
+    const context: PromptTemplateRenderContext = {
         novelLanguage: novel.language ?? null,
-        novelOutlineFull: outline.full,
-        novelOutlineStorySoFar: outline.storysofar,
-        sceneText,
-        sceneContinuePreviousText: previousText,
-        sceneContinueFollowText: followText,
-        sceneContinueHasPreviousText: previousText.trim().length > 0,
-        sceneContinueHasFollowText: followText.trim().length > 0,
-        sceneChapterOutline: chapterOutlineText,
-        sceneActOutline: actOutlineText,
-        instructionText: params.instruction,
-        instructionTerms: instructionTermIds,
+        novelStorySoFar: outline.storysofar,
+        novelFullSummary: outline.full,
+        chapterTextBefore: textBefore,
+        chapterTextAfter: textAfter,
+        chapterOutline: chapterOutlineText,
+        actOutline: actOutlineText,
+        instruction: params.instruction,
+    }
+    const messages = prompt.messages ?? []
+    const rendered = renderPromptTemplateMessages({
+        texts: messages.map((message) => message.content ?? ''),
+        context,
+        resolvers: {
+            resolveInput,
+            resolveInclude,
+            resolveTextTermIds: (text) => [...findMentionedTermIds(text, matcher)],
+            applyTermPolicy: contentResolvers.applyTermPolicy,
+            resolveTermValue,
+        },
+    })
+    if (rendered.errors.length > 0) {
+        return {
+            ok: false,
+            detail: [
+                `Nothing was composed: the template of prompt "${prompt.name}" has ${rendered.errors.length === 1 ? 'an error' : `${rendered.errors.length} errors`}. Fix each issue below in the prompt (edit-prompts skill, apply_prompt_changes), then compose again.`,
+                ...rendered.errors.map((issue) => `- ${describePromptIssueForAgent(prompt.name, issue)}`),
+            ].join('\n'),
+        }
     }
 
-    const renderedMessages = renderPromptTemplateMessages({
-        texts: (prompt.messages ?? []).map((message) => message.content ?? ''),
-        context,
-        resolvers,
-    })
-    const renderedBlocks = (prompt.messages ?? []).map((message, index) => ({
-        role: message.role,
-        text: (renderedMessages.texts[index] ?? '').trim(),
-    }))
-
-    const groups = await resolveBoundGroups(params.ownerId, prompt.modelGroupIds ?? [])
-    const markdown = continuationConversationMarkdown(renderedBlocks.map((block) => ({ role: block.role, content: block.text })))
+    const models = await describeBoundModels(params.ownerId, prompt.modelRefs)
+    const markdown = continuationConversationMarkdown(messages.map((message, index) => ({ role: message.role, content: rendered.texts[index] })))
 
     return {
         ok: true,
         result: {
             markdown,
             promptName: prompt.name,
-            groups,
+            models,
             missingInputs: [...new Set(missingInputs)],
+            warnings: rendered.warnings.map((issue) => describePromptIssueForAgent(prompt.name, issue)),
         },
     }
 }

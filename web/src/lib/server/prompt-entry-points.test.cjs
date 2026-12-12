@@ -17,32 +17,28 @@ function load(relativePath, mocks) {
     return module.exports
 }
 
-for (const [category, file, loader] of [
-    ['scene_continuation', 'scene-continuation-menu-data.ts', 'loadSceneContinuationMenuData'],
-    ['scene_action', 'scene-operation-menu-data.ts', 'loadSceneOperationMenuData'],
-    ['ai_chat', 'ai-chat-menu-data.ts', 'loadAiChatMenuData'],
-]) {
-    test(`${category}: all category prompts appear in the LLM menu`, async () => {
-        const prompts = [{ id: 'first', category }, { id: 'second', category }]
-        const defaults = { [category]: { promptId: 'second' } }
-        const menu = load(`lib/${file}`, {
-            '@/lib/api': {
-                promptApi: { list: async (query) => {
-                    assert.deepEqual(query, { category })
-                    return { prompts }
-                } },
-                promptDefaultsApi: { get: async () => ({ defaults }) },
-                aiApi: { listGroups: async () => ({ groups: [] }) },
-            },
-        })
-        const data = await menu[loader]()
-        assert.deepEqual(data.prompts, prompts)
-        assert.deepEqual(data.defaults, defaults)
+test('all chapter continuation prompts and every model appear in the LLM menu', async () => {
+    const category = 'chapter_continuation'
+    const prompts = [{ id: 'first', category }, { id: 'second', category }]
+    const defaults = { [category]: { promptId: 'second' } }
+    const models = [{ connectionId: 'zen', modelId: 'gpt-6', key: 'zen:gpt-6', shown: true }]
+    const menu = load('lib/continuation-menu-data.ts', {
+        '@/lib/api': {
+            promptApi: { list: async (query) => {
+                assert.deepEqual(query, { category })
+                return { prompts }
+            } },
+            promptDefaultsApi: { get: async () => ({ defaults }) },
+        },
+        '@/lib/model-catalog': { loadModelOptions: async () => models },
     })
-}
+    const data = await menu.loadContinuationMenuData()
+    assert.deepEqual(data, { prompts, defaults, models })
+})
 
 test('any prompt in the matching category can be saved and retrieved as the default', async () => {
-    const prompt = { id: 'prompt', ownerId: 'owner', category: 'scene_continuation' }
+    const prompt = { id: 'prompt', ownerId: 'owner', category: 'chapter_continuation' }
+    const component = { id: 'component', ownerId: 'owner', category: 'component' }
     let saved = []
     const matches = (record, where) => Object.entries(where).every(([key, value]) =>
         typeof value === 'object' && value !== null ? record[key] && matches(record[key], value) : record[key] === value)
@@ -50,7 +46,7 @@ test('any prompt in the matching category can be saved and retrieved as the defa
         '@/lib/auth': { getCurrentUser: async () => ({ userId: 'owner' }) },
         '@/lib/server/prompt-helpers': { getPromptApiErrorDetail: (error) => error.message },
         '@/lib/db': { prisma: {
-            prompt: { findFirst: async ({ where }) => matches(prompt, where) ? prompt : null },
+            prompt: { findFirst: async ({ where }) => [prompt, component].find((record) => matches(record, where)) ?? null },
             promptDefault: {
                 findMany: async ({ where }) => saved.filter((record) => matches(record, where)),
                 upsert: async ({ create }) => { saved = [{ ...create, prompt }] },
@@ -61,12 +57,13 @@ test('any prompt in the matching category can be saved and retrieved as the defa
         method: 'PUT', body: JSON.stringify({ category: prompt.category, promptId: prompt.id }),
     }))
     assert.equal(response.status, 200)
-    const expected = { defaults: { scene_continuation: { promptId: 'prompt' } } }
+    const expected = { defaults: { chapter_continuation: { promptId: 'prompt' } } }
     assert.deepEqual(await response.json(), expected)
     const retrieved = await route.GET(new Request('http://localhost/prompt-defaults'))
     assert.deepEqual(await retrieved.json(), expected)
     const mismatch = await route.PUT(new Request('http://localhost/prompt-defaults', {
-        method: 'PUT', body: JSON.stringify({ category: 'ai_chat', promptId: prompt.id }),
+        method: 'PUT', body: JSON.stringify({ category: 'chapter_continuation', promptId: component.id }),
     }))
     assert.equal(mismatch.status, 400)
+    assert.deepEqual(await mismatch.json(), { detail: 'Prompt category mismatch' })
 })

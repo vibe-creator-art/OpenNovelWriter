@@ -6,9 +6,9 @@ import { numberedActTitle, numberedChapterTitle } from './labels'
 test('Chinese numbered headings join with a space and skip placeholders', () => {
     assert.equal(numberedActTitle('zh-CN', 1, '序章'), '第1卷 序章')
     assert.equal(numberedActTitle('zh-CN', 2, null), '第2卷')
-    assert.equal(numberedActTitle('zh-CN', 2, '卷 2'), '第2卷')
+    assert.equal(numberedActTitle('zh-CN', 2, '第 2 卷'), '第2卷')
     assert.equal(numberedChapterTitle('zh-CN', 1, '细雨中的仙霞派'), '第1章 细雨中的仙霞派')
-    assert.equal(numberedChapterTitle('zh-CN', 1, '章 1'), '第1章')
+    assert.equal(numberedChapterTitle('zh-CN', 1, '第 1 章'), '第1章')
     assert.equal(numberedChapterTitle('zh-CN', 1, '第1章 细雨中的仙霞派'), '第1章 细雨中的仙霞派')
 })
 

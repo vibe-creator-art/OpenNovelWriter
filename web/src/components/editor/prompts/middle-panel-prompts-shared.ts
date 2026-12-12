@@ -4,8 +4,7 @@ import type { LucideIcon } from 'lucide-react'
 
 import type { Prompt } from '@/lib/api'
 import { normalizePromptCategory, type PromptCategory, type PromptMessage, type PromptMessageRole } from '@/lib/prompts'
-import { renderPromptTemplateText, type PromptTemplateRenderWarning } from '@/lib/prompt-template-render'
-import type { PromptBundlePromptV1 } from '@/lib/prompt-bundle'
+import type { PromptBundlePromptV2 } from '@/lib/prompt-bundle'
 
 export type PromptEditorTab = 'general' | 'instructions' | 'advanced' | 'description' | 'usages'
 
@@ -17,7 +16,7 @@ export type PromptDraft = Pick<
     | 'description'
     | 'messages'
     | 'inputs'
-    | 'modelGroupIds'
+    | 'modelRefs'
     | 'modelSetIds'
     | 'agentCallMode'
     | 'history'
@@ -59,19 +58,18 @@ export type PromptClipboardExportAnalysis = {
     flattenMissingIncludes: string[]
     flattenCycles: string[]
     flattenDepthExceeded: boolean
+    flattenImports: string[]
 }
 
 export type PromptClipboardImportAnalysis = {
-    entry: PromptBundlePromptV1 | null
-    dependencies: PromptBundlePromptV1[]
+    entry: PromptBundlePromptV2 | null
+    dependencies: PromptBundlePromptV2[]
     missing: string[]
 }
 
 export const DEFAULT_EXPANDED_CATEGORIES: Record<PromptCategory, boolean> = {
     default: true,
-    scene_continuation: true,
-    scene_action: true,
-    ai_chat: true,
+    chapter_continuation: true,
     component: true,
 }
 
@@ -79,16 +77,12 @@ export const PROMPT_EDITOR_TAB_SET = new Set<PromptEditorTab>(['general', 'instr
 
 export const CATEGORY_ORDER: PromptCategory[] = [
     'default',
-    'scene_continuation',
-    'scene_action',
-    'ai_chat',
+    'chapter_continuation',
     'component',
 ]
 
 export const HISTORY_CATEGORIES: PromptCategory[] = [
-    'scene_continuation',
-    'scene_action',
-    'ai_chat',
+    'chapter_continuation',
     'component',
 ]
 
@@ -111,40 +105,6 @@ export function coerceCategory(category: string): PromptCategory | null {
 
 export function normalizeKey(value: string) {
     return value.trim().toLowerCase()
-}
-
-export function collectPromptIncludeWarnings(params: {
-    messages: PromptMessage[]
-    resolveInclude: (name: string) => string | null
-    maxDepth?: number
-}): PromptTemplateRenderWarning[] {
-    const all: PromptTemplateRenderWarning[] = []
-    const maxDepth = params.maxDepth ?? 5
-    for (const message of params.messages ?? []) {
-        const rendered = renderPromptTemplateText({
-            text: message.content ?? '',
-            context: {},
-            resolvers: {
-                resolveInput: () => '',
-                resolveInclude: params.resolveInclude,
-            },
-            options: { maxDepth },
-        })
-        for (const warning of rendered.warnings) {
-            if (warning.type === 'missing_input') continue
-            all.push(warning)
-        }
-    }
-
-    const unique: PromptTemplateRenderWarning[] = []
-    const seen = new Set<string>()
-    for (const warning of all) {
-        const key = `${warning.type}:${(warning.name ?? '').trim().toLowerCase()}`
-        if (!key || seen.has(key)) continue
-        seen.add(key)
-        unique.push(warning)
-    }
-    return unique
 }
 
 export function createLocalId() {
@@ -188,7 +148,7 @@ export function getNextRole(messages: PromptMessage[]): PromptMessageRole {
     return last.role === 'user' ? 'assistant' : 'user'
 }
 
-export function toPromptBundlePrompt(source: BundlePromptSource): PromptBundlePromptV1 | null {
+export function toPromptBundlePrompt(source: BundlePromptSource): PromptBundlePromptV2 | null {
     const name = (source.name ?? '').trim()
     const category = coerceCategory(String(source.category))
     if (!name || !category) return null
@@ -203,35 +163,4 @@ export function toPromptBundlePrompt(source: BundlePromptSource): PromptBundlePr
         isNsfw: source.isNsfw === true,
         agentCallMode: source.agentCallMode ?? 'generate_then_agent',
     }
-}
-
-export function getPromptWarningMessage(
-    warning: PromptTemplateRenderWarning,
-    t: PromptTranslateFn
-) {
-    if (warning.type === 'invalid_input_syntax') {
-        return t('advanced.preview.warningInvalidInputSyntax', { expr: warning.expr })
-    }
-    if (warning.type === 'invalid_include_syntax') {
-        return t('advanced.preview.warningInvalidIncludeSyntax', { expr: warning.expr })
-    }
-    if (warning.type === 'invalid_include') {
-        return t('advanced.preview.warningInvalidInclude', { name: warning.name })
-    }
-    if (warning.type === 'include_cycle') {
-        return t('advanced.preview.warningIncludeCycle', { name: warning.name })
-    }
-    if (warning.type === 'include_depth_exceeded') {
-        return t('advanced.preview.warningIncludeDepth', { name: warning.name })
-    }
-    if (warning.type === 'unsupported_template_syntax') {
-        return t('advanced.preview.warningUnsupportedTemplateSyntax', { expr: warning.expr })
-    }
-    if (warning.type === 'unclosed_template_expr') {
-        return t('advanced.preview.warningUnclosedTemplateExpr', { pos: warning.pos })
-    }
-    if (warning.type === 'unsupported_variable_expr') {
-        return t('advanced.preview.warningUnsupportedVariableExpr', { expr: warning.expr })
-    }
-    return `${warning.type}: ${warning.name}`
 }

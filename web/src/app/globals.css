@@ -24,6 +24,7 @@
 
 @theme inline {
   --color-background: var(--background);
+  --color-vermilion: var(--onw-vermilion);
   --color-foreground: var(--foreground);
   --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, "Noto Sans", "Liberation Sans", sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
@@ -87,6 +88,8 @@
   --color-ss-episodes-fill: var(--ss-episodes-fill);
   --color-ss-node-bg: var(--ss-node-bg);
   --color-ss-row-selected: var(--ss-row-selected);
+  --color-ss-ink: var(--ss-ink);
+  --color-ss-ink-contrast: var(--ss-ink-contrast);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -99,6 +102,8 @@
 :root {
   color-scheme: light;
   --radius: 0.625rem;
+  /* The one accent of the writing area: chapter numbers and the reading-progress line. */
+  --onw-vermilion: #c4472d;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -161,9 +166,22 @@
   --ss-episodes-fill: rgb(245 158 11 / 0.1);
   --ss-node-bg: rgb(255 255 255 / 0.92);
   --ss-row-selected: rgb(8 145 178 / 0.07);
-  --ss-fact-active: #6366f1;
-  --ss-fact-starts: #10b981;
-  --ss-fact-ends: #f43f5e;
+  /* Story State's one palette. Ink draws people; each fact category has a pigment, and an entity kind
+     borrows the pigment of the category it most belongs to (a place is where, an item is what is held). */
+  --ss-ink: #2a2826;
+  --ss-ink-contrast: #ffffff;
+  --ss-cat-location: #2f7d5f;
+  --ss-cat-possession: #9c6a2e;
+  --ss-cat-condition: #8a7420;
+  --ss-cat-identity: #4660a0;
+  --ss-cat-relation: #2b77a6;
+  --ss-cat-ability: #1f8189;
+  --ss-cat-knowledge: #6f5fb0;
+  --ss-cat-belief: #96589c;
+  --ss-cat-intent: #5d7d33;
+  --ss-cat-trait: #667085;
+  --ss-cat-event: #b0506b;
+  --ss-cat-other: #7a7770;
   --ss-minimap-bg: #e8ecf6;
   --ss-minimap-mask: rgb(247 248 252 / 0.52);
   --ss-minimap-stroke: #4f46e5;
@@ -176,13 +194,9 @@
   --ss-slider-thumb-glow: 0 0 0 1px rgb(8 145 178 / 0.35), 0 0 14px rgb(8 145 178 / 0.35);
   --ss-node-shadow: 0 16px 40px rgb(51 65 130 / 0.12);
   --ss-node-new-shadow: 0 0 28px rgb(16 185 129 / 0.28);
-  --ss-node-ending-shadow: 0 0 22px rgb(244 63 94 / 0.18);
   --ss-playhead: rgb(8 145 178 / 0.72);
   --ss-playhead-glow: 0 0 14px rgb(8 145 178 / 0.35);
   --ss-moment-dot-glow: 0 0 8px rgb(79 70 229 / 0.35);
-  --ss-lifeline-gradient: linear-gradient(90deg, rgb(79 70 229 / 0.88), rgb(124 58 237 / 0.82), rgb(8 145 178 / 0.86));
-  --ss-lifeline-glow: 0 0 16px rgb(79 70 229 / 0.22);
-  --ss-lifeline-glow-selected: 0 0 20px rgb(8 145 178 / 0.38);
   --ss-grid-line: rgb(51 65 130 / 0.08);
   --ss-pattern-opacity: 1;
   --ss-pattern-image:
@@ -203,6 +217,7 @@
 
 :root[data-color-theme="eyeCare"] {
   color-scheme: light;
+  --onw-vermilion: #b53f27;
   --background: #f7f1e3;
   --foreground: #3b362e;
   --card: #fcf8ef;
@@ -265,9 +280,20 @@
   --ss-episodes-fill: rgb(196 146 58 / 0.13);
   --ss-node-bg: rgb(252 248 239 / 0.94);
   --ss-row-selected: rgb(63 138 124 / 0.1);
-  --ss-fact-active: #5b6ea8;
-  --ss-fact-starts: #3f8a7c;
-  --ss-fact-ends: #c45c48;
+  --ss-ink: #3b362e;
+  --ss-ink-contrast: #fcf8ef;
+  --ss-cat-location: #2f7a60;
+  --ss-cat-possession: #96652c;
+  --ss-cat-condition: #846e1c;
+  --ss-cat-identity: #4a5f96;
+  --ss-cat-relation: #2f7299;
+  --ss-cat-ability: #247b80;
+  --ss-cat-knowledge: #6c5ea3;
+  --ss-cat-belief: #905792;
+  --ss-cat-intent: #5a7833;
+  --ss-cat-trait: #6b6e78;
+  --ss-cat-event: #a84e63;
+  --ss-cat-other: #756b5e;
   --ss-minimap-bg: #ebe3d0;
   --ss-minimap-mask: rgb(247 241 227 / 0.5);
   --ss-minimap-stroke: #c4923a;
@@ -280,13 +306,9 @@
   --ss-slider-thumb-glow: 0 0 0 1px rgb(186 138 59 / 0.4), 0 0 14px rgb(196 146 58 / 0.4);
   --ss-node-shadow: 0 16px 36px rgb(91 76 55 / 0.1);
   --ss-node-new-shadow: 0 0 26px rgb(63 138 124 / 0.26);
-  --ss-node-ending-shadow: 0 0 22px rgb(196 92 72 / 0.18);
   --ss-playhead: rgb(63 138 124 / 0.78);
   --ss-playhead-glow: 0 0 14px rgb(63 138 124 / 0.32);
   --ss-moment-dot-glow: 0 0 8px rgb(91 110 168 / 0.32);
-  --ss-lifeline-gradient: linear-gradient(90deg, rgb(91 110 168 / 0.88), rgb(63 138 124 / 0.82), rgb(196 146 58 / 0.86));
-  --ss-lifeline-glow: 0 0 16px rgb(186 138 59 / 0.22);
-  --ss-lifeline-glow-selected: 0 0 20px rgb(196 146 58 / 0.38);
   --ss-grid-line: rgb(91 76 55 / 0.1);
   --ss-pattern-opacity: 1;
   --ss-pattern-image:
@@ -306,6 +328,7 @@
 
 .dark {
   color-scheme: dark;
+  --onw-vermilion: #e8765a;
   --background: #191a1c;
   --foreground: #d9d9d6;
   --card: #222326;
@@ -368,9 +391,20 @@
   --ss-episodes-fill: rgb(252 211 77 / 0.03);
   --ss-node-bg: rgb(2 6 23 / 0.82);
   --ss-row-selected: rgb(103 232 249 / 0.045);
-  --ss-fact-active: #818cf8;
-  --ss-fact-starts: #34d399;
-  --ss-fact-ends: #fb7185;
+  --ss-ink: #e9e6df;
+  --ss-ink-contrast: #1b1b1d;
+  --ss-cat-location: #6cc3a0;
+  --ss-cat-possession: #d9a868;
+  --ss-cat-condition: #cdb65a;
+  --ss-cat-identity: #8ea6e6;
+  --ss-cat-relation: #6db7e3;
+  --ss-cat-ability: #5cc4cc;
+  --ss-cat-knowledge: #a99cf0;
+  --ss-cat-belief: #d195d6;
+  --ss-cat-intent: #a3c472;
+  --ss-cat-trait: #a3adc2;
+  --ss-cat-event: #ec8fa8;
+  --ss-cat-other: #b0ada6;
   --ss-minimap-bg: #070b1d;
   --ss-minimap-mask: rgb(15 23 42 / 0.32);
   --ss-minimap-stroke: #67e8f9;
@@ -383,13 +417,9 @@
   --ss-slider-thumb-glow: 0 0 0 1px rgb(165 243 252 / 0.65), 0 0 18px rgb(34 211 238 / 0.72);
   --ss-node-shadow: 0 18px 55px rgb(2 6 23 / 0.42);
   --ss-node-new-shadow: 0 0 34px rgb(52 211 153 / 0.5);
-  --ss-node-ending-shadow: 0 0 26px rgb(251 113 133 / 0.34);
   --ss-playhead: rgb(103 232 249 / 0.7);
   --ss-playhead-glow: 0 0 16px rgb(103 232 249 / 0.8);
   --ss-moment-dot-glow: 0 0 10px rgb(129 140 248 / 0.8);
-  --ss-lifeline-gradient: linear-gradient(90deg, rgb(99 102 241 / 0.8), rgb(139 92 246 / 0.8), rgb(6 182 212 / 0.75));
-  --ss-lifeline-glow: 0 0 18px rgb(99 102 241 / 0.34);
-  --ss-lifeline-glow-selected: 0 0 24px rgb(103 232 249 / 0.65);
   --ss-grid-line: rgb(255 255 255 / 0.045);
   --ss-pattern-opacity: 0.42;
   --ss-pattern-image:
@@ -445,16 +475,24 @@
 
   .onw-editor-scrollbar {
     --onw-scrollbar-size: 6px;
-    scrollbar-width: thin;
-    scrollbar-color: rgb(0 0 0 / 0.28) transparent;
   }
 
-  .dark .onw-editor-scrollbar {
-    scrollbar-color: rgb(255 255 255 / 0.22) transparent;
-  }
+  /* Chromium drops the ::-webkit-scrollbar rules below as soon as scrollbar-width or
+     scrollbar-color is set, and falls back to a bar that hides itself. So only browsers
+     without ::-webkit-scrollbar (Firefox) get the standard properties. */
+  @supports not selector(::-webkit-scrollbar) {
+    .onw-editor-scrollbar {
+      scrollbar-width: thin;
+      scrollbar-color: rgb(0 0 0 / 0.28) transparent;
+    }
 
-  [data-color-theme="eyeCare"] .onw-editor-scrollbar {
-    scrollbar-color: rgb(91 76 55 / 0.34) transparent;
+    .dark .onw-editor-scrollbar {
+      scrollbar-color: rgb(255 255 255 / 0.22) transparent;
+    }
+
+    [data-color-theme="eyeCare"] .onw-editor-scrollbar {
+      scrollbar-color: rgb(91 76 55 / 0.34) transparent;
+    }
   }
 
   .onw-editor-scrollbar::-webkit-scrollbar {
@@ -491,21 +529,35 @@
     background: rgb(91 76 55 / 0.48);
   }
 
-  /* Horizontal scroll affordance for markdown tables: keep the bottom bar
-     always visible (when the table overflows) and draggable, so the table is
-     not silently clipped under macOS overlay scrollbars. Scoped to tables only. */
+  /* The box a Markdown table scrolls in. Its bottom bar stays visible while the table is wider
+     than the box, so a cut-off table never looks complete. */
   .onw-table-scroll {
     --onw-scrollbar-size: 6px;
-    scrollbar-width: thin;
-    scrollbar-color: rgb(0 0 0 / 0.28) transparent;
+    max-width: 100%;
+    overflow-x: auto;
   }
 
-  .dark .onw-table-scroll {
-    scrollbar-color: rgb(255 255 255 / 0.22) transparent;
+  /* More of the table lies to the right: fade the edge, but not the scrollbar under it. */
+  .onw-table-scroll[data-more-right="true"] {
+    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent), linear-gradient(#000, #000);
+    mask-size: 100% calc(100% - var(--onw-scrollbar-size) - 2px), 100% calc(var(--onw-scrollbar-size) + 2px);
+    mask-position: top, bottom;
+    mask-repeat: no-repeat;
   }
 
-  [data-color-theme="eyeCare"] .onw-table-scroll {
-    scrollbar-color: rgb(91 76 55 / 0.34) transparent;
+  @supports not selector(::-webkit-scrollbar) {
+    .onw-table-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: rgb(0 0 0 / 0.28) transparent;
+    }
+
+    .dark .onw-table-scroll {
+      scrollbar-color: rgb(255 255 255 / 0.22) transparent;
+    }
+
+    [data-color-theme="eyeCare"] .onw-table-scroll {
+      scrollbar-color: rgb(91 76 55 / 0.34) transparent;
+    }
   }
 
   .onw-table-scroll::-webkit-scrollbar {
@@ -556,7 +608,10 @@
     line-height: var(--onw-write-line-height);
   }
 
-  .onw-manuscript-editor .ProseMirror-focused p.is-empty {
+  /* The hint of an empty paragraph under the caret, and of a chapter with no text at all:
+     that one shows without the caret, so an empty chapter is not a blank hole in the page. */
+  .onw-manuscript-editor .ProseMirror-focused p.is-empty,
+  .onw-manuscript-editor .ProseMirror p.is-editor-empty:first-child {
     @variant md {
       &::before {
         content: attr(data-placeholder);
@@ -566,6 +621,11 @@
         pointer-events: none;
       }
     }
+  }
+
+  /* Act and chapter titles are set in a serif whatever font the prose is written in. */
+  .onw-title-serif {
+    font-family: ui-serif, Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", STSong, SimSun, serif;
   }
 
   .onw-middle-panel-write .ProseMirror {
@@ -579,6 +639,457 @@
     text-indent: var(--onw-write-text-indent);
     margin-block: var(--onw-write-paragraph-spacing);
   }
+
+  /* A section break in the prose (<hr>, typed as ---): one line of three quiet asterisks,
+     centred, as it is exported. They are drawn with ::before, since ::after is the bar of an
+     Agent edit (below), which also needs the overflow the browser hides on <hr>. */
+  .onw-middle-panel-write .ProseMirror > hr {
+    height: auto;
+    margin-block: var(--onw-write-paragraph-spacing);
+    border: 0;
+    border-radius: 0.375rem;
+    overflow: visible;
+    color: var(--muted-foreground);
+    text-align: center;
+    text-indent: 0;
+    cursor: default;
+  }
+
+  .onw-middle-panel-write .ProseMirror > hr::before {
+    content: "* * *";
+    word-spacing: 0.6em;
+  }
+
+  /* Selected as a whole (clicked, or reached with the arrow keys), ready to be deleted. */
+  .onw-middle-panel-write .ProseMirror > hr.ProseMirror-selectednode {
+    color: var(--foreground);
+    background: color-mix(in oklab, var(--muted-foreground) 14%, transparent);
+  }
+
+  /* The buttons of an Agent edit that ends in a break have no text to follow: they sit
+     centred right under it. */
+  .onw-middle-panel-write .ProseMirror > hr + .onw-rev-actions {
+    display: flex;
+    justify-content: center;
+    margin-block: calc(-1 * var(--onw-write-paragraph-spacing)) 0;
+    margin-inline: 0;
+  }
+
+  /* Agent edits waiting for review, drawn into the manuscript (manuscript-revisions-decorations.ts).
+     Colour stays in the text and in thin lines; nothing is filled in. Added text is emerald,
+     removed text rose, as in the review card. The bar is drawn with ::after because the
+     placeholder hint of an empty paragraph uses ::before. */
+  .ProseMirror {
+    --onw-rev-added: oklch(50.8% 0.118 165.612);
+    --onw-rev-added-line: oklch(69.6% 0.17 162.48 / 0.5);
+    --onw-rev-bar: oklch(69.6% 0.17 162.48 / 0.55);
+    --onw-rev-removed: oklch(51.4% 0.222 16.935 / 0.9);
+    --onw-rev-removed-line: oklch(64.5% 0.246 16.439 / 0.6);
+    --onw-rev-removed-bar: oklch(64.5% 0.246 16.439 / 0.5);
+    --onw-rev-gap: var(--onw-write-paragraph-spacing, 1em);
+  }
+
+  .dark .ProseMirror {
+    --onw-rev-added: oklch(84.5% 0.143 164.978);
+    --onw-rev-added-line: oklch(76.5% 0.177 163.223 / 0.5);
+    --onw-rev-bar: oklch(76.5% 0.177 163.223 / 0.5);
+    --onw-rev-removed: oklch(81% 0.117 11.638 / 0.9);
+    --onw-rev-removed-line: oklch(71.2% 0.194 13.428 / 0.6);
+    --onw-rev-removed-bar: oklch(71.2% 0.194 13.428 / 0.45);
+  }
+
+  [data-color-theme="eyeCare"] .ProseMirror {
+    --onw-rev-added: #2f6b61;
+    --onw-rev-added-line: rgb(63 138 124 / 0.55);
+    --onw-rev-bar: rgb(63 138 124 / 0.55);
+    --onw-rev-removed: rgb(163 75 60 / 0.9);
+    --onw-rev-removed-line: rgb(196 92 72 / 0.6);
+    --onw-rev-removed-bar: rgb(196 92 72 / 0.5);
+  }
+
+  .ProseMirror .onw-rev,
+  .ProseMirror .onw-rev-original,
+  .ProseMirror .onw-rev-removal {
+    position: relative;
+  }
+
+  /* A thin bar in the gutter beside the edit's blocks, unbroken across the space between them. */
+  .ProseMirror .onw-rev::after,
+  .ProseMirror .onw-rev-original::after,
+  .ProseMirror .onw-rev-removal::after {
+    content: "";
+    position: absolute;
+    left: -0.625rem;
+    top: 0;
+    bottom: calc(-1 * var(--onw-rev-gap));
+    width: 2px;
+    border-radius: 1px;
+    background: var(--onw-rev-bar);
+    pointer-events: none;
+  }
+
+  .ProseMirror .onw-rev-first::after {
+    top: 0.3em;
+  }
+
+  .ProseMirror .onw-rev-last::after,
+  .ProseMirror .onw-rev-original::after,
+  .ProseMirror .onw-rev-removal::after {
+    bottom: 0.3em;
+  }
+
+  .ProseMirror .onw-rev-original::after,
+  .ProseMirror .onw-rev-removal::after {
+    top: 0.3em;
+    background: var(--onw-rev-removed-bar);
+  }
+
+  .ProseMirror .onw-rev-added {
+    color: var(--onw-rev-added);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: var(--onw-rev-added-line);
+    text-underline-offset: 3px;
+  }
+
+  .ProseMirror .onw-rev-removed,
+  .ProseMirror :is(.onw-rev-original, .onw-rev-removal-text) del {
+    color: var(--onw-rev-removed);
+    text-decoration-line: line-through;
+    text-decoration-thickness: 1px;
+    text-decoration-color: var(--onw-rev-removed-line);
+  }
+
+  .ProseMirror .onw-rev-removed,
+  .ProseMirror .onw-rev-actions,
+  .ProseMirror .onw-rev-original,
+  .ProseMirror .onw-rev-removal {
+    cursor: default;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* The old paragraphs of an edit, above its first block, or under the line of a removal. */
+  .ProseMirror .onw-rev-original,
+  .ProseMirror .onw-rev-removal {
+    margin-block: var(--onw-rev-gap);
+  }
+
+  /* ProseMirror collapses white space inside non-editable widgets; old text keeps its line breaks. */
+  .ProseMirror :is(.onw-rev-original, .onw-rev-removal-text) > p {
+    margin: 0;
+    text-indent: var(--onw-write-text-indent, 0);
+    white-space: pre-wrap;
+  }
+
+  .ProseMirror :is(.onw-rev-original, .onw-rev-removal-text) > p + p {
+    margin-top: calc(var(--onw-rev-gap) / 2);
+  }
+
+  .ProseMirror .onw-rev-removal-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.25rem;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+  }
+
+  .ProseMirror .onw-rev-removal-text {
+    margin-top: 0.375rem;
+  }
+
+  /* The buttons after an edit. Always shown, since touch screens have no hover; quiet until used. */
+  .ProseMirror .onw-rev-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    margin-inline-start: 0.375rem;
+    margin-block: -0.25rem;
+    vertical-align: middle;
+    text-indent: 0;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-style: normal;
+    font-weight: 400;
+    line-height: 1;
+  }
+
+  .ProseMirror .onw-rev-removal-line .onw-rev-actions {
+    margin-block: 0;
+  }
+
+  .ProseMirror .onw-rev-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 1.375rem;
+    min-width: 1.375rem;
+    padding-inline: 0.25rem;
+    border-radius: 0.375rem;
+    white-space: nowrap;
+    color: var(--muted-foreground);
+    opacity: 0.7;
+    cursor: pointer;
+    transition: color 120ms ease, opacity 120ms ease;
+
+    @variant max-md {
+      height: 1.75rem;
+      min-width: 1.75rem;
+    }
+  }
+
+  .ProseMirror .onw-rev-button svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+
+  .ProseMirror .onw-rev-button:hover,
+  .ProseMirror .onw-rev-button:focus-visible {
+    opacity: 1;
+    color: var(--foreground);
+  }
+
+  .ProseMirror .onw-rev-accept:hover,
+  .ProseMirror .onw-rev-accept:focus-visible {
+    color: var(--onw-rev-added);
+  }
+
+  .ProseMirror .onw-rev-undo:hover,
+  .ProseMirror .onw-rev-undo:focus-visible {
+    color: var(--onw-rev-removed);
+  }
+
+  .ProseMirror .onw-rev-button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+}
+
+/* Markdown, wherever it shows: AI replies, term entries, and the note editor, whose content
+   element carries the same class. Sizes are relative, so the text follows its container. */
+@layer components {
+  .onw-md {
+    --onw-md-gap: 0.65em;
+    min-width: 0;
+    max-width: 100%;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+  }
+
+  .onw-md :where(p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, pre, hr, table) {
+    margin: 0;
+  }
+
+  .onw-md > * + *,
+  .onw-md :where(blockquote, li, td, th, li > div) > * + * {
+    margin-top: var(--onw-md-gap);
+  }
+
+  .onw-md :where(h1, h2, h3, h4, h5, h6) {
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .onw-md * + :where(h1, h2, h3, h4) {
+    margin-top: 1.1em;
+  }
+
+  .onw-md h1 { font-size: 1.5em; }
+  .onw-md h2 { font-size: 1.3em; }
+  .onw-md h3 { font-size: 1.15em; }
+  .onw-md h4 { font-size: 1.05em; }
+  .onw-md h5 { font-size: 1em; }
+  .onw-md h6 { font-size: 0.95em; color: var(--muted-foreground); }
+
+  .onw-md strong { font-weight: 600; }
+
+  .onw-md a {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .onw-md ul { list-style: disc; padding-left: 1.5em; }
+  .onw-md ol { list-style: decimal; padding-left: 1.75em; }
+  .onw-md ul ul { list-style: circle; }
+  .onw-md ul ul ul { list-style: square; }
+  .onw-md li + li,
+  .onw-md li > :where(ul, ol) { margin-top: 0.25em; }
+
+  /* Task lists: as rendered (li.onw-md-task) and as the editor draws them (taskItem). */
+  .onw-md li.onw-md-task,
+  .onw-md ul[data-type="taskList"] > li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5em;
+    list-style: none;
+  }
+
+  .onw-md li.onw-md-task { margin-left: -1.35em; }
+  .onw-md ul[data-type="taskList"] { list-style: none; padding-left: 0.15em; }
+
+  /* The box sits in the middle of the first line of text. */
+  .onw-md li.onw-md-task > input,
+  .onw-md ul[data-type="taskList"] > li > label {
+    flex: none;
+    margin-top: calc((1lh - 0.95em) / 2);
+  }
+
+  .onw-md li.onw-md-task > input,
+  .onw-md ul[data-type="taskList"] > li > label > input {
+    display: block;
+    width: 0.95em;
+    height: 0.95em;
+    margin: 0;
+  }
+
+  .onw-md ul[data-type="taskList"] > li > label > input { cursor: pointer; }
+
+  .onw-md li.onw-md-task > div,
+  .onw-md ul[data-type="taskList"] > li > div {
+    flex: 1;
+    min-width: 0;
+    margin-top: 0;
+  }
+
+  .onw-md blockquote {
+    border-left: 2px solid var(--border);
+    padding-left: 1em;
+    color: var(--muted-foreground);
+  }
+
+  .onw-md hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin-block: 1em;
+  }
+
+  .onw-md code {
+    border-radius: 0.25rem;
+    background: color-mix(in oklab, var(--muted) 80%, transparent);
+    padding: 0.1em 0.3em;
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+
+  .onw-md pre {
+    border-radius: 0.75rem;
+    background: var(--muted);
+    padding: 0.75em 1em;
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    line-height: 1.6;
+    white-space: pre-wrap;
+  }
+
+  .onw-md pre code {
+    background: none;
+    padding: 0;
+    font-size: inherit;
+  }
+
+  .onw-md table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.925em;
+    line-height: 1.5;
+  }
+
+  .onw-md :where(th, td) {
+    border: 1px solid var(--border);
+    padding: 0.4em 0.7em;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .onw-md th {
+    background: color-mix(in oklab, var(--muted) 50%, transparent);
+    font-weight: 600;
+  }
+
+  /* Short columns keep to one line; long ones wrap but never get squeezed thin. */
+  .onw-md .onw-md-nowrap { white-space: nowrap; }
+  .onw-md .onw-md-wrap { min-width: 12em; }
+
+  /* The note editor: the same look, plus what only shows while editing. */
+  /* It fills its box, so a click below the last line still lands in the text. */
+  .onw-note-editor {
+    min-height: max(14rem, 100%);
+  }
+
+  .onw-note-editor p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--muted-foreground);
+    opacity: 0.7;
+    pointer-events: none;
+  }
+
+  .onw-note-editor :where(th, td) {
+    position: relative;
+    min-width: 4em;
+  }
+
+  .onw-note-editor .selectedCell::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: color-mix(in oklab, var(--primary) 14%, transparent);
+    pointer-events: none;
+  }
+
+  .onw-note-editor img.ProseMirror-selectednode {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  .onw-md-references ol {
+    list-style: none;
+    padding-left: 0;
+  }
+
+  .onw-md-references li {
+    display: flex;
+    gap: 0.375rem;
+    margin-top: 0.25rem;
+  }
+}
+
+/*
+ * Review page chart colours. The series order is fixed and was checked for colour-blind
+ * separation between neighbours on each surface; do not reorder or add to it.
+ * The Agent's context meter draws its parts in these hues too (agent-context-window.tsx).
+ */
+:root {
+  --review-accent: #f97316;
+  --review-series-1: #f47230;
+  --review-series-2: #257de0;
+  --review-series-3: #00b894;
+  --review-series-4: #f2a600;
+  --review-series-5: #ee7fac;
+  --review-series-6: #008a17;
+  --review-series-7: #6a4ce2;
+  --review-good: #059669;
+  --review-bad: #e11d48;
+  --review-neutral: rgb(120 120 120 / 14%);
+}
+
+.dark {
+  --review-accent: #fb923c;
+  --review-series-1: #e76624;
+  --review-series-2: #338ced;
+  --review-series-3: #00a888;
+  --review-series-4: #d28e05;
+  --review-series-5: #e24d8b;
+  --review-series-6: #0aac23;
+  --review-series-7: #9887ef;
+  --review-good: #34d399;
+  --review-bad: #fb7185;
+  --review-neutral: rgb(255 255 255 / 10%);
 }
 
 /* Custom Animations */
@@ -655,9 +1166,89 @@
 }
 
 .onw-relationship-energy-flow {
-  animation: onw-relationship-energy-flow 0.9s linear infinite;
-  filter: drop-shadow(0 0 4px rgb(255 255 255 / 0.95)) drop-shadow(0 0 8px rgb(250 204 21 / 0.95));
+  animation: onw-relationship-energy-flow 1.1s linear infinite;
+  /* The glow takes the relation's colour, which the edge sets as `color`. */
+  filter: drop-shadow(0 0 3px currentColor);
   will-change: stroke-dashoffset;
+}
+
+/* Terms arrive one after another, the central ones first. */
+.onw-graph-node-enter {
+  animation: onw-graph-node-enter 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+}
+
+@keyframes onw-graph-node-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+/* The term heat map draws itself from the first chapter to the last: each mark waits its turn through animation-delay. */
+.onw-heat-cell {
+  animation: onw-heat-cell-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.onw-heat-fade {
+  animation: onw-heat-fade-enter 420ms ease-out backwards;
+}
+
+.onw-heat-bar {
+  transform-origin: 50% 100%;
+  animation: onw-heat-bar-enter 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes onw-heat-cell-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@keyframes onw-heat-fade-enter {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes onw-heat-bar-enter {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* A name sits on the canvas with no box: a halo in the card's colour keeps it clear of lines. */
+.onw-graph-node-label {
+  text-shadow: 0 0 2px var(--card), 0 0 4px var(--card), 0 0 8px var(--card), 0 1px 10px var(--card);
+}
+
+.onw-relationship-graph {
+  background:
+    radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--review-accent) 9%, transparent), transparent 62%),
+    var(--card);
+}
+
+.onw-relationship-graph .react-flow {
+  --xy-background-color: transparent;
+  --xy-background-pattern-color: color-mix(in srgb, var(--foreground) 11%, transparent);
+  --xy-controls-button-background-color: var(--card);
+  --xy-controls-button-background-color-hover: var(--muted);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-color-hover: var(--foreground);
+  --xy-controls-button-border-color: var(--border);
+  --xy-controls-box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+  --xy-attribution-background-color: transparent;
+}
+
+.onw-relationship-graph .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.onw-relationship-graph .react-flow__attribution a {
+  color: var(--muted-foreground);
+  opacity: 0.6;
 }
 
 .react-flow__node.dragging .onw-term-node-motion-core,
@@ -668,7 +1259,11 @@
 @media (prefers-reduced-motion: reduce) {
   .onw-term-node-motion-core,
   .onw-term-node-motion-important,
-  .onw-relationship-energy-flow {
+  .onw-relationship-energy-flow,
+  .onw-graph-node-enter,
+  .onw-heat-cell,
+  .onw-heat-fade,
+  .onw-heat-bar {
     animation: none !important;
   }
 
@@ -694,48 +1289,1097 @@
   animation: spin-slow 3s linear infinite;
 }
 
-@keyframes ai-fallback-progress {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
+/* Motion in the Agent panel. Loops run only while Agent is working and stay quiet; the rest plays
+   once, when something arrives or changes state. */
+.agent-enter {
+  animation: agent-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.ai-fallback-progress {
-  transform-origin: left;
-  animation-name: ai-fallback-progress;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
+/* The author's message leaves the composer and settles in the conversation. */
+.agent-rise {
+  animation: agent-rise 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.codex-ultra-text {
-  color: #8b4de8;
-  background: linear-gradient(90deg, #5267ef, #9b4ee8, #cf52df);
-  background-clip: text;
+.agent-fade {
+  animation: agent-fade 200ms ease-out both;
+}
+
+.agent-pop {
+  animation: agent-pop 280ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes agent-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes agent-rise {
+  from { opacity: 0; transform: translateY(20px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes agent-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes agent-pop {
+  from { opacity: 0; transform: scale(0.4); }
+  to { opacity: 1; transform: none; }
+}
+
+/* The label of whatever is in progress: a band of light passes through the text. */
+.agent-shimmer {
+  background-image: linear-gradient(100deg, var(--muted-foreground) 40%, var(--foreground) 50%, var(--muted-foreground) 60%);
+  background-size: 250% 100%;
   -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  color: transparent;
+  animation: agent-shimmer 2.2s linear infinite;
 }
 
-.codex-activity-running {
-  animation: codex-activity-breathe 1.8s ease-in-out infinite;
+@keyframes agent-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
 }
 
-@keyframes codex-activity-breathe {
-  0%, 100% { opacity: 0.6; }
-  50% { opacity: 1; }
+/* A reply that is still arriving: each new block fades in, and a caret sits at the end of the text. */
+.agent-streaming > * {
+  animation: agent-fade 280ms ease-out both;
+}
+
+.agent-streaming > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+.agent-streaming > :is(ul, ol):last-child > li:last-child::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.18em;
+  border-radius: 1px;
+  background: var(--ss-accent);
+  animation: agent-caret 1s ease-in-out infinite alternate;
+}
+
+@keyframes agent-caret {
+  0%, 30% { opacity: 1; }
+  100% { opacity: 0.15; }
+}
+
+/* Opens and closes by height (agent-motion.tsx). Clipped only while it moves, so focus rings and
+   menus inside an open one are not cut off. */
+.agent-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 220ms cubic-bezier(0.3, 0, 0.2, 1), opacity 180ms ease;
+}
+
+.agent-collapse[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.agent-collapse > div {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.agent-collapse[data-settled="true"] > div {
+  overflow: visible;
+}
+
+/* The step in progress on the plan card, and the mark of an empty conversation. */
+.agent-breathe {
+  animation: agent-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes agent-breathe {
+  0%, 100% { opacity: 0.45; transform: scale(0.8); }
+  50% { opacity: 1; transform: none; }
+}
+
+.agent-halo::before,
+.agent-halo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--ss-accent);
+  border-radius: inherit;
+  opacity: 0;
+  animation: agent-halo 3.6s ease-out infinite;
+}
+
+.agent-halo::after {
+  animation-delay: 1.8s;
+}
+
+@keyframes agent-halo {
+  0% { opacity: 0.55; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.9); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .codex-activity-running {
+  .agent-enter,
+  .agent-rise,
+  .agent-fade,
+  .agent-pop,
+  .agent-breathe,
+  .agent-streaming > *,
+  .agent-streaming > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+  .agent-streaming > :is(ul, ol):last-child > li:last-child::after {
+    animation: none;
+  }
+
+  .agent-shimmer {
+    background-image: none;
+    color: inherit;
+    animation: none;
+  }
+
+  .agent-halo::before,
+  .agent-halo::after {
+    display: none;
+  }
+
+  .agent-collapse {
+    transition: none;
+  }
+}
+
+/* Agent's send and stop buttons (right-panel-agent.tsx, agent-pet.tsx). Send stays faint until
+   there is something to send, then takes the accent. Stop wears a turning light while a run goes on. */
+.agent-send,
+.agent-stop {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  outline: none;
+  cursor: pointer;
+  transition:
+    color 0.18s ease,
+    background-color 0.18s ease,
+    box-shadow 0.18s ease,
+    opacity 0.18s ease,
+    translate 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
+    scale 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.agent-send:disabled,
+.agent-stop:disabled {
+  cursor: default;
+}
+
+.agent-send:focus-visible,
+.agent-stop:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ss-accent) 60%, transparent);
+  outline-offset: 2px;
+}
+
+.agent-send > svg,
+.agent-stop > svg {
+  position: relative;
+  width: 18px;
+  height: 18px;
+}
+
+.agent-send {
+  --agent-send-ink: #fff;
+  background: color-mix(in srgb, var(--ss-accent) 10%, transparent);
+  color: var(--agent-send-ink);
+}
+
+.dark .agent-send {
+  --agent-send-ink: #1b1c3a;
+}
+
+/* The accent fill is a layer of its own so that it can fade in: a gradient cannot be transitioned. */
+.agent-send::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(135deg, var(--ss-accent), var(--ss-accent-2));
+  box-shadow:
+    0 3px 10px -4px color-mix(in srgb, var(--ss-accent) 70%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.28);
+  transition:
+    opacity 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.agent-send > svg {
+  transition:
+    opacity 0.18s ease,
+    translate 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.agent-send:disabled {
+  color: var(--ss-accent);
+}
+
+.agent-send:disabled::before {
+  opacity: 0;
+}
+
+.agent-send:disabled > svg {
+  opacity: 0.5;
+}
+
+.agent-send[aria-busy="true"] > svg {
+  opacity: 1;
+}
+
+.agent-send:enabled {
+  animation: agent-send-ready 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+@keyframes agent-send-ready {
+  from { scale: 0.84; }
+}
+
+.agent-stop {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.22),
+    inset 0 1px 0 rgb(255 255 255 / 0.14);
+}
+
+/* Beside a send button, stop steps back. */
+.agent-stop[data-quiet="true"] {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: color-mix(in srgb, var(--foreground) 72%, transparent);
+  box-shadow: none;
+}
+
+.agent-stop:disabled {
+  opacity: 0.7;
+}
+
+.agent-stop-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: currentColor;
+}
+
+.agent-stop::before {
+  content: "";
+  position: absolute;
+  inset: -3.5px;
+  padding: 1.5px;
+  border-radius: 50%;
+  background: conic-gradient(
+    transparent 0 50%,
+    var(--ss-accent) 84%,
+    var(--ss-accent-2) 96%,
+    transparent 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+  animation: agent-stop-ring 2.2s linear infinite;
+}
+
+/* While it stops, the spinner inside says so. */
+.agent-stop[aria-busy="true"]::before {
+  display: none;
+}
+
+@keyframes agent-stop-ring {
+  to { rotate: 360deg; }
+}
+
+@media (hover: hover) {
+  .agent-send:enabled:hover {
+    translate: 0 -1px;
+    scale: 1.05;
+  }
+
+  .agent-send:enabled:hover::before {
+    box-shadow:
+      0 7px 16px -5px color-mix(in srgb, var(--ss-accent) 80%, transparent),
+      inset 0 1px 0 rgb(255 255 255 / 0.28);
+  }
+
+  .agent-send:enabled:hover > svg {
+    translate: 0 -1px;
+  }
+
+  .agent-stop:enabled:hover {
+    scale: 1.05;
+  }
+}
+
+.agent-send:enabled:active,
+.agent-stop:enabled:active {
+  translate: 0 0;
+  scale: 0.94;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-send,
+  .agent-stop,
+  .agent-send::before,
+  .agent-send > svg {
+    transition: none;
+  }
+
+  .agent-send:enabled {
+    animation: none;
+  }
+
+  .agent-stop::before {
+    background: color-mix(in srgb, var(--ss-accent) 45%, transparent);
     animation: none;
   }
 }
 
+/* The Agent pet (agent-pet.tsx): the pet, the shadow it stands on, and the speech bubble or session
+   panel beside it. Loops run only while Agent works or waits for an answer; the rest plays once. */
+@property --agent-pet-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@property --agent-pet-fade-top {
+  syntax: "<length>";
+  initial-value: 0px;
+  inherits: false;
+}
+
+@property --agent-pet-fade-bottom {
+  syntax: "<length>";
+  initial-value: 0px;
+  inherits: false;
+}
+
+.agent-pet-root {
+  --pet-shade: 15 23 42;
+  --pet-shadow-alpha: 0.34;
+  --pet-edge: color-mix(in srgb, var(--foreground) 9%, transparent);
+}
+
+:root[data-color-theme="eyeCare"] .agent-pet-root {
+  --pet-shade: 70 52 20;
+}
+
+.dark .agent-pet-root {
+  --pet-shade: 0 0 0;
+  --pet-shadow-alpha: 0.5;
+  --pet-edge: color-mix(in srgb, var(--foreground) 13%, transparent);
+}
+
+/* The pet stands on a soft ellipse. Picked up, it rises and the shadow shrinks; put down, both spring back. */
+.agent-pet-shadow {
+  position: absolute;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(var(--pet-shade) / var(--pet-shadow-alpha)),
+    rgb(var(--pet-shade) / calc(var(--pet-shadow-alpha) * 0.4)) 60%,
+    transparent
+  );
+  translate: -50% -50%;
+  pointer-events: none;
+  transition: scale 280ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 200ms ease;
+}
+
+.agent-pet-body {
+  transform-origin: 50% 92%;
+  transition: translate 280ms cubic-bezier(0.34, 1.56, 0.64, 1), scale 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.agent-pet[data-lifted="true"] .agent-pet-body {
+  translate: 0 -7px;
+  scale: 1.04;
+  transition-duration: 140ms;
+  transition-timing-function: ease-out;
+}
+
+.agent-pet[data-lifted="true"] .agent-pet-shadow {
+  scale: 0.74;
+  opacity: 0.55;
+}
+
+/* In step with the jump animation's 840 ms loop. */
+.agent-pet[data-hop="true"] .agent-pet-shadow {
+  animation: agent-pet-hop 840ms ease-in-out infinite;
+}
+
+@keyframes agent-pet-hop {
+  0%, 100% { scale: 1; opacity: 1; }
+  45% { scale: 0.7; opacity: 0.55; }
+}
+
+/* Minimised: how many sessions want attention, in the colour of the most urgent one. */
+.agent-pet-count {
+  --pet-tone: var(--ss-accent);
+  position: absolute;
+  top: 6px;
+  right: 24px;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--pet-tone);
+  color: var(--background);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--background), 0 3px 8px -2px rgb(var(--pet-shade) / 0.4);
+  pointer-events: none;
+  animation: agent-pet-pop 400ms cubic-bezier(0.34, 1.8, 0.64, 1) both;
+}
+
+/* The bubble or panel grows out of the pet, from the tip of its tail, and goes back into it. */
+.agent-pet-tray {
+  position: absolute;
+  transform-origin: var(--pet-tail, 50%) calc(100% + 10px);
+  animation: agent-pet-in 380ms cubic-bezier(0.34, 1.45, 0.64, 1) both;
+}
+
+.agent-pet-tray[data-side="below"] {
+  transform-origin: var(--pet-tail, 50%) -10px;
+  animation-name: agent-pet-in-below;
+}
+
+.agent-pet-tray[data-leaving="true"] {
+  animation: agent-pet-out 150ms ease-in both;
+}
+
+@keyframes agent-pet-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.86); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes agent-pet-in-below {
+  from { opacity: 0; transform: translateY(-10px) scale(0.86); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes agent-pet-out {
+  to { opacity: 0; transform: scale(0.88); }
+}
+
+@keyframes agent-pet-pop {
+  from { opacity: 0; scale: 0.3; }
+  to { opacity: 1; scale: 1; }
+}
+
+/* Other sessions behind the one on show: two sheets peek out on the side away from the pet. */
+.agent-pet-sheet {
+  position: absolute;
+  height: 30px;
+  border-radius: 16px;
+  background: var(--popover);
+  box-shadow: 0 0 0 1px var(--pet-edge);
+  pointer-events: none;
+}
+
+.agent-pet-sheet[data-depth="1"] { left: 12px; right: 12px; top: -6px; opacity: 0.8; }
+.agent-pet-sheet[data-depth="2"] { left: 26px; right: 26px; top: -11px; opacity: 0.5; }
+[data-side="below"] > .agent-pet-sheet[data-depth="1"] { top: auto; bottom: -6px; }
+[data-side="below"] > .agent-pet-sheet[data-depth="2"] { top: auto; bottom: -11px; }
+
+.agent-pet-bubble {
+  --pet-tone: var(--ss-accent);
+  position: relative;
+  border-radius: 18px;
+  /* Solid: over the manuscript, text must never show through what the pet says. */
+  background: var(--popover);
+  box-shadow:
+    0 0 0 1px var(--pet-edge),
+    0 1px 1px rgb(var(--pet-shade) / 0.05),
+    0 10px 26px -12px rgb(var(--pet-shade) / 0.3);
+  transition: box-shadow 200ms ease, translate 200ms ease;
+}
+
+.agent-pet-bubble:is([data-status="ready"], [data-tone="ready"]),
+.agent-pet-count[data-status="ready"],
+.agent-pet-row[data-status="ready"] {
+  --pet-tone: var(--ss-starts);
+}
+
+.agent-pet-bubble[data-status="needs-input"],
+.agent-pet-count[data-status="needs-input"],
+.agent-pet-row[data-status="needs-input"] {
+  --pet-tone: var(--ss-episodes);
+}
+
+.agent-pet-bubble[data-status="blocked"],
+.agent-pet-count[data-status="blocked"],
+.agent-pet-row[data-status="blocked"] {
+  --pet-tone: var(--destructive);
+}
+
+.agent-pet-card:hover {
+  translate: 0 -1px;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--foreground) 13%, transparent),
+    0 1px 1px rgb(var(--pet-shade) / 0.05),
+    0 14px 30px -12px rgb(var(--pet-shade) / 0.36);
+}
+
+/* The tail: the outer half of a small turned square, set at the pet's centre. */
+.agent-pet-bubble::after {
+  content: "";
+  position: absolute;
+  left: var(--pet-tail, 50%);
+  bottom: -6.5px;
+  width: 13px;
+  height: 13px;
+  border-radius: 0 0 3.5px 0;
+  background: var(--popover);
+  box-shadow: 1px 1px 0 var(--pet-edge);
+  clip-path: polygon(120% -20%, 120% 120%, -20% 120%);
+  translate: -50% 0;
+  rotate: 45deg;
+}
+
+[data-side="below"] > .agent-pet-bubble::after {
+  top: -6.5px;
+  bottom: auto;
+  border-radius: 3.5px 0 0 0;
+  box-shadow: -1px -1px 0 var(--pet-edge);
+  clip-path: polygon(-20% -20%, 120% -20%, -20% 120%);
+}
+
+/* While Agent works, a short streak of light travels round the bubble's edge. */
+.agent-pet-card[data-status="running"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--agent-pet-angle),
+    transparent 0 62%,
+    color-mix(in srgb, var(--ss-accent) 70%, transparent) 82%,
+    var(--ss-accent-2) 92%,
+    transparent 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+  animation: agent-pet-orbit 3.2s linear infinite;
+}
+
+@keyframes agent-pet-orbit {
+  to { --agent-pet-angle: 360deg; }
+}
+
+/* The mark before the status: a dot that breathes while Agent works and rings while it waits for
+   an answer, or an icon once the run has ended. */
+.agent-pet-mark {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--pet-tone);
+}
+
+.agent-pet-mark[data-kind="dot"]::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.agent-pet-mark[data-status="running"]::before {
+  animation: agent-breathe 1.8s ease-in-out infinite;
+}
+
+.agent-pet-mark[data-status="needs-input"]::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  animation: agent-pet-ring 2.4s ease-out infinite;
+}
+
+@keyframes agent-pet-ring {
+  0% { opacity: 0.7; scale: 1; }
+  100% { opacity: 0; scale: 2.6; }
+}
+
+.agent-pet-mark[data-pop="true"] > svg {
+  animation: agent-pet-pop 500ms cubic-bezier(0.34, 1.8, 0.64, 1) 120ms both;
+}
+
+.agent-pet-status {
+  color: var(--pet-tone);
+}
+
+.agent-pet-status[data-status="running"] {
+  background-image: linear-gradient(100deg, var(--pet-tone) 40%, color-mix(in srgb, var(--pet-tone) 35%, var(--popover)) 50%, var(--pet-tone) 60%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: agent-shimmer 2.2s linear infinite;
+}
+
+/* A run that ended well while the author watched: a few sparks leave the mark, once. */
+.agent-pet-sparks {
+  position: absolute;
+  left: 21px;
+  top: 21px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.agent-pet-sparks > i {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+  border-radius: 50%;
+  background: var(--ss-starts);
+  opacity: 0;
+  animation: agent-pet-spark 700ms ease-out 200ms both;
+}
+
+.agent-pet-sparks > i:nth-child(1) { --dx: -18px; --dy: -14px; }
+.agent-pet-sparks > i:nth-child(2) { --dx: 4px; --dy: -22px; background: var(--ss-episodes); }
+.agent-pet-sparks > i:nth-child(3) { --dx: 22px; --dy: -10px; }
+.agent-pet-sparks > i:nth-child(4) { --dx: -22px; --dy: 6px; background: var(--ss-accent); }
+.agent-pet-sparks > i:nth-child(5) { --dx: 16px; --dy: 12px; background: var(--ss-episodes); }
+.agent-pet-sparks > i:nth-child(6) { --dx: -6px; --dy: 18px; background: var(--ss-accent-2); }
+
+@keyframes agent-pet-spark {
+  0% { opacity: 1; translate: 0 0; scale: 1; }
+  100% { opacity: 0; translate: var(--dx) var(--dy); scale: 0.3; }
+}
+
+/* Follow up and stop come out over the corner on hover, so the title keeps the full width. */
+.agent-pet-tools {
+  position: absolute;
+  display: flex;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--popover);
+  box-shadow: 0 0 0 1px var(--pet-edge), 0 4px 10px -4px rgb(var(--pet-shade) / 0.25);
+  opacity: 0;
+  scale: 0.94;
+  transform-origin: 100% 50%;
+  pointer-events: none;
+  transition: opacity 150ms ease, scale 150ms ease;
+}
+
+.agent-pet-hover:is(:hover, :focus-within) .agent-pet-tools {
+  opacity: 1;
+  scale: 1;
+  pointer-events: auto;
+}
+
+.agent-pet-fade {
+  transition: opacity 150ms ease;
+}
+
+.agent-pet-hover:is(:hover, :focus-within) .agent-pet-fade {
+  opacity: 0;
+}
+
+.agent-pet-tool {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: var(--muted-foreground);
+}
+
+.agent-pet-tool:hover,
+.agent-pet-tool:focus-visible {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: var(--foreground);
+  outline: none;
+}
+
+.agent-pet-tool[data-danger="true"] {
+  color: var(--destructive);
+}
+
+.agent-pet-tool[data-danger="true"]:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+  color: var(--destructive);
+}
+
+/* The open list: one panel, and its rows come in one after another. */
+.agent-pet-row {
+  --pet-tone: var(--ss-accent);
+  animation: agent-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--pet-row, 0) * 45ms);
+}
+
+.agent-pet-row:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+}
+
+.agent-pet-rows {
+  scrollbar-width: thin;
+}
+
+/* A long list fades out at whichever edge still has rows beyond it. The fade
+   follows the scroll position, so a list that fits is left alone. */
+@supports (animation-timeline: scroll()) {
+  .agent-pet-rows {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      #000 var(--agent-pet-fade-top),
+      #000 calc(100% - var(--agent-pet-fade-bottom)),
+      transparent
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      #000 var(--agent-pet-fade-top),
+      #000 calc(100% - var(--agent-pet-fade-bottom)),
+      transparent
+    );
+    animation:
+      agent-pet-fade-top linear both,
+      agent-pet-fade-bottom linear both;
+    animation-timeline: scroll(self), scroll(self);
+    animation-range:
+      0px 18px,
+      calc(100% - 18px) 100%;
+  }
+}
+
+@keyframes agent-pet-fade-top {
+  from { --agent-pet-fade-top: 0px; }
+  to { --agent-pet-fade-top: 18px; }
+}
+
+@keyframes agent-pet-fade-bottom {
+  from { --agent-pet-fade-bottom: 18px; }
+  to { --agent-pet-fade-bottom: 0px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-pet-shadow,
+  .agent-pet-body,
+  .agent-pet-bubble,
+  .agent-pet-tools,
+  .agent-pet-fade {
+    transition: none;
+  }
+
+  .agent-pet[data-hop="true"] .agent-pet-shadow,
+  .agent-pet-count,
+  .agent-pet-tray,
+  .agent-pet-tray[data-leaving="true"],
+  .agent-pet-card[data-status="running"]::before,
+  .agent-pet-mark::before,
+  .agent-pet-mark::after,
+  .agent-pet-mark[data-pop="true"] > svg,
+  .agent-pet-sparks > i,
+  .agent-pet-row {
+    animation: none;
+  }
+
+  .agent-pet-card[data-status="running"]::before {
+    display: none;
+  }
+
+  .agent-pet-status[data-status="running"] {
+    background-image: none;
+    color: var(--pet-tone);
+    animation: none;
+  }
+}
+
+/*
+ * The 剧情状态 tab: paper, ink and one vermilion. The --ss-* tokens are shared with other panels, so the tab
+ * retunes them for itself here. Ink (--ss-accent) draws the tab's own controls; vermilion (--ss-accent-2)
+ * is kept for the one thing looked at: the selection, the moment the scrubber is on, what changes there.
+ */
 .onw-story-state-shell {
+  --ss-canvas: #f6f5f1;
+  --ss-surface: #ffffff;
+  --ss-header: #ffffff;
+  --ss-sidebar: #fbfaf8;
+  --ss-sticky: #ffffff;
+  --ss-text: #1d1c1a;
+  --ss-text-secondary: #3b3936;
+  --ss-text-muted: #6f6c66;
+  --ss-text-faint: #9c9890;
+  --ss-border: rgb(40 34 24 / 0.09);
+  --ss-border-strong: rgb(40 34 24 / 0.17);
+  --ss-fill: rgb(40 34 24 / 0.04);
+  --ss-fill-hover: rgb(40 34 24 / 0.075);
+  --ss-accent: #2a2826;
+  --ss-accent-2: var(--onw-vermilion);
+  --ss-accent-soft: rgb(40 34 24 / 0.08);
+  --ss-accent-text: #1d1c1a;
+  --ss-accent-border: rgb(40 34 24 / 0.18);
+  --ss-starts: #2f7d5f;
+  --ss-starts-text: #256b50;
+  --ss-starts-fill: rgb(47 125 95 / 0.1);
+  --ss-starts-border: rgb(47 125 95 / 0.3);
+  --ss-ends: #8d8982;
+  --ss-ends-text: #6f6c66;
+  --ss-ends-fill: rgb(40 34 24 / 0.05);
+  --ss-ends-border: rgb(40 34 24 / 0.17);
+  --ss-episodes: #b07a1e;
+  --ss-episodes-text: #8a5f12;
+  --ss-episodes-fill: rgb(176 122 30 / 0.1);
+  --ss-node-bg: #ffffff;
+  --ss-row-selected: color-mix(in srgb, var(--onw-vermilion) 6%, transparent);
+  --ss-edge: rgb(40 34 24 / 0.17);
+  --ss-edge-strong: rgb(40 34 24 / 0.4);
+  --ss-minimap-bg: #ecebe6;
+  --ss-minimap-mask: rgb(246 245 241 / 0.6);
+  --ss-minimap-stroke: var(--onw-vermilion);
+  --ss-minimap-node-stroke: transparent;
+  --ss-dot: rgb(40 34 24 / 0.13);
+  --ss-slider-track: rgb(40 34 24 / 0.16);
+  --ss-slider-track-glow: none;
+  --ss-slider-thumb: var(--onw-vermilion);
+  --ss-slider-thumb-border: #ffffff;
+  --ss-slider-thumb-glow: 0 0 0 1px rgb(40 34 24 / 0.1), 0 1px 4px rgb(40 34 24 / 0.25);
+  --ss-node-shadow: 0 1px 2px rgb(40 34 24 / 0.16), 0 5px 14px rgb(40 34 24 / 0.07);
+  --ss-node-new-shadow: 0 0 0 3px color-mix(in srgb, var(--ss-starts) 30%, transparent);
+  --ss-playhead: var(--onw-vermilion);
+  --ss-playhead-glow: none;
+  --ss-moment-dot-glow: none;
+  --ss-grid-line: rgb(40 34 24 / 0.06);
+  --ss-pattern-opacity: 0;
+  --ss-pattern-image: none;
+  --ss-wash-opacity: 0;
+  --ss-wash-image: none;
   background: var(--ss-canvas);
   color: var(--ss-text);
+}
+
+[data-color-theme="eyeCare"] .onw-story-state-shell {
+  --ss-canvas: #f3ecdc;
+  --ss-surface: #fcf8ef;
+  --ss-header: #fbf6ea;
+  --ss-sidebar: #f8f2e5;
+  --ss-sticky: #fbf6ea;
+  --ss-text: #3b362e;
+  --ss-text-secondary: #4a4339;
+  --ss-text-muted: #756b5e;
+  --ss-text-faint: #948674;
+  --ss-border: rgb(91 76 55 / 0.14);
+  --ss-border-strong: rgb(91 76 55 / 0.24);
+  --ss-fill: rgb(91 76 55 / 0.06);
+  --ss-fill-hover: rgb(91 76 55 / 0.11);
+  --ss-accent: #3b362e;
+  --ss-accent-soft: rgb(91 76 55 / 0.11);
+  --ss-accent-text: #3b362e;
+  --ss-accent-border: rgb(91 76 55 / 0.24);
+  --ss-starts: #2f7a60;
+  --ss-starts-text: #2a6a54;
+  --ss-starts-fill: rgb(47 122 96 / 0.11);
+  --ss-starts-border: rgb(47 122 96 / 0.3);
+  --ss-ends: #948674;
+  --ss-ends-text: #756b5e;
+  --ss-ends-fill: rgb(91 76 55 / 0.07);
+  --ss-ends-border: rgb(91 76 55 / 0.22);
+  --ss-episodes: #b07a1e;
+  --ss-episodes-text: #86601a;
+  --ss-episodes-fill: rgb(176 122 30 / 0.12);
+  --ss-node-bg: #fcf8ef;
+  --ss-edge: rgb(91 76 55 / 0.22);
+  --ss-edge-strong: rgb(91 76 55 / 0.5);
+  --ss-minimap-bg: #e9e0cc;
+  --ss-minimap-mask: rgb(243 236 220 / 0.6);
+  --ss-dot: rgb(91 76 55 / 0.16);
+  --ss-slider-track: rgb(91 76 55 / 0.2);
+  --ss-slider-thumb-border: #fcf8ef;
+  --ss-slider-thumb-glow: 0 0 0 1px rgb(91 76 55 / 0.14), 0 1px 4px rgb(91 76 55 / 0.28);
+  --ss-node-shadow: 0 1px 2px rgb(91 76 55 / 0.18), 0 5px 14px rgb(91 76 55 / 0.08);
+  --ss-grid-line: rgb(91 76 55 / 0.08);
+}
+
+/* In the dark the canvas is a night sky: the faint stars stay, the coloured washes go. */
+.dark .onw-story-state-shell {
+  --ss-canvas: #151618;
+  --ss-surface: #1f2023;
+  --ss-header: #1b1c1f;
+  --ss-sidebar: #191a1c;
+  --ss-sticky: #1b1c1f;
+  --ss-text: #eceae5;
+  --ss-text-secondary: #d6d3cc;
+  --ss-text-muted: #9d9a93;
+  --ss-text-faint: #6d6b66;
+  --ss-border: rgb(255 255 255 / 0.09);
+  --ss-border-strong: rgb(255 255 255 / 0.17);
+  --ss-fill: rgb(255 255 255 / 0.045);
+  --ss-fill-hover: rgb(255 255 255 / 0.09);
+  --ss-accent: #e9e6df;
+  --ss-accent-soft: rgb(255 255 255 / 0.1);
+  --ss-accent-text: #f3f1ec;
+  --ss-accent-border: rgb(255 255 255 / 0.2);
+  --ss-starts: #6cc3a0;
+  --ss-starts-text: #8fd6b8;
+  --ss-starts-fill: rgb(108 195 160 / 0.1);
+  --ss-starts-border: rgb(108 195 160 / 0.3);
+  --ss-ends: #77746e;
+  --ss-ends-text: #9d9a93;
+  --ss-ends-fill: rgb(255 255 255 / 0.05);
+  --ss-ends-border: rgb(255 255 255 / 0.16);
+  --ss-episodes: #d9a94e;
+  --ss-episodes-text: #e6c078;
+  --ss-episodes-fill: rgb(217 169 78 / 0.1);
+  --ss-node-bg: #232427;
+  --ss-row-selected: color-mix(in srgb, var(--onw-vermilion) 9%, transparent);
+  --ss-edge: rgb(255 255 255 / 0.16);
+  --ss-edge-strong: rgb(255 255 255 / 0.42);
+  --ss-minimap-bg: #1f2023;
+  --ss-minimap-mask: rgb(21 22 24 / 0.6);
+  --ss-dot: rgb(255 255 255 / 0.09);
+  --ss-slider-track: rgb(255 255 255 / 0.2);
+  --ss-slider-thumb-border: #151618;
+  --ss-slider-thumb-glow: 0 0 0 1px color-mix(in srgb, var(--onw-vermilion) 55%, transparent), 0 0 14px color-mix(in srgb, var(--onw-vermilion) 45%, transparent);
+  --ss-node-shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 6px 18px rgb(0 0 0 / 0.35);
+  --ss-grid-line: rgb(255 255 255 / 0.05);
+  --ss-pattern-opacity: 0.5;
+  --ss-pattern-image:
+    radial-gradient(circle at 18% 24%, rgb(255 255 255 / 0.5) 0 0.9px, transparent 1.5px),
+    radial-gradient(circle at 72% 18%, rgb(255 244 224 / 0.38) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 44% 76%, rgb(226 232 255 / 0.34) 0 0.8px, transparent 1.4px);
+  --ss-pattern-size: 180px 180px, 235px 235px, 290px 290px;
+}
+
+/*
+ * A category's pigment as a soft fill with matching text: `onw-cat onw-cat-<name>`, from
+ * story-fact-category.tsx and story-entity-kind.tsx. Anything inside may read --cat.
+ */
+.onw-cat {
+  background: color-mix(in srgb, var(--cat) 11%, transparent);
+  color: var(--cat);
+}
+
+.dark .onw-cat {
+  background: color-mix(in srgb, var(--cat) 16%, transparent);
+}
+
+.onw-cat-ink { --cat: var(--ss-ink); }
+.onw-cat-location { --cat: var(--ss-cat-location); }
+.onw-cat-possession { --cat: var(--ss-cat-possession); }
+.onw-cat-condition { --cat: var(--ss-cat-condition); }
+.onw-cat-identity { --cat: var(--ss-cat-identity); }
+.onw-cat-relation { --cat: var(--ss-cat-relation); }
+.onw-cat-ability { --cat: var(--ss-cat-ability); }
+.onw-cat-knowledge { --cat: var(--ss-cat-knowledge); }
+.onw-cat-belief { --cat: var(--ss-cat-belief); }
+.onw-cat-intent { --cat: var(--ss-cat-intent); }
+.onw-cat-trait { --cat: var(--ss-cat-trait); }
+.onw-cat-event { --cat: var(--ss-cat-event); }
+.onw-cat-other { --cat: var(--ss-cat-other); }
+
+/*
+ * An entity's mark (StoryEntityMark): a person is an ink seal carrying the first character of the name, a
+ * place or a group a square tile, an event a diamond, anything else a small round dot. Shape says the kind,
+ * so colour is free to say less.
+ */
+.onw-ss-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  transition: background-color 200ms ease, border-color 200ms ease, box-shadow 220ms ease, color 200ms ease;
+}
+
+.onw-ss-mark.is-seal {
+  border-radius: 9999px;
+  background: var(--ss-ink);
+  color: var(--ss-ink-contrast);
+  font-family: ui-serif, Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", STSong, SimSun, serif;
+  font-weight: 600;
+}
+
+.onw-ss-mark.is-tile,
+.onw-ss-mark.is-dot,
+.onw-ss-mark.is-diamond {
+  border: 1px solid color-mix(in srgb, var(--cat) 42%, transparent);
+  background: color-mix(in srgb, var(--cat) 13%, var(--ss-node-bg));
+  color: var(--cat);
+}
+
+.onw-ss-mark.is-tile {
+  border-radius: 30%;
+}
+
+.onw-ss-mark.is-dot {
+  border-radius: 9999px;
+}
+
+.onw-ss-mark.is-diamond {
+  border-radius: 24%;
+  rotate: 45deg;
+  scale: 0.8;
+}
+
+.onw-ss-mark.is-diamond > * {
+  rotate: -45deg;
+}
+
+/*
+ * A mark that shows its entity's picture. The outline stays the kind's, and the edge keeps the kind's colour:
+ * ink round a person, the pigment round anything else.
+ */
+.onw-ss-mark.is-face {
+  overflow: hidden;
+  border: 1.5px solid var(--ss-ink);
+  background: var(--ss-node-bg);
+}
+
+.onw-ss-mark.is-face:not(.is-seal) {
+  border-color: color-mix(in srgb, var(--cat) 70%, transparent);
+}
+
+/* The diamond is a turned square: its picture is turned back and grown to reach the corners. */
+.onw-ss-mark.is-face.is-diamond > * {
+  scale: 1.42;
+}
+
+/* The one looked at: a person's seal turns vermilion, any other mark takes a vermilion edge. */
+.onw-ss-mark.is-selected.is-seal {
+  background: var(--ss-accent-2);
+  color: #ffffff;
+}
+
+.onw-ss-mark.is-selected:not(.is-seal) {
+  border-color: var(--ss-accent-2);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ss-accent-2) 26%, transparent);
+}
+
+/* A picture keeps its own colours when looked at: only its edge turns. */
+.onw-ss-mark.is-face.is-selected {
+  border-color: var(--ss-accent-2);
+  background: var(--ss-node-bg);
+}
+
+/* The tab's literary voice: a moment's name, a fact quoted in full. */
+.onw-ss-serif {
+  font-family: ui-serif, Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", STSong, SimSun, serif;
 }
 
 .onw-story-state-shell::before,
@@ -764,23 +2408,6 @@
   background: transparent !important;
 }
 
-.onw-ss-node {
-  background: var(--ss-node-bg);
-  border: 1px solid var(--ss-border-strong);
-  box-shadow: var(--ss-node-shadow);
-  color: var(--ss-text);
-}
-
-.onw-ss-node.is-new {
-  border-color: color-mix(in srgb, var(--ss-starts) 70%, transparent);
-  box-shadow: var(--ss-node-new-shadow);
-}
-
-.onw-ss-node.is-ending {
-  border-color: color-mix(in srgb, var(--ss-ends) 60%, transparent);
-  box-shadow: var(--ss-node-ending-shadow);
-}
-
 .onw-ss-playhead {
   background: var(--ss-playhead);
   box-shadow: var(--ss-playhead-glow);
@@ -792,24 +2419,19 @@
   box-shadow: var(--ss-moment-dot-glow);
 }
 
-.onw-ss-lifeline {
-  background-image: var(--ss-lifeline-gradient);
-  border-color: color-mix(in srgb, var(--ss-accent) 30%, transparent);
-  box-shadow: var(--ss-lifeline-glow);
-}
-
-.onw-ss-lifeline.is-selected {
-  box-shadow: var(--ss-lifeline-glow-selected);
-}
-
 .onw-ss-minimap {
-  border: 1px solid color-mix(in srgb, var(--ss-accent-2) 20%, transparent) !important;
-  box-shadow: 0 0 24px color-mix(in srgb, var(--ss-accent-2) 12%, transparent);
+  overflow: hidden;
+  border: 1px solid var(--ss-border) !important;
+  border-radius: 10px;
+  box-shadow: var(--ss-node-shadow);
 }
 
 .onw-ss-controls {
-  border-color: var(--ss-border) !important;
+  overflow: hidden;
+  border: 1px solid var(--ss-border) !important;
+  border-radius: 10px;
   background: var(--ss-header) !important;
+  box-shadow: var(--ss-node-shadow) !important;
   color: var(--ss-text-secondary) !important;
 }
 
@@ -820,6 +2442,271 @@
 
 .onw-ss-controls button:hover {
   background: var(--ss-fill-hover) !important;
+}
+
+/* The relation graph: what is pointed at is lifted and the rest is drawn quietly. */
+.onw-ss-flow-node,
+.onw-ss-flow-edge {
+  transition: opacity 260ms ease, filter 260ms ease;
+  animation: onw-story-state-appear 320ms ease-out backwards;
+}
+
+.onw-ss-flow-node.is-quiet {
+  opacity: 0.26;
+  filter: saturate(0.4);
+}
+
+.onw-ss-flow-edge.is-quiet {
+  opacity: 0.3;
+}
+
+/* A node is its entity's mark with the name hanging under it. */
+.onw-ss-node {
+  cursor: pointer;
+}
+
+.onw-ss-node-mark.is-seal {
+  box-shadow: var(--ss-node-shadow);
+}
+
+.onw-ss-node:hover .onw-ss-node-mark {
+  box-shadow: var(--ss-node-shadow), 0 0 0 4px color-mix(in srgb, var(--ss-ink) 12%, transparent);
+}
+
+.onw-ss-node.is-new .onw-ss-node-mark {
+  box-shadow: 0 0 0 2px var(--ss-canvas), 0 0 0 4px var(--ss-starts);
+}
+
+.onw-ss-node.is-selected .onw-ss-node-mark {
+  box-shadow: var(--ss-node-shadow), 0 0 0 4px color-mix(in srgb, var(--ss-accent-2) 24%, transparent);
+}
+
+.onw-ss-node.is-absent .onw-ss-node-mark {
+  opacity: 0.5;
+  outline: 1px dashed var(--ss-border-strong);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+/* Something about the entity changes at this very moment. */
+.onw-ss-node-pip {
+  position: absolute;
+  top: calc(14.6% - 4.5px);
+  right: calc(14.6% - 4.5px);
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background: var(--ss-accent-2);
+  box-shadow: 0 0 0 2px var(--ss-canvas);
+  animation: onw-story-state-pip 520ms cubic-bezier(0.2, 0.9, 0.28, 1.4) backwards;
+}
+
+.onw-ss-node-label {
+  position: absolute;
+  left: 50%;
+  display: flex;
+  width: max-content;
+  max-width: 132px;
+  flex-direction: column;
+  align-items: center;
+  translate: -50% 0;
+  transform-origin: top center;
+  transition: opacity 200ms ease, scale 200ms ease;
+}
+
+.onw-ss-node-label.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.onw-ss-node-name {
+  max-width: 132px;
+  overflow: hidden;
+  border-radius: 6px;
+  padding: 0 5px;
+  background: color-mix(in srgb, var(--ss-canvas) 88%, transparent);
+  color: var(--ss-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.onw-ss-node.is-major .onw-ss-node-name,
+.onw-ss-node.is-selected .onw-ss-node-name {
+  color: var(--ss-text);
+  font-weight: 650;
+}
+
+.onw-ss-node.is-major .onw-ss-node-name {
+  font-size: 13.5px;
+}
+
+.onw-ss-node.is-absent .onw-ss-node-name {
+  color: var(--ss-text-faint);
+}
+
+.onw-ss-node-tag {
+  margin-left: 4px;
+  color: var(--ss-starts-text);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.onw-ss-node-note {
+  display: inline-flex;
+  max-width: 132px;
+  height: 16px;
+  align-items: center;
+  gap: 3px;
+  border-radius: 5px;
+  padding: 0 4px;
+  background: color-mix(in srgb, var(--ss-canvas) 88%, transparent);
+  color: var(--ss-text-muted);
+  font-size: 10.5px;
+  line-height: 16px;
+  animation: onw-story-state-appear 220ms ease-out backwards;
+}
+
+.onw-ss-node-note:hover {
+  color: var(--ss-text);
+}
+
+.react-flow__handle.onw-ss-handle {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Labels, legend chips and timeline bars take their colour from --tone, the category's colour. */
+/* Lifted edges are raised (z-index 1 and 2); their labels have to stay above the lines they name. */
+.onw-story-state-shell .react-flow__edgelabel-renderer {
+  z-index: 3;
+}
+
+.onw-ss-edge-label {
+  pointer-events: all;
+  cursor: pointer;
+  border-color: var(--ss-border-strong);
+  background: var(--ss-node-bg);
+  color: var(--ss-text-muted);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.onw-ss-edge-label:hover,
+.onw-ss-edge-label.is-selected {
+  border-color: color-mix(in srgb, var(--tone) 60%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 18%, transparent);
+}
+
+/* A legend chip is quiet: only its icon carries the category's colour. Switched off, it fades and is struck out. */
+.onw-ss-legend-chip {
+  transition: background-color 160ms ease, color 160ms ease, opacity 160ms ease;
+}
+
+.onw-ss-legend-chip:hover {
+  background: var(--ss-fill-hover);
+}
+
+.onw-ss-legend-chip[aria-pressed="false"] {
+  opacity: 0.55;
+}
+
+.onw-ss-switch.is-on {
+  border-color: var(--ss-accent-border);
+  background: var(--ss-accent-soft);
+  color: var(--ss-accent-text);
+}
+
+.onw-ss-switch-track {
+  background: var(--ss-border-strong);
+  transition: background-color 200ms ease;
+}
+
+.onw-ss-switch-knob {
+  left: 2px;
+  background: var(--ss-text-faint);
+  transition: translate 200ms ease, background-color 200ms ease;
+}
+
+.onw-ss-switch.is-on .onw-ss-switch-track {
+  background: var(--ss-accent);
+}
+
+.onw-ss-switch.is-on .onw-ss-switch-knob {
+  background: var(--ss-canvas);
+  translate: 10px 0;
+}
+
+.onw-ss-bar {
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 34%, transparent), color-mix(in srgb, var(--tone) 18%, transparent));
+  color: color-mix(in srgb, var(--tone) 62%, var(--ss-text));
+  transition: opacity 220ms ease, filter 200ms ease, box-shadow 200ms ease;
+}
+
+.onw-ss-bar:hover {
+  filter: brightness(1.12);
+}
+
+.onw-ss-bar.is-holding {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--tone) 24%, transparent);
+}
+
+.onw-ss-bar.is-elsewhen {
+  opacity: 0.42;
+}
+
+.onw-ss-bar.is-ending {
+  opacity: 0.75;
+}
+
+.onw-ss-bar.is-unfiled {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+}
+
+.onw-ss-bar.is-open-start {
+  mask-image: linear-gradient(90deg, transparent, #000 36px);
+}
+
+.onw-ss-bar.is-open-end {
+  mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent);
+}
+
+.onw-ss-bar.is-open-start.is-open-end {
+  mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 56px), transparent);
+}
+
+.onw-ss-bar.is-selected {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--ss-accent-2) 65%, transparent),
+    0 0 18px color-mix(in srgb, var(--tone) 40%, transparent);
+}
+
+.onw-ss-event-mark {
+  background: var(--tone);
+  box-shadow: 0 0 0 2px var(--ss-canvas), 0 0 10px color-mix(in srgb, var(--tone) 45%, transparent);
+  transition: scale 200ms ease;
+}
+
+.onw-ss-event:hover .onw-ss-event-mark {
+  scale: 1.25;
+}
+
+.onw-ss-event.is-now .onw-ss-event-mark {
+  animation: onw-story-state-pulse 1.8s ease-in-out infinite;
+}
+
+.onw-ss-event.is-selected .onw-ss-event-mark {
+  box-shadow: 0 0 0 2px var(--ss-canvas), 0 0 0 4px var(--ss-accent-2);
 }
 
 .onw-story-state-node-new {
@@ -913,9 +2800,1963 @@
   }
 }
 
+@keyframes onw-story-state-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes onw-story-state-pip {
+  from {
+    scale: 0;
+  }
+}
+
+@keyframes onw-story-state-pulse {
+  50% {
+    box-shadow: 0 0 0 2px var(--ss-canvas), 0 0 18px color-mix(in srgb, var(--tone) 80%, transparent);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .onw-story-state-node-new,
-  .onw-story-state-edge-flow {
+  .onw-story-state-edge-flow,
+  .onw-ss-flow-node,
+  .onw-ss-flow-edge,
+  .onw-ss-node-pip,
+  .onw-ss-node-note,
+  .onw-ss-event.is-now .onw-ss-event-mark {
     animation: none;
+  }
+
+  .onw-ss-flow-node,
+  .onw-ss-flow-edge,
+  .onw-ss-mark,
+  .onw-ss-node-label,
+  .onw-ss-bar,
+  .onw-ss-legend-chip,
+  .onw-ss-switch-knob,
+  .onw-ss-event-mark {
+    transition: none;
+  }
+}
+
+/* The thinking level bar (thinking-level-slider.tsx). Each theme sets the fill and the top level's colours. */
+.onw-thinking-bar {
+  --thinking-fill: var(--primary);
+  --thinking-max-fill: linear-gradient(110deg, #3155ed 0%, #4934d7 16%, #9167ef 34%, #ec7fc0 50%, #7941d0 68%, #3b64ed 84%, #38bdf8 100%);
+  --thinking-max-text: linear-gradient(110deg, #3155ed, #9167ef, #ec7fc0, #7941d0, #3155ed);
+  /* Glow round the thumb and the flash behind it, as rgb channels. */
+  --thinking-max-glow: 145 103 239;
+  --thinking-max-flash: 236 127 192;
+  /* The burst's sparks run from this hue, one step per spark. */
+  --thinking-max-hue: 215;
+  --thinking-max-hue-step: 9;
+}
+
+.dark .onw-thinking-bar {
+  --thinking-max-text: linear-gradient(110deg, #7aa2ff, #c4a7ff, #f9a8d4, #b794f6, #7aa2ff);
+}
+
+[data-color-theme="eyeCare"] .onw-thinking-bar {
+  --thinking-fill: var(--chart-4);
+  --thinking-max-fill: linear-gradient(110deg, #ba8a3b 0%, #d9822b 16%, #e2725b 34%, #f3c27a 50%, #bd6546 68%, #c9953f 84%, #e8b55a 100%);
+  --thinking-max-text: linear-gradient(110deg, #a8742a, #d9822b, #cf5f4a, #bd6546, #a8742a);
+  --thinking-max-glow: 217 130 43;
+  --thinking-max-flash: 243 194 122;
+  --thinking-max-hue: 14;
+  --thinking-max-hue-step: 2.5;
+}
+
+.onw-thinking-fill {
+  background: var(--thinking-fill);
+}
+
+/* The top level: flowing colours, a band of light and sparkles in the fill, a glow on the thumb. */
+.onw-thinking-max-fill {
+  background: var(--thinking-max-fill);
+  background-size: 240% 100%;
+  background-position: 50% 50%;
+}
+
+.onw-thinking-max-fill.onw-thinking-max-on {
+  animation: onw-thinking-max-flow 5.6s ease-in-out infinite alternate;
+}
+
+.onw-thinking-max-on::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.5) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: onw-thinking-max-sheen 2.6s ease-in-out infinite;
+}
+
+@keyframes onw-thinking-max-flow {
+  0% { background-position: 0% 50%; filter: brightness(0.97) saturate(1); }
+  50% { filter: brightness(1.12) saturate(1.1); }
+  100% { background-position: 100% 50%; filter: brightness(0.97) saturate(1); }
+}
+
+@keyframes onw-thinking-max-sheen {
+  0% { transform: translateX(-100%); }
+  55%, 100% { transform: translateX(100%); }
+}
+
+.onw-thinking-max-sparkle {
+  position: absolute;
+  top: var(--sparkle-y);
+  left: var(--sparkle-x);
+  width: var(--sparkle-size);
+  height: var(--sparkle-size);
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 0 4px 1px rgb(255 255 255 / 0.7);
+  opacity: 0;
+  animation: onw-thinking-max-twinkle var(--sparkle-duration) var(--sparkle-delay) ease-in-out infinite;
+}
+
+@keyframes onw-thinking-max-twinkle {
+  0%, 100% { opacity: 0; transform: scale(0.3); }
+  50% { opacity: 0.95; transform: scale(1); }
+}
+
+.onw-thinking-max-label {
+  background: var(--thinking-max-text);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: onw-thinking-max-flow 4s ease-in-out infinite alternate;
+}
+
+.onw-thinking-max-thumb {
+  animation: onw-thinking-max-glow 2.4s ease-in-out infinite;
+}
+
+@keyframes onw-thinking-max-glow {
+  0%, 100% { box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 0 0 0 rgb(var(--thinking-max-glow) / 0); }
+  50% { box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 0 10px 2px rgb(var(--thinking-max-glow) / 0.55); }
+}
+
+/* Thrown out from the thumb's centre when it reaches the top level. */
+.onw-thinking-max-burst {
+  position: absolute;
+  top: 17px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.onw-thinking-max-burst > span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 9999px;
+}
+
+.onw-thinking-max-flash {
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  background: radial-gradient(circle, rgb(var(--thinking-max-flash) / 0.6) 0%, rgb(var(--thinking-max-glow) / 0.35) 45%, transparent 70%);
+  animation: onw-thinking-max-flash 520ms ease-out both;
+}
+
+@keyframes onw-thinking-max-flash {
+  from { opacity: 1; transform: scale(0.6); }
+  to { opacity: 0; transform: scale(1.7); }
+}
+
+.onw-thinking-max-ring {
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border: 2px solid rgb(var(--thinking-max-glow) / 0.8);
+  animation: onw-thinking-max-ring 700ms cubic-bezier(0.16, 0.84, 0.35, 1) both;
+}
+
+@keyframes onw-thinking-max-ring {
+  from { opacity: 0.9; transform: scale(0.8); }
+  to { opacity: 0; transform: scale(2.2); }
+}
+
+.onw-thinking-max-spark {
+  width: var(--spark-size);
+  height: var(--spark-size);
+  margin: calc(var(--spark-size) / -2) 0 0 calc(var(--spark-size) / -2);
+  color: hsl(calc(var(--thinking-max-hue) + var(--spark-index) * var(--thinking-max-hue-step)) 90% 68%);
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+  animation: onw-thinking-max-spark 820ms ease-out both;
+  animation-delay: calc(var(--spark-index) * 12ms);
+}
+
+/* Out fast and bright, then a slow fade at full reach. */
+@keyframes onw-thinking-max-spark {
+  0% { opacity: 0; transform: rotate(var(--spark-angle)) translateX(8px) scale(0.6); }
+  12% { opacity: 1; }
+  55% { opacity: 1; transform: rotate(var(--spark-angle)) translateX(calc(var(--spark-distance) * 0.85)) scale(1); }
+  100% { opacity: 0; transform: rotate(var(--spark-angle)) translateX(var(--spark-distance)) scale(0.2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onw-thinking-max-burst,
+  .onw-thinking-max-sparkle,
+  .onw-thinking-max-on::after {
+    display: none;
+  }
+
+  .onw-thinking-max-fill.onw-thinking-max-on,
+  .onw-thinking-max-label,
+  .onw-thinking-max-thumb {
+    animation: none;
+  }
+}
+
+/* A novel's book between the bookshelf and the editor (novel-book-layer.tsx). Opening, the cover
+   lifts off its card, the book opens, and its first page grows into the whole window before the
+   loading view comes in. Closing plays it back: the page shrinks into the book, which shuts and
+   lands on its card. The parts animate transform and opacity only, so they keep moving while the
+   next page loads. */
+.onw-book {
+  --book-time: 1200ms;
+  --book-veil: rgb(24 24 32 / 0.46);
+  --book-glow: rgb(250 204 107 / 0.9);
+  --book-mote: #f5b942;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+}
+
+.dark .onw-book {
+  --book-veil: rgb(0 0 0 / 0.62);
+  --book-glow: rgb(232 181 90 / 0.6);
+  --book-mote: #f3c27a;
+}
+
+[data-color-theme="eyeCare"] .onw-book {
+  --book-veil: rgb(59 54 46 / 0.44);
+  --book-glow: rgb(217 164 65 / 0.75);
+  --book-mote: #c9953f;
+}
+
+.onw-book[data-leaving] {
+  pointer-events: none;
+  animation: onw-book-leave 380ms ease-in both;
+}
+
+@keyframes onw-book-leave {
+  to { opacity: 0; }
+}
+
+.onw-book-veil {
+  position: absolute;
+  inset: 0;
+  background: var(--book-veil);
+  backdrop-filter: blur(3px);
+  animation: onw-book-veil var(--book-time) ease-out both;
+}
+
+@keyframes onw-book-veil {
+  0% { opacity: 0; }
+  28%, 100% { opacity: 1; }
+}
+
+.onw-book-stage {
+  position: absolute;
+  inset: 0;
+  perspective: 2200px;
+}
+
+/* Laid out at its lifted size in the middle of the window, and scaled down onto its card. */
+.onw-book-body {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--book-w);
+  height: var(--book-h);
+  margin: calc(var(--book-h) / -2) 0 0 calc(var(--book-w) / -2);
+  transform-style: preserve-3d;
+  animation: onw-book-travel var(--book-time) both;
+}
+
+@keyframes onw-book-travel {
+  0% {
+    transform: translate3d(var(--book-shelf-x), var(--book-shelf-y), 0) scale(var(--book-shelf-scale)) rotateX(0deg) rotateY(0deg);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  30% {
+    transform: translate3d(0, 0, 0) scale(1) rotateX(5deg) rotateY(-12deg);
+    animation-timing-function: ease-in-out;
+  }
+  62% {
+    transform: translate3d(calc(var(--book-w) * 0.25), 0, 0) scale(1.05) rotateX(2deg) rotateY(-4deg);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.5, 1);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(var(--book-fill-scale)) rotateX(0deg) rotateY(0deg);
+  }
+}
+
+.onw-book-light {
+  position: absolute;
+  inset: -45% -80%;
+  background: radial-gradient(closest-side, var(--book-glow) 0%, transparent 100%);
+  animation: onw-book-light var(--book-time) ease-out both;
+}
+
+@keyframes onw-book-light {
+  0%, 24% { opacity: 0; transform: translateZ(-2px) scale(0.45); }
+  58% { opacity: 1; transform: translateZ(-2px) scale(1); }
+  92%, 100% { opacity: 0; transform: translateZ(-2px) scale(1.2); }
+}
+
+.onw-book-shadow {
+  position: absolute;
+  inset: 3%;
+  border-radius: 6px;
+  box-shadow: 0 34px 70px 6px rgb(0 0 0 / 0.5);
+  animation: onw-book-shadow var(--book-time) ease-out both;
+}
+
+@keyframes onw-book-shadow {
+  0% { opacity: 0; transform: translateZ(-1px); }
+  30%, 62% { opacity: 1; transform: translateZ(-1px); }
+  84%, 100% { opacity: 0; transform: translateZ(-1px); }
+}
+
+.onw-book-page {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px 6px 6px 2px;
+  background: var(--background);
+}
+
+/* What is drawn on the first page. It fades before the page reaches the window's edges. */
+.onw-book-ink {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--book-w) * 0.05);
+  padding: 12%;
+  border: 1px solid var(--border);
+  border-radius: inherit;
+  box-shadow: inset 16px 0 24px -16px rgb(0 0 0 / 0.32);
+  animation: onw-book-ink var(--book-time) linear both;
+}
+
+@keyframes onw-book-ink {
+  0%, 58% { opacity: 1; }
+  84%, 100% { opacity: 0; }
+}
+
+.onw-book-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--foreground);
+  font-family: var(--font-serif, ui-serif, Georgia, "Songti SC", "Noto Serif SC", serif);
+  font-size: calc(var(--book-w) * 0.085);
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.onw-book-rule {
+  width: 28%;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--book-mote);
+}
+
+.onw-book-leaf,
+.onw-book-cover {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+}
+
+.onw-book-leaf {
+  border: 1px solid var(--border);
+  border-radius: 2px 6px 6px 2px;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.16) 0%, transparent 14%),
+    var(--background);
+  animation: onw-book-leaf var(--book-time) both;
+  animation-delay: calc(var(--leaf) * 60ms);
+}
+
+/* Faint lines of writing on each turning page. */
+.onw-book-leaf::before {
+  content: "";
+  position: absolute;
+  inset: 14% 13%;
+  background: repeating-linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--foreground) 13%, transparent) 0 2px,
+    transparent 2px 16px
+  );
+}
+
+@keyframes onw-book-leaf {
+  0%, 30% {
+    transform: translateZ(calc(3px - var(--leaf) * 1px)) rotateY(0deg);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  76%, 100% {
+    transform: translateZ(calc(3px - var(--leaf) * 1px)) rotateY(calc(-163deg + var(--leaf) * 7deg));
+  }
+}
+
+.onw-book-cover {
+  transform-style: preserve-3d;
+  animation: onw-book-cover var(--book-time) both;
+}
+
+@keyframes onw-book-cover {
+  0%, 22% {
+    transform: translateZ(4px) rotateY(0deg);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  68%, 100% {
+    transform: translateZ(4px) rotateY(-168deg);
+  }
+}
+
+.onw-book-cover-front,
+.onw-book-cover-back {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 2px 6px 6px 2px;
+  backface-visibility: hidden;
+}
+
+/* The spine's shadow and a sheen down the cover's hinge. */
+.onw-book-cover-front::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.3) 0%, rgb(255 255 255 / 0.2) 3.5%, transparent 9%);
+}
+
+.onw-book-cover-back {
+  border: 1px solid var(--border);
+  background:
+    linear-gradient(270deg, rgb(0 0 0 / 0.18) 0%, transparent 16%),
+    var(--muted);
+  transform: rotateY(180deg);
+}
+
+/* Takes over from the grown page, so the window is covered whatever the page's last frame was. */
+.onw-book-paper {
+  position: absolute;
+  inset: 0;
+  background: var(--background);
+  animation: onw-book-paper var(--book-time) linear both;
+}
+
+@keyframes onw-book-paper {
+  0%, 86% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+.onw-book-bloom {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, var(--book-glow) 0%, transparent 62%);
+  animation: onw-book-bloom 1100ms ease-out both;
+  animation-delay: calc(var(--book-time) * 0.76);
+}
+
+@keyframes onw-book-bloom {
+  0% { opacity: 0; transform: scale(0.6); }
+  30% { opacity: 0.5; }
+  100% { opacity: 0; transform: scale(1.4); }
+}
+
+/* The motes start on the open book's gutter, left of the window's centre. */
+.onw-book-motes {
+  position: absolute;
+  left: calc(50% - var(--book-w) * 0.25);
+  top: 50%;
+}
+
+.onw-book-mote {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--book-mote);
+  box-shadow: 0 0 10px 2px var(--book-mote);
+  animation: onw-book-mote 950ms cubic-bezier(0.15, 0.6, 0.3, 1) both;
+  animation-delay: calc(var(--book-time) * 0.38 + var(--mote) * 24ms);
+}
+
+.onw-book-mote-star {
+  left: -8px;
+  top: -8px;
+  width: 16px;
+  height: 16px;
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+
+@keyframes onw-book-mote {
+  0% {
+    opacity: 0;
+    transform: translate(0, calc(var(--book-h) * var(--mote-start-y))) scale(0.2);
+  }
+  22% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--book-h) * var(--mote-x)), calc(var(--book-h) * var(--mote-y))) scale(var(--mote-size));
+  }
+}
+
+.onw-book-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  animation: onw-book-loading 450ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--book-time) * 0.92);
+}
+
+@keyframes onw-book-loading {
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes onw-book-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Closing: a page first covers the editor, then every part runs backwards. */
+.onw-book[data-closing] {
+  --book-time: 1000ms;
+}
+
+.onw-book[data-closing="cover"] .onw-book-paper {
+  animation: onw-book-fade 220ms ease-out both;
+}
+
+.onw-book[data-closing="shut"] .onw-book-paper {
+  animation: onw-book-paper var(--book-time) linear both reverse;
+}
+
+/* The bookshelf is back under the book by now, and can be used while it lands. */
+.onw-book[data-closing="shut"] {
+  pointer-events: none;
+}
+
+.onw-book[data-closing] .onw-book-veil,
+.onw-book[data-closing] .onw-book-light,
+.onw-book[data-closing] .onw-book-shadow,
+.onw-book[data-closing] .onw-book-ink,
+.onw-book[data-closing] .onw-book-leaf,
+.onw-book[data-closing] .onw-book-cover,
+.onw-book[data-closing] .onw-book-bloom,
+.onw-book[data-closing] .onw-book-mote {
+  animation-direction: reverse;
+}
+
+/* The page turned last lies on top, so it turns back first. They follow each other closely, to
+   all stay ahead of the cover that shuts over them. */
+.onw-book[data-closing] .onw-book-leaf {
+  animation-delay: calc(var(--leaf-from-last) * 25ms);
+}
+
+/* The way back has its own pacing, so the book eases onto its card instead of hitting it. */
+.onw-book[data-closing] .onw-book-body {
+  animation-name: onw-book-return;
+}
+
+@keyframes onw-book-return {
+  0% {
+    transform: translate3d(0, 0, 0) scale(var(--book-fill-scale)) rotateX(0deg) rotateY(0deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.45, 1);
+  }
+  38% {
+    transform: translate3d(calc(var(--book-w) * 0.25), 0, 0) scale(1.05) rotateX(2deg) rotateY(-4deg);
+    animation-timing-function: ease-in-out;
+  }
+  70% {
+    transform: translate3d(0, 0, 0) scale(1) rotateX(5deg) rotateY(-12deg);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  100% {
+    transform: translate3d(var(--book-shelf-x), var(--book-shelf-y), 0) scale(var(--book-shelf-scale)) rotateX(0deg) rotateY(0deg);
+  }
+}
+
+/* The light gathers back into the book while it is still open. */
+.onw-book[data-closing] .onw-book-bloom {
+  animation-duration: 700ms;
+  animation-delay: 0ms;
+}
+
+.onw-book[data-closing] .onw-book-mote {
+  animation-duration: 480ms;
+  animation-delay: calc(var(--mote) * 9ms);
+}
+
+/* Without motion the loading view simply fades in. */
+@media (prefers-reduced-motion: reduce) {
+  .onw-book-veil,
+  .onw-book-stage,
+  .onw-book-bloom,
+  .onw-book-motes {
+    display: none;
+  }
+
+  .onw-book-paper,
+  .onw-book-loading {
+    animation: onw-book-fade 200ms ease-out both;
+  }
+}
+
+/* The scene behind the front pages (home-scene.tsx): a night sky of books drifting around a warm
+   light. What is in the sky is placed in units of the sky itself (cq*) and moves by transform and
+   opacity only. On the way into the bookshelf ([data-leaving]) the books spiral into the light,
+   where the disc of .onw-portal opens; on the way back out of it ([data-from-shelf]) that disc
+   closes into the light and the books burst out of it. */
+html:has(.onw-home) {
+  background: #07061a;
+}
+
+/* A front page before the scene is up (the script in layout.tsx): the window is dark already. */
+html[data-front-loading],
+html[data-front-loading] body {
+  background: #07061a;
+  color: transparent;
+}
+
+.onw-home {
+  --home-gold: #f5c46a;
+  --home-serif: var(--font-serif, ui-serif, Georgia, "Songti SC", "Noto Serif SC", serif);
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  background: #07061a;
+  color: #f4f1ff;
+}
+
+.onw-home-sky {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  container-type: size;
+  background: radial-gradient(120% 85% at 50% 44%, #1e1649 0%, #110c2e 46%, #07061a 100%);
+}
+
+.onw-home-content {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+}
+
+.onw-home-aurora {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+}
+
+.onw-home-aurora-a {
+  left: -20%;
+  top: -34%;
+  width: 72%;
+  height: 96%;
+  background: radial-gradient(closest-side, rgb(124 58 237 / 0.44), transparent);
+  animation: onw-home-aurora-a 26s ease-in-out infinite alternate;
+}
+
+.onw-home-aurora-b {
+  right: -24%;
+  top: -10%;
+  width: 70%;
+  height: 100%;
+  background: radial-gradient(closest-side, rgb(59 91 255 / 0.34), transparent);
+  animation: onw-home-aurora-b 32s ease-in-out infinite alternate;
+}
+
+.onw-home-aurora-c {
+  left: 14%;
+  bottom: -56%;
+  width: 78%;
+  height: 92%;
+  background: radial-gradient(closest-side, rgb(217 70 239 / 0.22), transparent);
+  animation: onw-home-aurora-c 38s ease-in-out infinite alternate;
+}
+
+@keyframes onw-home-aurora-a {
+  to { transform: translate3d(10%, 9%, 0) scale(1.14); }
+}
+
+@keyframes onw-home-aurora-b {
+  to { transform: translate3d(-9%, 7%, 0) scale(0.9); }
+}
+
+@keyframes onw-home-aurora-c {
+  to { transform: translate3d(8%, -10%, 0) scale(1.12); }
+}
+
+/* A layer of stars: one dot whose shadows are the stars. */
+.onw-home-stars {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  border-radius: 50%;
+  transform-origin: 50cqw 50cqh;
+  animation: onw-home-twinkle var(--twinkle-time) ease-in-out infinite alternate;
+}
+
+@keyframes onw-home-twinkle {
+  from { opacity: 0.3; }
+  to { opacity: 1; }
+}
+
+.onw-home-sparkle {
+  position: absolute;
+  left: calc(var(--x) * 1%);
+  top: calc(var(--y) * 1%);
+  width: calc(var(--size) * 1px);
+  height: calc(var(--size) * 1px);
+  margin: calc(var(--size) * -0.5px) 0 0 calc(var(--size) * -0.5px);
+  background: #fff3d2;
+  clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%);
+  animation: onw-home-sparkle var(--time) ease-in-out infinite;
+  animation-delay: var(--offset);
+}
+
+@keyframes onw-home-sparkle {
+  0%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+  50% { opacity: 0.9; transform: scale(1) rotate(45deg); }
+}
+
+/* Faint shafts of light turning around the scene's light. */
+.onw-home-rays {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 130cqmin;
+  height: 130cqmin;
+  margin: -65cqmin 0 0 -65cqmin;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgb(250 214 140 / 0.075) 0deg 3deg,
+    transparent 3deg 14deg,
+    rgb(250 214 140 / 0.04) 14deg 16deg,
+    transparent 16deg 27deg,
+    rgb(196 181 253 / 0.05) 27deg 30deg,
+    transparent 30deg 40deg
+  );
+  mask-image: radial-gradient(closest-side, #000 0%, rgb(0 0 0 / 0.55) 34%, transparent 82%);
+  animation: onw-home-rays 160s linear infinite;
+}
+
+@keyframes onw-home-rays {
+  to { transform: rotate(360deg); }
+}
+
+.onw-home-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 96cqmin;
+  height: 96cqmin;
+  margin: -48cqmin 0 0 -48cqmin;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(250 204 107 / 0.3) 0%,
+    rgb(245 158 66 / 0.13) 36%,
+    rgb(168 85 247 / 0.06) 62%,
+    transparent 100%
+  );
+  animation: onw-home-core 7s ease-in-out infinite alternate;
+}
+
+@keyframes onw-home-core {
+  from { opacity: 0.72; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1.06); }
+}
+
+.onw-home-mote {
+  position: absolute;
+  left: calc(var(--x) * 1%);
+  top: calc(var(--y) * 1%);
+  width: calc(var(--size) * 1px);
+  height: calc(var(--size) * 1px);
+  border-radius: 50%;
+  background: var(--home-gold);
+  box-shadow: 0 0 calc(var(--size) * 2px) calc(var(--size) * 0.4px) rgb(245 196 106 / 0.7);
+  animation: onw-home-mote var(--time) linear infinite;
+  animation-delay: var(--offset);
+}
+
+@keyframes onw-home-mote {
+  0% { opacity: 0; transform: translate3d(0, 0, 0); }
+  18% { opacity: 0.85; }
+  70% { opacity: 0.45; }
+  100% { opacity: 0; transform: translate3d(calc(var(--sway) * 1cqmin), calc(var(--rise) * -1cqh), 0); }
+}
+
+/* A book hangs off a point at the scene's centre, so turning and shrinking that point sends the
+   book spiralling in. */
+.onw-home-orbit {
+  --bx: var(--desk-x);
+  --by: var(--desk-y);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  animation: onw-home-orbit-in 1500ms cubic-bezier(0.16, 0.8, 0.24, 1) both;
+  animation-delay: calc(80ms + var(--book) * 40ms);
+
+  @variant max-md {
+    --bx: var(--phone-x);
+    --by: var(--phone-y);
+
+    &[data-phone="hidden"] {
+      display: none;
+    }
+  }
+}
+
+@keyframes onw-home-orbit-in {
+  from { opacity: 0; transform: rotate(-80deg) scale(0.04); }
+  to { opacity: 1; transform: none; }
+}
+
+.onw-home-book {
+  --w: max(calc(var(--size) * 1cqmin), calc(var(--size) * 5px));
+  position: absolute;
+  left: calc(var(--w) * -0.5);
+  top: calc(var(--w) * -0.75);
+  width: var(--w);
+  height: calc(var(--w) * 1.5);
+  opacity: var(--fade);
+  translate:
+    calc((var(--bx) - 50) * 1cqw - var(--pointer-x, 0) * var(--depth) * 1px)
+    calc((var(--by) - 50) * 1cqh - var(--pointer-y, 0) * var(--depth) * 1px);
+  transition: translate 900ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.onw-home-book-drift {
+  position: absolute;
+  inset: 0;
+  animation: onw-home-drift var(--drift-time) ease-in-out infinite alternate;
+  animation-delay: var(--drift-offset);
+}
+
+@keyframes onw-home-drift {
+  from { transform: translate3d(calc(var(--w) * -0.05), calc(var(--w) * 0.13), 0); }
+  to { transform: translate3d(calc(var(--w) * 0.05), calc(var(--w) * -0.13), 0); }
+}
+
+/* The book itself: six faces around its middle, seen from its own distance. */
+.onw-home-book-solid {
+  --thick: calc(var(--w) * 0.17);
+  --pages: calc(var(--thick) * 0.84);
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  animation: onw-home-turn calc(var(--drift-time) * 1.7) ease-in-out infinite alternate;
+  animation-delay: var(--drift-offset);
+}
+
+@keyframes onw-home-turn {
+  from {
+    transform: perspective(calc(var(--w) * 7)) rotateZ(var(--roll)) rotateX(var(--pitch)) rotateY(var(--yaw));
+  }
+  to {
+    transform: perspective(calc(var(--w) * 7)) rotateZ(calc(var(--roll) + var(--sway) * 0.4)) rotateX(calc(var(--pitch) * -1)) rotateY(calc(var(--yaw) + var(--sway)));
+  }
+}
+
+.onw-home-book-front,
+.onw-home-book-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 2% 5% 5% 2% / 1.4% 3.4% 3.4% 1.4%;
+}
+
+/* The cover: a hinge down its left side and a sheen from its top corner, over the cover's colours. */
+.onw-home-book-front {
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.36) 0%, rgb(255 255 255 / 0.24) 4.5%, transparent 10%),
+    linear-gradient(135deg, rgb(255 255 255 / 0.26) 0%, transparent 44%),
+    linear-gradient(150deg, var(--cover-from), var(--cover-to));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  transform: translateZ(calc(var(--thick) / 2));
+}
+
+.onw-home-book-front::before {
+  content: "";
+  position: absolute;
+  inset: 7% 8% 7% 14%;
+  border: 1px solid rgb(255 255 255 / 0.34);
+  border-radius: 2px;
+}
+
+/* Two bars for a title, and a mark under them. */
+.onw-home-book-title {
+  position: absolute;
+  left: 26%;
+  right: 20%;
+  top: 21%;
+  height: 12%;
+  background:
+    linear-gradient(rgb(255 255 255 / 0.86), rgb(255 255 255 / 0.86)) 50% 0 / 100% 24% no-repeat,
+    linear-gradient(rgb(255 255 255 / 0.56), rgb(255 255 255 / 0.56)) 50% 72% / 58% 18% no-repeat;
+}
+
+.onw-home-book-mark {
+  position: absolute;
+  left: 53%;
+  top: 62%;
+  width: 16%;
+  aspect-ratio: 1;
+  margin-left: -8%;
+  border: 1px solid rgb(255 255 255 / 0.5);
+  background: rgb(255 255 255 / 0.16);
+  transform: rotate(45deg);
+}
+
+.onw-home-book-back {
+  background: linear-gradient(
+    150deg,
+    color-mix(in oklab, var(--cover-to) 62%, #000),
+    color-mix(in oklab, var(--cover-from) 38%, #000)
+  );
+  transform: translateZ(calc(var(--thick) / -2));
+}
+
+.onw-home-book-spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--thick) / -2);
+  width: var(--thick);
+  border-radius: 1px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--cover-to) 58%, #000),
+    color-mix(in oklab, var(--cover-to) 88%, #000) 55%,
+    color-mix(in oklab, var(--cover-from) 70%, #000)
+  );
+  transform: rotateY(-90deg);
+}
+
+.onw-home-book-fore,
+.onw-home-book-head,
+.onw-home-book-tail {
+  position: absolute;
+  background-color: #e9dfc8;
+}
+
+.onw-home-book-fore {
+  top: 1.5%;
+  bottom: 1.5%;
+  left: calc(97.5% - var(--pages) / 2);
+  width: var(--pages);
+  background-image: repeating-linear-gradient(90deg, rgb(120 96 60 / 0.3) 0 1px, transparent 1px 3px);
+  transform: rotateY(90deg);
+}
+
+.onw-home-book-head,
+.onw-home-book-tail {
+  left: 1.5%;
+  right: 2.5%;
+  height: var(--pages);
+  background-image: repeating-linear-gradient(0deg, rgb(120 96 60 / 0.3) 0 1px, transparent 1px 3px);
+}
+
+.onw-home-book-head {
+  top: calc(1.5% - var(--pages) / 2);
+  transform: rotateX(90deg);
+}
+
+.onw-home-book-tail {
+  bottom: calc(1.5% - var(--pages) / 2);
+  transform: rotateX(-90deg);
+}
+
+/* The light gathered to a point, which the portal opens from and closes into. */
+.onw-home-spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 40cqmin;
+  height: 40cqmin;
+  margin: -20cqmin 0 0 -20cqmin;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    #fff 0%,
+    rgb(255 238 192 / 0.95) 16%,
+    rgb(250 204 107 / 0.55) 40%,
+    transparent 100%
+  );
+  opacity: 0;
+}
+
+.onw-home-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 50%, transparent 50%, rgb(3 2 12 / 0.62) 100%);
+}
+
+/* A ring of light thrown out as the portal closes into it. */
+.onw-home-spark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 0.5cqmin solid rgb(255 236 196 / 0.9);
+  border-radius: 50%;
+  box-shadow: 0 0 3cqmin rgb(250 204 107 / 0.8), inset 0 0 3cqmin rgb(250 204 107 / 0.5);
+  opacity: 0;
+}
+
+/* Back from the bookshelf, the scene came up under the page that .onw-portal brought over the
+   shelf. Its books, its stars and what the page shows wait ([data-held]) while that page closes as
+   a disc into the light; the light flares as the disc reaches it, and they come out as they do
+   when the scene first comes up, the stars swirling out with the books. */
+.onw-home[data-from-shelf] .onw-home-stars {
+  animation:
+    onw-home-stars-in 1700ms cubic-bezier(0.16, 0.8, 0.24, 1) both,
+    onw-home-twinkle var(--twinkle-time) ease-in-out infinite alternate;
+}
+
+@keyframes onw-home-stars-in {
+  from { transform: rotate(-70deg) scale(0.15); }
+  to { transform: none; }
+}
+
+/* Its peak is where the disc of .onw-portal has closed. */
+.onw-home[data-from-shelf] .onw-home-spark {
+  animation: onw-home-flare 1600ms both;
+}
+
+@keyframes onw-home-flare {
+  0%, 28% {
+    opacity: 0;
+    transform: scale(0.2);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.7, 0.6);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  100% { opacity: 0; transform: scale(1.8); }
+}
+
+.onw-home[data-from-shelf] .onw-home-spark::after {
+  animation: onw-home-shock 1600ms both;
+}
+
+@keyframes onw-home-shock {
+  0%, 48% {
+    opacity: 0;
+    transform: scale(0.1);
+    animation-timing-function: cubic-bezier(0.15, 0.7, 0.3, 1);
+  }
+  54% { opacity: 1; }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+
+.onw-home[data-held] :is(.onw-home-orbit, .onw-home-stars, .onw-home-rise, .onw-home-letter),
+.onw-home[data-held="covered"] .onw-home-spark,
+.onw-home[data-held="covered"] .onw-home-spark::after {
+  animation-play-state: paused;
+}
+
+/* On the way into the bookshelf: what the page shows goes, the books and the stars spiral into the
+   light, and the light gathers to a point. */
+.onw-home[data-leaving] .onw-home-content {
+  pointer-events: none;
+  animation: onw-home-content-leave 420ms cubic-bezier(0.5, 0, 0.8, 0.4) both;
+}
+
+@keyframes onw-home-content-leave {
+  to { opacity: 0; transform: scale(0.9); }
+}
+
+.onw-home[data-leaving] .onw-home-orbit {
+  animation: onw-home-orbit-out 780ms cubic-bezier(0.6, 0, 0.9, 0.5) both;
+  animation-delay: calc(var(--book) * 14ms);
+}
+
+@keyframes onw-home-orbit-out {
+  0% { opacity: 1; transform: none; }
+  78% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(220deg) scale(0.03); }
+}
+
+.onw-home[data-leaving] .onw-home-stars {
+  animation: onw-home-stars-out 900ms cubic-bezier(0.6, 0, 0.9, 0.5) both;
+}
+
+@keyframes onw-home-stars-out {
+  to { opacity: 0; transform: rotate(70deg) scale(0.15); }
+}
+
+.onw-home[data-leaving] .onw-home-sparkle,
+.onw-home[data-leaving] .onw-home-mote {
+  animation: onw-home-fade-out 300ms ease-out both;
+}
+
+@keyframes onw-home-fade-out {
+  to { opacity: 0; }
+}
+
+.onw-home[data-leaving] .onw-home-core {
+  animation: onw-home-core-out 800ms cubic-bezier(0.5, 0, 0.8, 0.5) both;
+}
+
+@keyframes onw-home-core-out {
+  to { opacity: 1; transform: scale(0.5); }
+}
+
+.onw-home[data-leaving] .onw-home-spark {
+  animation: onw-home-spark 860ms cubic-bezier(0.5, 0, 0.6, 1) both;
+}
+
+@keyframes onw-home-spark {
+  0% { opacity: 0; transform: scale(0.15); }
+  72% { opacity: 1; transform: scale(0.7); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* What a front page shows comes in from below, each part after the one above it. */
+.onw-home-rise {
+  animation: onw-home-rise 800ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--rise-delay, 0ms);
+}
+
+@keyframes onw-home-rise {
+  from { opacity: 0; transform: translate3d(0, 18px, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+/* The name over an auth card, which leads back to the homepage. */
+.onw-home-brand {
+  background: linear-gradient(180deg, #fff 18%, #fdebc2 58%, #f1bd62 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: var(--home-serif);
+  font-size: 1.625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  filter: drop-shadow(0 0 18px rgb(245 185 66 / 0.35));
+}
+
+/* The homepage. */
+.onw-home-hero {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding:
+    max(2.5rem, env(safe-area-inset-top, 0px))
+    max(1.25rem, env(safe-area-inset-right, 0px))
+    max(2.5rem, env(safe-area-inset-bottom, 0px))
+    max(1.25rem, env(safe-area-inset-left, 0px));
+  text-align: center;
+}
+
+.onw-home-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.9rem;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.06);
+  backdrop-filter: blur(8px);
+  color: rgb(236 229 255 / 0.84);
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
+}
+
+.onw-home-eyebrow svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--home-gold);
+}
+
+.onw-home-wordmark {
+  margin-top: 1.5rem;
+  font-family: var(--home-serif);
+  font-size: clamp(2.25rem, 7.4vw, 6.25rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  filter: drop-shadow(0 0 34px rgb(245 185 66 / 0.34));
+}
+
+/* Each letter carries the name's colours itself, so it can come in on its own. Its box reaches
+   past the letter, for the parts of an italic that lean out of it. */
+.onw-home-letter {
+  display: inline-block;
+  margin: -0.1em -0.08em;
+  padding: 0.1em 0.08em;
+  background: linear-gradient(180deg, #fff 18%, #fdebc2 58%, #f1bd62 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: onw-home-letter 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(260ms + var(--letter) * 34ms);
+}
+
+.onw-home-word[data-accent] .onw-home-letter {
+  background-image: linear-gradient(180deg, #ffe7ad 10%, #f5b942 60%, #e58a2b 100%);
+  font-style: italic;
+}
+
+@keyframes onw-home-letter {
+  from { opacity: 0; transform: translate3d(0, 0.45em, 0) rotate(8deg); filter: blur(8px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+.onw-home-tagline {
+  min-height: 1.6em;
+  margin-top: 1.25rem;
+  color: rgb(233 226 255 / 0.88);
+  font-family: var(--home-serif);
+  font-size: clamp(1.0625rem, 2.1vw, 1.5rem);
+  line-height: 1.6;
+  letter-spacing: 0.04em;
+}
+
+.onw-home-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 0.2em;
+  vertical-align: -0.16em;
+  background: var(--home-gold);
+  animation: onw-home-caret 1s steps(1) infinite;
+}
+
+@keyframes onw-home-caret {
+  50% { opacity: 0; }
+}
+
+.onw-home-actions {
+  display: flex;
+  min-height: 3.25rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.875rem;
+  margin-top: 2.25rem;
+}
+
+.onw-home-cta,
+.onw-home-ghost {
+  display: inline-flex;
+  height: 3.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  border-radius: 999px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  transition: transform 200ms ease, box-shadow 200ms ease, background-color 200ms ease;
+}
+
+.onw-home-cta {
+  position: relative;
+  overflow: hidden;
+  padding: 0 1.75rem 0 2.125rem;
+  background: linear-gradient(180deg, #ffe4a6 0%, #f5b942 56%, #ea9a2c 100%);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 243 208 / 0.7),
+    0 12px 36px -10px rgb(245 185 66 / 0.7),
+    0 0 64px -12px rgb(245 185 66 / 0.55);
+  color: #2b1a04;
+}
+
+/* A band of light that crosses the button now and then. */
+.onw-home-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 34%, rgb(255 255 255 / 0.7) 50%, transparent 66%);
+  transform: translateX(-120%);
+  animation: onw-home-sheen 4.2s ease-in-out infinite;
+  animation-delay: 1.6s;
+}
+
+@keyframes onw-home-sheen {
+  0%, 58% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+
+.onw-home-cta svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  transition: transform 200ms ease;
+}
+
+.onw-home-cta:hover {
+  box-shadow:
+    inset 0 0 0 1px rgb(255 243 208 / 0.85),
+    0 16px 44px -10px rgb(245 185 66 / 0.85),
+    0 0 84px -8px rgb(245 185 66 / 0.75);
+  transform: translateY(-2px) scale(1.03);
+}
+
+.onw-home-cta:hover svg {
+  transform: translateX(4px);
+}
+
+.onw-home-cta:active {
+  transform: scale(0.98);
+}
+
+.onw-home-ghost {
+  padding: 0 1.625rem;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  background: rgb(255 255 255 / 0.06);
+  backdrop-filter: blur(8px);
+  color: #f4f1ff;
+}
+
+.onw-home-ghost:hover {
+  background: rgb(255 255 255 / 0.13);
+  transform: translateY(-2px);
+}
+
+.onw-home-cta:focus-visible,
+.onw-home-ghost:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.onw-home-account {
+  display: flex;
+  min-height: 1.25rem;
+  align-items: center;
+  gap: 0.625rem;
+  margin-top: 1rem;
+  color: rgb(222 214 250 / 0.6);
+  font-size: 0.8125rem;
+}
+
+.onw-home-account button {
+  color: rgb(236 229 255 / 0.86);
+  text-decoration: underline;
+  text-decoration-color: rgb(236 229 255 / 0.35);
+  text-underline-offset: 3px;
+}
+
+.onw-home-account button:hover {
+  color: var(--home-gold);
+}
+
+.onw-home-features {
+  display: grid;
+  width: min(100%, 54rem);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.875rem;
+  margin-top: clamp(2rem, 6.5vh, 4.5rem);
+
+  @variant max-md {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    width: min(100%, 22rem);
+  }
+}
+
+.onw-home-feature {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 0.875rem;
+  background: rgb(20 14 48 / 0.5);
+  backdrop-filter: blur(10px);
+  text-align: left;
+
+  @variant max-md {
+    align-items: center;
+    padding: 0.625rem 0.875rem;
+  }
+}
+
+.onw-home-feature-icon {
+  display: flex;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  background: rgb(245 196 106 / 0.14);
+  color: var(--home-gold);
+}
+
+.onw-home-feature-icon svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.onw-home-feature-title,
+.onw-home-feature-text {
+  display: block;
+}
+
+.onw-home-feature-title {
+  color: #f4f1ff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.onw-home-feature-text {
+  margin-top: 0.125rem;
+  color: rgb(222 214 250 / 0.66);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+/* Without motion the scene stands still, and what the page shows only fades away on the way out. */
+@media (prefers-reduced-motion: reduce) {
+  .onw-home-sky *,
+  .onw-home-rise,
+  .onw-home-letter,
+  .onw-home-cta::after,
+  .onw-home[data-from-shelf] .onw-home-sky *,
+  .onw-home[data-from-shelf] .onw-home-spark::after,
+  .onw-home[data-leaving] .onw-home-sky * {
+    animation: none;
+  }
+
+  .onw-home-book-solid {
+    transform: perspective(calc(var(--w) * 7)) rotateZ(var(--roll)) rotateX(var(--pitch)) rotateY(var(--yaw));
+  }
+
+  .onw-home[data-leaving] .onw-home-content {
+    animation: onw-home-fade-out 200ms ease-out both;
+  }
+}
+
+/* The way between the front pages and the bookshelf (shelf-portal-layer.tsx).
+
+   In: a disc of the bookshelf's page with a rim of light opens from the window's centre until it
+   covers the window; the route changes under it. Once the bookshelf is ready ([data-revealing])
+   the page clears, with an afterglow and sparks, while the shelf's books land (.onw-shelf).
+
+   Out: a page comes over the bookshelf and a light comes up at its centre, which the shelf's books
+   fly into; the route changes under it. Over the homepage ([data-revealing]) the page closes as a
+   disc into that light, where the scene flares and its books burst out (.onw-home). */
+.onw-portal {
+  --portal-time: 1250ms;
+  --portal-glow: rgb(250 204 107 / 0.95);
+  --portal-spark: #f5b942;
+  /* The disc's width. At eight times this size its page reaches just past the window's corners. */
+  --portal-size: 24vmax;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+}
+
+@supports (width: hypot(1px, 1px)) {
+  .onw-portal {
+    --portal-size: calc(hypot(100vw, 100vh) * 0.17);
+  }
+}
+
+.dark .onw-portal {
+  --portal-glow: rgb(232 181 90 / 0.8);
+  --portal-spark: #f3c27a;
+}
+
+[data-color-theme="eyeCare"] .onw-portal {
+  --portal-glow: rgb(217 164 65 / 0.85);
+  --portal-spark: #c9953f;
+}
+
+.onw-portal[data-direction="out"] {
+  --portal-time: 760ms;
+}
+
+/* The bookshelf is under the clearing page by now, and can be used while its books land. */
+.onw-portal[data-direction="in"][data-revealing] {
+  pointer-events: none;
+}
+
+/* All three are laid out small and scaled up, so they stay cheap to draw however large they get. */
+.onw-portal-ring,
+.onw-portal-disc,
+.onw-portal-glow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--portal-size);
+  height: var(--portal-size);
+  margin: calc(var(--portal-size) / -2) 0 0 calc(var(--portal-size) / -2);
+  border-radius: 50%;
+  will-change: transform;
+}
+
+.onw-portal-ring {
+  border: 0.4vmax solid var(--portal-glow);
+  box-shadow: 0 0 3vmax var(--portal-glow), inset 0 0 3vmax var(--portal-glow);
+  opacity: 0;
+}
+
+.onw-portal-disc {
+  background: radial-gradient(
+    closest-side,
+    var(--background) 0%,
+    var(--background) 76%,
+    var(--portal-glow) 88%,
+    transparent 100%
+  );
+  transform: scale(0);
+}
+
+/* Covers the window while the route changes, whatever the disc's last frame was. */
+.onw-portal-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--background);
+}
+
+/* Shows only when the page under the cover keeps it waiting. */
+.onw-portal-wait {
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid rgb(245 185 66 / 0.26);
+  border-top-color: var(--portal-spark);
+  border-radius: 50%;
+  animation:
+    onw-book-fade 300ms ease-out both,
+    onw-portal-wait 900ms linear infinite;
+  animation-delay: calc(var(--portal-time) + 700ms), 0ms;
+}
+
+@keyframes onw-portal-wait {
+  to { transform: rotate(360deg); }
+}
+
+.onw-portal[data-revealing] .onw-portal-wait {
+  display: none;
+}
+
+.onw-portal-glow {
+  background: radial-gradient(closest-side, var(--portal-glow) 0%, transparent 100%);
+  opacity: 0;
+}
+
+/* The way in. */
+.onw-portal[data-direction="in"] .onw-portal-ring {
+  animation: onw-portal-ring var(--portal-time) both;
+}
+
+@keyframes onw-portal-ring {
+  0%, 44% {
+    opacity: 0;
+    transform: scale(0);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.3, 1);
+  }
+  52% { opacity: 1; }
+  100% { opacity: 0; transform: scale(9); }
+}
+
+.onw-portal[data-direction="in"] .onw-portal-disc {
+  animation: onw-portal-disc var(--portal-time) both;
+}
+
+@keyframes onw-portal-disc {
+  0%, 50% {
+    transform: scale(0);
+    animation-timing-function: cubic-bezier(0.7, 0, 0.3, 1);
+  }
+  100% { transform: scale(8); }
+}
+
+.onw-portal[data-direction="in"] .onw-portal-page {
+  animation: onw-portal-page var(--portal-time) linear both;
+}
+
+@keyframes onw-portal-page {
+  0%, 90% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+.onw-portal[data-direction="in"][data-revealing] .onw-portal-ring,
+.onw-portal[data-direction="in"][data-revealing] .onw-portal-disc {
+  display: none;
+}
+
+.onw-portal[data-direction="in"][data-revealing] .onw-portal-page {
+  animation: onw-portal-clear 460ms ease-out both;
+}
+
+@keyframes onw-portal-clear {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.onw-portal[data-direction="in"][data-revealing] .onw-portal-glow {
+  animation: onw-portal-afterglow 1100ms ease-out both;
+}
+
+@keyframes onw-portal-afterglow {
+  from { opacity: 0.5; transform: scale(1.4); }
+  to { opacity: 0; transform: scale(5); }
+}
+
+.onw-portal-sparks {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+
+.onw-portal-spark {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--portal-spark);
+  box-shadow: 0 0 10px 2px var(--portal-spark);
+  opacity: 0;
+}
+
+.onw-portal-spark-star {
+  left: -8px;
+  top: -8px;
+  width: 16px;
+  height: 16px;
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+
+.onw-portal[data-revealing] .onw-portal-spark {
+  animation: onw-portal-spark 1100ms cubic-bezier(0.15, 0.6, 0.3, 1) both;
+  animation-delay: calc(var(--spark) * 16ms);
+}
+
+@keyframes onw-portal-spark {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.2); }
+  20% { opacity: 1; }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--spark-x) * 1vmin), calc(var(--spark-y) * 1vmin), 0) scale(var(--spark-size));
+  }
+}
+
+/* The way out. The page comes over the bookshelf late, after most of its books have gone into the
+   light. */
+.onw-portal[data-direction="out"] .onw-portal-page {
+  animation: onw-portal-page-over var(--portal-time) ease-in both;
+}
+
+@keyframes onw-portal-page-over {
+  0%, 45% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+.onw-portal[data-direction="out"] .onw-portal-glow {
+  animation: onw-portal-light var(--portal-time) ease-out both;
+}
+
+@keyframes onw-portal-light {
+  from { opacity: 0; transform: scale(0.4); }
+  to { opacity: 0.7; transform: scale(1.6); }
+}
+
+/* Over the homepage the disc takes the page's place at its full size, and closes faster and
+   faster into the light, which the scene's own flare takes over from (.onw-home-spark). */
+.onw-portal[data-direction="out"][data-revealing] .onw-portal-page {
+  display: none;
+}
+
+.onw-portal[data-direction="out"][data-revealing] .onw-portal-disc {
+  animation: onw-portal-disc-close 800ms cubic-bezier(0.4, 0.15, 0.75, 0.6) both;
+}
+
+@keyframes onw-portal-disc-close {
+  from { transform: scale(8); }
+  to { transform: scale(0); }
+}
+
+.onw-portal[data-direction="out"][data-revealing] .onw-portal-glow {
+  animation: onw-portal-light-close 800ms linear both;
+}
+
+@keyframes onw-portal-light-close {
+  0% { opacity: 0.7; transform: scale(1.6); }
+  70% { opacity: 0.9; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.7); }
+}
+
+/* The bookshelf as the way in clears: its header drops in, and its books tip up into their places
+   one after another. */
+.onw-shelf[data-arriving] .onw-shelf-header {
+  animation: onw-shelf-header 620ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes onw-shelf-header {
+  from { opacity: 0; transform: translate3d(0, -100%, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+.onw-shelf[data-arriving] .onw-shelf-rise {
+  animation: onw-home-rise 620ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: 120ms;
+}
+
+.onw-shelf[data-arriving] .onw-shelf-slot {
+  transform-origin: 50% 100%;
+  animation: onw-shelf-slot 760ms cubic-bezier(0.2, 0.8, 0.25, 1) both;
+  animation-delay: calc(200ms + var(--slot) * 65ms);
+}
+
+@keyframes onw-shelf-slot {
+  0% {
+    opacity: 0;
+    transform: perspective(1000px) translate3d(0, 64px, 0) rotateX(-30deg) scale(0.88);
+  }
+  55% { opacity: 1; }
+  74% {
+    transform: perspective(1000px) translate3d(0, -5px, 0) rotateX(3deg) scale(1.01);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1000px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+  }
+}
+
+.onw-shelf[data-arriving] .onw-shelf-fab {
+  animation: onw-shelf-fab 520ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  animation-delay: 520ms;
+}
+
+@keyframes onw-shelf-fab {
+  from { opacity: 0; transform: scale(0.4); }
+  to { opacity: 1; transform: none; }
+}
+
+/* The bookshelf on the way out: its header lifts away, and its books fly one after another into
+   the light at the window's centre (--to-x and --to-y say how far that is from each). */
+.onw-shelf[data-leaving] .onw-shelf-header {
+  animation: onw-shelf-header-out 420ms cubic-bezier(0.5, 0, 0.8, 0.4) both;
+}
+
+@keyframes onw-shelf-header-out {
+  to { opacity: 0; transform: translate3d(0, -100%, 0); }
+}
+
+.onw-shelf[data-leaving] .onw-shelf-rise {
+  animation: onw-shelf-rise-out 320ms cubic-bezier(0.5, 0, 0.8, 0.4) both;
+}
+
+@keyframes onw-shelf-rise-out {
+  to { opacity: 0; transform: translate3d(0, 14px, 0); }
+}
+
+.onw-shelf[data-leaving] .onw-shelf-slot {
+  animation: onw-shelf-slot-out 520ms cubic-bezier(0.6, 0, 0.9, 0.5) both;
+  animation-delay: calc(var(--slot) * 16ms);
+}
+
+@keyframes onw-shelf-slot-out {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  76% { opacity: 1; }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--to-x, 0px), var(--to-y, 0px), 0) rotate(26deg) scale(0.06);
+  }
+}
+
+.onw-shelf[data-leaving] .onw-shelf-fab {
+  animation: onw-shelf-fab-out 260ms ease-in both;
+}
+
+@keyframes onw-shelf-fab-out {
+  to { opacity: 0; transform: scale(0.4); }
+}
+
+/* Without motion a page fades in over the one being left and off the one arrived at. */
+@media (prefers-reduced-motion: reduce) {
+  .onw-portal-ring,
+  .onw-portal-disc,
+  .onw-portal-glow,
+  .onw-portal-sparks {
+    display: none;
+  }
+
+  .onw-portal[data-direction] .onw-portal-page {
+    animation: onw-book-fade 200ms ease-out both;
+  }
+
+  .onw-portal[data-direction][data-revealing] .onw-portal-page {
+    display: flex;
+    animation: onw-portal-clear 300ms ease-out both;
+  }
+
+  .onw-shelf[data-arriving] .onw-shelf-header,
+  .onw-shelf[data-arriving] .onw-shelf-rise,
+  .onw-shelf[data-arriving] .onw-shelf-slot,
+  .onw-shelf[data-arriving] .onw-shelf-fab,
+  .onw-shelf[data-leaving] .onw-shelf-header,
+  .onw-shelf[data-leaving] .onw-shelf-rise,
+  .onw-shelf[data-leaving] .onw-shelf-slot,
+  .onw-shelf[data-leaving] .onw-shelf-fab {
+    animation: none;
+  }
+}
+
+/* ── Floating panel (a term, a snippet, an outline beside the left panel) ──── */
+
+/* It comes out from under the left panel's edge. */
+.onw-floating-panel {
+  box-shadow:
+    0 28px 64px -28px rgb(0 0 0 / 0.36),
+    0 10px 24px -14px rgb(0 0 0 / 0.16);
+  animation: onw-floating-panel-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes onw-floating-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+/* Another row picked while it is open: the panel stays put and its content settles in. */
+.onw-floating-panel-body {
+  animation: onw-floating-panel-body-enter 200ms ease-out backwards;
+}
+
+@keyframes onw-floating-panel-body-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onw-floating-panel,
+  .onw-floating-panel-body {
+    animation: none;
+  }
+}
+
+/* ── Outline board (plan view) ─────────────────────────────────────────────── */
+
+.onw-plan-title {
+  font-family: var(--font-serif, ui-serif, Georgia, "Songti SC", "Noto Serif SC", serif);
+}
+
+/* Where a dragged chapter will land: its own card, emptied to an outline. dnd-kit keeps
+   .onw-plan-settling on it while the lifted copy flies in, so there is somewhere to fly to. */
+.onw-plan-slot[data-dragging] > .onw-plan-card,
+.onw-plan-slot.onw-plan-settling > .onw-plan-card {
+  border-style: dashed;
+  border-color: color-mix(in oklab, var(--foreground) 28%, transparent);
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  box-shadow: none;
+}
+
+.onw-plan-slot[data-dragging] > .onw-plan-card > *,
+.onw-plan-slot.onw-plan-settling > .onw-plan-card > * {
+  visibility: hidden;
+}
+
+.onw-plan-act[data-dragging],
+.onw-plan-act.onw-plan-settling {
+  opacity: 0.35;
+}
+
+/* The copy that follows the pointer: picked up with a slight tilt, set down flat. */
+.onw-plan-lifted {
+  transform: scale(1.03) rotate(1.4deg);
+  box-shadow:
+    0 22px 44px -14px rgb(0 0 0 / 0.32),
+    0 6px 14px -6px rgb(0 0 0 / 0.16);
+  cursor: grabbing;
+  animation: onw-plan-lift 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition:
+    transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 240ms ease;
+}
+
+.onw-plan-settling .onw-plan-lifted {
+  transform: none;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+}
+
+@keyframes onw-plan-lift {
+  from {
+    transform: none;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  }
+}
+
+/* A chip's remove button: floats over its end under a mouse, sits beside it on touch. */
+.onw-plan-chip-remove {
+  display: none;
+}
+
+@media (hover: hover) {
+  .onw-plan-chip:hover > .onw-plan-chip-remove {
+    display: inline-flex;
+    position: absolute;
+    top: 50%;
+    right: -2px;
+    translate: 0 -50%;
+  }
+}
+
+@media (hover: none) {
+  .onw-plan-chip-remove {
+    display: inline-flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onw-plan-lifted {
+    transform: none;
+    animation: none;
+    transition: none;
   }
 }

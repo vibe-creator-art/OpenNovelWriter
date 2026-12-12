@@ -3,7 +3,7 @@ import fs from 'fs/promises'
 import path from 'path'
 
 import { prisma } from '@/lib/db'
-import { getCodexSessionWorkspacePath } from '@/lib/server/codex-session-workspace'
+import { getAgentSessionWorkspacePath } from '@/lib/server/agent-session-workspace'
 import { deleteImage, saveImageBuffer } from '@/lib/server/storage'
 import { getTermStateEntries } from '@/lib/term-state'
 
@@ -76,7 +76,7 @@ export async function appendTermGalleryImage(input: {
     return gallery
 }
 
-export async function resolveCodexArtifactGalleryImage(artifactsRoot: string, imagePath: string) {
+export async function resolveAgentArtifactGalleryImage(artifactsRoot: string, imagePath: string) {
     const realRoot = await fs.realpath(artifactsRoot).catch(() => null)
     if (!realRoot) throw new TermGalleryError('Image artifact not found', 404)
 
@@ -89,7 +89,7 @@ export async function resolveCodexArtifactGalleryImage(artifactsRoot: string, im
     const relative = path.relative(realRoot, realImagePath)
     const extension = path.extname(realImagePath).toLowerCase()
     if (!relative || relative.startsWith('..') || path.isAbsolute(relative) || !IMAGE_EXTENSIONS.has(extension)) {
-        throw new TermGalleryError('Image must be a supported file inside this Codex session artifacts directory', 400)
+        throw new TermGalleryError('Image must be a supported file inside this Agent session artifacts directory', 400)
     }
 
     const stat = await fs.stat(realImagePath).catch(() => null)
@@ -101,21 +101,21 @@ export async function resolveCodexArtifactGalleryImage(artifactsRoot: string, im
     return { realImagePath, extension }
 }
 
-export async function appendCodexArtifactToTermGallery(input: {
+export async function appendAgentArtifactToTermGallery(input: {
     ownerId: string
     sessionId: string
     novelId: string
     termId: string
     imagePath: string
 }) {
-    const session = await prisma.codexSession.findFirst({
+    const session = await prisma.agentSession.findFirst({
         where: { id: input.sessionId, ownerId: input.ownerId, novelId: input.novelId },
         select: { id: true },
     })
-    if (!session) throw new TermGalleryError('Codex session not found', 404)
+    if (!session) throw new TermGalleryError('Agent session not found', 404)
 
-    const artifactsRoot = path.join(getCodexSessionWorkspacePath(input.ownerId, input.sessionId), 'artifacts')
-    const { realImagePath, extension } = await resolveCodexArtifactGalleryImage(artifactsRoot, input.imagePath)
+    const artifactsRoot = path.join(getAgentSessionWorkspacePath(input.ownerId, input.sessionId), 'artifacts')
+    const { realImagePath, extension } = await resolveAgentArtifactGalleryImage(artifactsRoot, input.imagePath)
 
     const saved = await saveImageBuffer(await fs.readFile(realImagePath), extension.slice(1))
     try {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 import {
+    applyPromptBindingUpdates,
     catalogAfterDeletingSet,
     collectPromptModelBindingUpdates,
     loadPromptModelBindingCatalog,
@@ -84,26 +85,17 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
         return NextResponse.json({ detail: 'Not found' }, { status: 404 })
     }
 
-    const previous = await loadPromptModelBindingCatalog(user.userId)
-    const current = catalogAfterDeletingSet(previous, id)
-    const promptUpdates = await collectPromptModelBindingUpdates({
-        ownerId: user.userId,
-        previousModelSetGroupIdsById: previous.modelSetGroupIdsById,
-        allowedGroupIds: current.allowedGroupIds,
-        modelSetGroupIdsById: current.modelSetGroupIdsById,
+    // Prompts tagged with the set lose the tag and the members no other tagged set has.
+    await prisma.$transaction(async (tx) => {
+        const previous = await loadPromptModelBindingCatalog(user.userId, tx)
+        const promptUpdates = await collectPromptModelBindingUpdates({
+            ownerId: user.userId,
+            previousSetMembersById: previous.setMembersById,
+            catalog: catalogAfterDeletingSet(previous, id),
+            db: tx,
+        })
+        await tx.aiModelSet.delete({ where: { id } })
+        await applyPromptBindingUpdates(tx, promptUpdates)
     })
-
-    await prisma.$transaction([
-        prisma.aiModelSet.delete({ where: { id } }),
-        ...promptUpdates.map((update) =>
-            prisma.prompt.update({
-                where: { id: update.id },
-                data: {
-                    modelGroupIdsJson: update.modelGroupIdsJson,
-                    modelSetIdsJson: update.modelSetIdsJson,
-                },
-            })
-        ),
-    ])
     return NextResponse.json({ message: 'Deleted' })
 }

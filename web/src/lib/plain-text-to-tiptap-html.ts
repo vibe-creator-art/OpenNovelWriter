@@ -7,16 +7,20 @@ function escapeHtml(text: string) {
         .replaceAll("'", '&#39;')
 }
 
+/** A line that is a Markdown thematic break: three or more of the same `*`, `-` or `_`, spaces allowed. */
+const THEMATIC_BREAK_RE = /^([*_-])(?:[ \t]*\1){2,}$/
+
+/** Each non-empty line becomes a paragraph; a thematic-break line becomes a section break (`<hr>`). */
 export function plainTextToTiptapHtml(text: string) {
     const normalized = (text ?? '').replace(/\r\n?/g, '\n').trim()
     if (!normalized) return ''
 
-    const paragraphs = normalized
+    const lines = normalized
         .split('\n')
         .map((part) => part.trim())
         .filter(Boolean)
 
-    return paragraphs
-        .map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`)
+    return lines
+        .map((line) => (THEMATIC_BREAK_RE.test(line) ? '<hr>' : `<p>${escapeHtml(line)}</p>`))
         .join('')
 }

@@ -1,41 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getCurrentUser } from '@/lib/auth'
+import { countMarkdownWords } from '@/lib/markdown/plain-text'
 import { recordRevisionHistory, safeParseRevisionHistoryJson } from '@/lib/revision-history'
 import { syncNovelWorkspaceDetailedOutlines } from '@/lib/server/novel-workspace'
 
 interface RouteParams {
     params: Promise<{ id: string }>
-}
-
-function stripHtml(html: string): string {
-    return html
-        .replace(/<[^>]*>/g, '')
-        .replace(/&nbsp;/g, ' ')
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-}
-
-function countWords(text: string): number {
-    if (!text || text.trim() === '') return 0
-
-    const plainText = text.replace(/\s+/g, ' ').trim()
-    if (!plainText) return 0
-
-    const chineseChars = plainText.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g)?.length || 0
-    const englishWords = plainText
-        .replace(/[\u4e00-\u9fff\u3400-\u4dbf]/g, ' ')
-        .trim()
-        .split(/\s+/)
-        .filter((w) => w.length > 0).length
-    return chineseChars + englishWords
-}
-
-function calculateWordCountFromHtml(content: string): number {
-    const text = stripHtml(content).trim()
-    if (!text) return 0
-    return countWords(text)
 }
 
 function toOutlineResponse(outline: {
@@ -117,7 +88,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 
         const nextContent = data.content
         if (nextContent !== undefined && nextContent !== existing.content) {
-            data.wordCount = calculateWordCountFromHtml(nextContent)
+            data.wordCount = countMarkdownWords(nextContent)
 
             const now = Date.now()
             const history = safeParseRevisionHistoryJson(existing.historyJson)

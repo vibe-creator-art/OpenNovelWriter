@@ -1,9 +1,7 @@
 import { isPromptCategory, normalizePromptCategory } from '@/lib/prompts'
 
 export const DEFAULT_PROMPT_SELECTION_CATEGORIES = [
-    'scene_continuation',
-    'scene_action',
-    'ai_chat',
+    'chapter_continuation',
 ] as const
 
 export type DefaultPromptSelectionCategory = (typeof DEFAULT_PROMPT_SELECTION_CATEGORIES)[number]

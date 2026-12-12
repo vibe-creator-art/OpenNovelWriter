@@ -10,6 +10,7 @@ export function toBuiltinPresetPayload(entry: BuiltinPromptPresetRegistryEntry):
         exportedAt: entry.summary.exportedAt,
         promptCount: entry.summary.promptCount,
         promptCategories: entry.summary.promptCategories,
+        promptNames: entry.summary.promptNames,
         entryPromptName: entry.summary.entryPromptName,
         entryPromptCategory: entry.summary.entryPromptCategory,
     }

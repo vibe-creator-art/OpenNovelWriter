@@ -1,18 +1,30 @@
-import { mkdir, writeFile, rm, stat, readdir } from 'fs/promises'
+import { mkdir, writeFile, rm } from 'fs/promises'
 import { existsSync } from 'fs'
-import { basename, join } from 'path'
+import { basename, extname, join } from 'path'
 
 /**
  * Unified image storage adapter.
  *
- * Novel covers, term images, chat attachments, and Codex generated images share this storage boundary.
+ * Novel covers, term images, and Agent generated images share this storage boundary.
  *
  * The backend is the local `public/uploads` directory and orphan files are reclaimed by `image-gc.ts`.
  */
 
 export const UPLOADS_PUBLIC_PREFIX = '/uploads/'
-const UPLOADS_DIR = join(process.cwd(), 'public', 'uploads')
-const ALLOWED_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp'])
+export const UPLOADS_DIR = join(process.cwd(), 'public', 'uploads')
+const CONTENT_TYPES = new Map([
+    ['jpg', 'image/jpeg'],
+    ['jpeg', 'image/jpeg'],
+    ['png', 'image/png'],
+    ['gif', 'image/gif'],
+    ['webp', 'image/webp'],
+])
+const ALLOWED_EXTENSIONS = new Set(CONTENT_TYPES.keys())
+
+/** The image type of an upload, by its extension; null for a file the uploads never hold. */
+export function managedUploadContentType(filePath: string) {
+    return CONTENT_TYPES.get(extname(filePath).slice(1).toLowerCase()) ?? null
+}
 
 function stripUrlSuffixes(value: string) {
     return value.split('#', 1)[0]?.split('?', 1)[0] ?? value
@@ -128,24 +140,4 @@ export async function deleteImage(uploadUrl: string): Promise<boolean> {
     if (!filepath) return false
     await rm(filepath, { force: true })
     return true
-}
-
-export type UploadFileInfo = { url: string; filename: string; mtimeMs: number }
-
-/** List every file currently in the uploads directory (canonical URLs). */
-export async function listUploadFiles(): Promise<UploadFileInfo[]> {
-    if (!existsSync(UPLOADS_DIR)) return []
-    const names = await readdir(UPLOADS_DIR)
-    const files: UploadFileInfo[] = []
-    for (const name of names) {
-        try {
-            const info = await stat(join(UPLOADS_DIR, name))
-            if (info.isFile()) {
-                files.push({ url: `${UPLOADS_PUBLIC_PREFIX}${name}`, filename: name, mtimeMs: info.mtimeMs })
-            }
-        } catch {
-            // file vanished between readdir and stat — ignore
-        }
-    }
-    return files
 }

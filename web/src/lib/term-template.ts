@@ -71,11 +71,6 @@ export function getTermCategoryLabel(params: {
     return PRESET_CATEGORY_LABELS[locale][params.categoryId] ?? String(params.categoryId)
 }
 
-export function renderTermTemplateText(entry: TermEntry | null) {
-    if (!entry || entry.archived) return ''
-    return entry.title?.trim() ?? ''
-}
-
 export function renderTermTemplateValue(params: {
     entry: TermEntry | null
     termsById: ReadonlyMap<string, TermEntry>

@@ -382,8 +382,32 @@ export function countWords(text: string): number {
     return chineseChars + englishWords
 }
 
+const HIDDEN_ANCHOR_INSET = 12
+
+/**
+ * Where a side panel's floating card opens: just right of the side panel. When the
+ * side panel is hidden (a page without side panels, such as Review), the card floats
+ * over the left edge of the nearest area still on screen instead.
+ */
 export function getAnchorRect(element: HTMLElement): AnchorRect {
     const rect = element.getBoundingClientRect()
+    if (rect.width === 0 && rect.height === 0) {
+        let host = element.parentElement
+        while (host && host.getBoundingClientRect().width === 0) host = host.parentElement
+        if (host) {
+            const area = host.getBoundingClientRect()
+            const top = area.top + HIDDEN_ANCHOR_INSET
+            const bottom = area.bottom - HIDDEN_ANCHOR_INSET
+            return {
+                top,
+                left: area.left,
+                right: area.left + HIDDEN_ANCHOR_INSET,
+                bottom,
+                width: HIDDEN_ANCHOR_INSET,
+                height: bottom - top,
+            }
+        }
+    }
     return {
         top: rect.top,
         left: rect.left,

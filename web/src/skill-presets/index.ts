@@ -18,6 +18,8 @@ export interface BuiltinSkillPresetSummary {
     exportedAt: string
     skillCount: number
     skillCategories: SkillCategory[]
+    /** Names of the preset's skills, in order. */
+    skillNames: string[]
     entrySkillName: string
     entrySkillCategory: SkillCategory
 }
@@ -110,8 +112,9 @@ function createBuiltinSkillPresetRegistryEntry(assetDirectoryPath: string): Buil
         exportedAt: parsed.preset.metadata.exportedAt,
         skillCount: skills.length,
         skillCategories: toSortedUniqueList(skills.map((skill) => skill.category)),
+        skillNames: skills.map((skill) => skill.name),
         entrySkillName: entrySkill?.name ?? parsed.preset.metadata.name,
-        entrySkillCategory: entrySkill?.category ?? 'scene_continuation',
+        entrySkillCategory: entrySkill?.category ?? 'chapter_continuation',
     }
     return {
         assetPath: toRelativeAssetPath(assetDirectoryPath),

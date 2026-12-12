@@ -14,7 +14,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         return new NextResponse(new Uint8Array(sprite.bytes), {
             headers: {
                 'Content-Type': sprite.contentType,
-                'Cache-Control': 'private, max-age=3600',
+                // The URL carries the file's version (see pet-storage `toPetSummary`).
+                'Cache-Control': 'private, max-age=31536000, immutable',
             },
         })
     } catch (error) {

@@ -4,7 +4,7 @@ import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
-import type { AnyExtension, Editor } from '@tiptap/core'
+import { createDocument, type AnyExtension, type Editor } from '@tiptap/core'
 import { TextSelection } from 'prosemirror-state'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
@@ -16,6 +16,15 @@ import type { TermMentionMatcher } from '@/components/editor/terms/term-mentions
 import { EMPTY_TERM_MENTION_MATCHER } from '@/components/editor/terms/term-mentions-utils'
 import { TermMentionsExtension, termMentionsPluginKey } from '@/components/editor/terms/term-mentions-extension'
 import { EditorCommandMenu, type EditorCommandMenuItem } from '@/components/editor/editor-command-menu'
+import { createExternalContentSync } from '@/components/editor/external-content-sync'
+import {
+    ManuscriptRevisionsExtension,
+    setManuscriptRevisionHandlers,
+    setManuscriptRevisions,
+    type ManuscriptRevisionLabels,
+    type ManuscriptRevisionsHandlers,
+} from '@/components/editor/manuscript-revisions/manuscript-revisions-extension'
+import type { ManuscriptEdit } from '@/lib/api'
 import { MobileEditorCommands } from '@/components/editor/mobile-editor-commands'
 
 interface TipTapEditorProps {
@@ -27,6 +36,16 @@ interface TipTapEditorProps {
     termMentionMatcher?: TermMentionMatcher | null
     onTermMentionClick?: (termId: string, anchorEl: HTMLElement) => void
     extraExtensions?: AnyExtension[]
+    /**
+     * Agent edits to this text that wait for review. They are marked in place, each with its
+     * accept and undo. Pass it from the first render on (with no edits when there are none):
+     * an editor is built with or without the marks and stays that way.
+     */
+    revisions?: {
+        edits: ManuscriptEdit[]
+        labels: ManuscriptRevisionLabels
+        handlers: ManuscriptRevisionsHandlers
+    }
     onEditorReady?: (editor: Editor | null) => void
     onSelectionUpdate?: (editor: Editor) => void
     showSelectionFormatMenu?: boolean
@@ -126,6 +145,7 @@ export function TipTapEditor({
     termMentionMatcher = null,
     onTermMentionClick,
     extraExtensions,
+    revisions,
     onEditorReady,
     onSelectionUpdate,
     showSelectionFormatMenu = false,
@@ -142,6 +162,9 @@ export function TipTapEditor({
         typewriterRef.current = typewriter
     }, [typewriter])
 
+    // Whether Agent edits are marked in this editor is fixed when it is made.
+    const [marksRevisions] = useState(revisions !== undefined)
+
     const extensions = useMemo(
         () => [
             StarterKit,
@@ -149,9 +172,10 @@ export function TipTapEditor({
                 placeholder,
             }),
             TermMentionsExtension,
+            ...(marksRevisions ? [ManuscriptRevisionsExtension] : []),
             ...(extraExtensions ?? []),
         ],
-        [extraExtensions, placeholder]
+        [extraExtensions, marksRevisions, placeholder]
     )
 
     const editor = useEditor({
@@ -163,7 +187,7 @@ export function TipTapEditor({
         immediatelyRender: false, // Fix SSR hydration mismatch
         editorProps: {
             attributes: {
-                class: `prose prose-sm sm:prose max-w-none focus:outline-none min-h-[200px] ${className}`,
+                class: `max-w-none focus:outline-none min-h-[200px] ${className}`,
             },
         },
         autofocus: autoFocus,
@@ -235,20 +259,28 @@ export function TipTapEditor({
 
     const commandMenuTriggerKeys = useMemo(() => commandMenu?.triggerKeys ?? ['tab'], [commandMenu?.triggerKeys])
 
-    // Sync content when it changes externally
+    // Sync content when it changes externally (Agent wrote to the chapter, or a save was merged).
+    // Typing is not paused for it, and it does not enter the undo history.
     useEffect(() => {
-        if (editor && content !== editor.getHTML()) {
-            isInitializing.current = true
-            editor.commands.setContent(content, {
-                emitUpdate: false,
-                parseOptions: { preserveWhitespace: 'full' },
-            })
-            // Allow a moment for the content to be set
-            setTimeout(() => {
-                isInitializing.current = false
-            }, 100)
-        }
+        if (!editor || content === editor.getHTML()) return
+        const nextDoc = createDocument(content, editor.schema, { preserveWhitespace: 'full' })
+        const sync = createExternalContentSync(editor.state, nextDoc)
+        if (sync) editor.view.dispatch(sync)
     }, [editor, content])
+
+    // The marks call the handlers as they are at that moment, so the editor is not rebuilt when they change.
+    const revisionHandlers = revisions?.handlers ?? null
+    useEffect(() => {
+        if (editor && marksRevisions) setManuscriptRevisionHandlers(editor, revisionHandlers)
+    }, [editor, marksRevisions, revisionHandlers])
+
+    // After the text is in step: the edits that wait for review are found in it and marked.
+    const revisionEdits = revisions?.edits
+    const revisionLabels = revisions?.labels
+    useEffect(() => {
+        if (!editor || !marksRevisions || !revisionEdits || !revisionLabels) return
+        setManuscriptRevisions(editor, revisionEdits, revisionLabels)
+    }, [editor, marksRevisions, revisionEdits, revisionLabels])
 
     // Mark initialization as done after first render
     useEffect(() => {

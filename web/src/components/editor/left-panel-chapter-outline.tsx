@@ -1,14 +1,19 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useLocale, useTranslations } from 'next-intl'
-import { outlineApi, type ChapterWithScenes, type Outline, type OutlineCreatePayload, type OutlineSummary } from '@/lib/api'
-import { cn } from '@/lib/utils'
-import { htmlToText } from '@/lib/html-to-text'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { ScrollArea } from '@/components/ui/scroll-area'
+import { outlineApi, type Chapter, type Outline, type OutlineCreatePayload, type OutlineSummary } from '@/lib/api'
+import { countMarkdownWords } from '@/lib/markdown/plain-text'
+import {
+    PanelEmpty,
+    PanelLoading,
+    PanelRow,
+    PanelRowNumber,
+    PanelScroll,
+    PanelSearch,
+    PanelSectionHeader,
+    PanelToolbar,
+} from '@/components/editor/panel-list'
 import {
     AlertDialog,
     AlertDialogAction,
@@ -19,18 +24,28 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { TipTapEditor } from '@/components/editor/tiptap-editor'
+import {
+    FLOATING_PANEL_KICKER,
+    FloatingPanel,
+    FloatingPanelBar,
+    FloatingPanelBarButton,
+    FloatingPanelBody,
+    FloatingPanelFooter,
+    FloatingPanelFooterButton,
+    FloatingPanelTitle,
+} from '@/components/editor/floating-panel'
+import { NoteEditor } from '@/components/editor/note-editor/note-editor'
 import { useStoredTermEntries } from '@/components/editor/terms/use-stored-term-entries'
 import { buildTermMentionMatcher } from '@/components/editor/terms/term-mentions-utils'
 import { TermMentionPreviewPopover } from '@/components/editor/terms/term-mention-preview-popover'
 import type { AnchorRect } from '@/components/editor/terms/types'
-import { countWords, getAnchorRect } from '@/components/editor/terms/utils'
+import { getAnchorRect } from '@/components/editor/terms/utils'
 import { RevisionHistoryDialog } from '@/components/editor/history/revision-history-dialog'
 import {
     NOVEL_REFRESH_REQUESTED_EVENT,
     type NovelRefreshRequestedEventDetail,
 } from '@/lib/novel-refresh-events'
-import { ChevronDown, ChevronRight, ClipboardList, Copy, History, Loader2, Search, Trash2, X } from 'lucide-react'
+import { Copy, History, Loader2, Trash2 } from 'lucide-react'
 
 type OutlineTarget =
     | { kind: 'act'; actNumber: number }
@@ -39,10 +54,10 @@ type OutlineTarget =
 interface LeftPanelChapterOutlineProps {
     novelId?: string
     isCompact: boolean
-    chapters: ChapterWithScenes[]
+    chapters: Chapter[]
     actNumbers: number[]
     expandedActs: Set<number>
-    chaptersByAct: Record<number, ChapterWithScenes[]>
+    chaptersByAct: Record<number, Chapter[]>
     onToggleAct: (actNumber: number) => void
     getActDisplayTitle: (actNumber: number) => string
     getGlobalChapterIndex: (chapterId: string) => number
@@ -121,11 +136,8 @@ export function LeftPanelChapterOutline({
     const pendingUpdatesRef = useRef<Partial<Pick<Outline, 'content'>> | null>(null)
 
     const historyItems = openOutlineDetails?.history ?? []
-    const draftPlainText = useMemo(
-        () => htmlToText(draftContent, { paragraphSeparator: '\n' }).trim(),
-        [draftContent]
-    )
-    const draftWordCount = useMemo(() => countWords(draftPlainText), [draftPlainText])
+    const draftMarkdown = draftContent.trim()
+    const draftWordCount = useMemo(() => countMarkdownWords(draftContent), [draftContent])
 
     const titleForOutline = useMemo(() => {
         if (!openOutlineSummary) return ''
@@ -369,6 +381,7 @@ export function LeftPanelChapterOutline({
             if (target.closest('[data-slot="alert-dialog-content"]')) return
             if (target.closest('[data-slot="alert-dialog-overlay"]')) return
             if (target.closest('[data-outline-floating-panel="true"]')) return
+            if (target.closest('[data-note-editor-menu="true"], [data-editor-command-menu="true"]')) return
             if (target.closest('[data-outline-entry-trigger="true"]')) return
             void closeOutlineDialog()
         }
@@ -412,9 +425,9 @@ export function LeftPanelChapterOutline({
     }, [novelId, onRequestedOpenOutlineHandled, openOutlineDialog, reloadOutlines, requestedOpenOutlineTarget])
 
     const handleCopy = useCallback(async () => {
-        if (!draftPlainText) return
+        if (!draftMarkdown) return
         try {
-            await navigator.clipboard.writeText(draftPlainText)
+            await navigator.clipboard.writeText(draftMarkdown)
             setCopied(true)
             if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
             copyTimerRef.current = setTimeout(() => {
@@ -424,7 +437,7 @@ export function LeftPanelChapterOutline({
         } catch (e) {
             console.error('Failed to copy outline:', e)
         }
-    }, [draftPlainText])
+    }, [draftMarkdown])
 
     const handleDeleteOutline = useCallback(async (outlineId: string) => {
         try {
@@ -446,245 +459,158 @@ export function LeftPanelChapterOutline({
     }, [scheduleSave])
 
     const showEmpty = !loading && actsToRender.length === 0
+    const chapterNumberDigits = String(chapters.length).length
 
     return (
         <div ref={rootRef} className="flex flex-col min-h-0 flex-1">
-            <div className="p-2 border-b">
-                <div className="flex items-center gap-2">
-                    <div className="relative flex-1">
-                        <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                        <Input
-                            placeholder={isCompact ? t('sidebar.searchCompact') : t('outlines.search')}
-                            className="pl-8 h-8 text-sm"
-                            value={searchQuery}
-                            onChange={(event) => setSearchQuery(event.target.value)}
-                        />
-                    </div>
-                </div>
-                {error && <div className="mt-2 text-xs text-destructive">{error}</div>}
-            </div>
+            <PanelToolbar error={error}>
+                <PanelSearch
+                    placeholder={isCompact ? t('sidebar.searchCompact') : t('outlines.search')}
+                    value={searchQuery}
+                    onChange={setSearchQuery}
+                />
+            </PanelToolbar>
 
-            <ScrollArea className="flex-1 min-h-0">
-                <div className="p-2 space-y-2">
-                    {loading && (
-                        <div className="text-sm text-muted-foreground flex items-center gap-2 py-2">
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                            {tCommon('loading')}
-                        </div>
-                    )}
+            <PanelScroll className="space-y-2">
+                {loading && <PanelLoading label={tCommon('loading')} />}
 
-                    {actsToRender.map((actNum) => {
-                        const actOutline = actOutlineByNumber.get(actNum) ?? null
-                        const actTitle = getActDisplayTitle(actNum)
+                {actsToRender.map((actNum) => {
+                    const actOutline = actOutlineByNumber.get(actNum) ?? null
+                    const actTitle = getActDisplayTitle(actNum)
 
-                        const rawChapters = chaptersByAct[actNum] || []
-                        const chaptersWithOutlines = rawChapters
-                            .filter((chapter) => chapterOutlineByChapterId.has(chapter.id))
-                            .filter((chapter) => {
-                                if (!normalizedQuery) return true
-                                const actTitleMatches = actTitle.toLowerCase().includes(normalizedQuery)
-                                if (actTitleMatches) return true
-                                return chapter.title.toLowerCase().includes(normalizedQuery)
-                            })
+                    const rawChapters = chaptersByAct[actNum] || []
+                    const chaptersWithOutlines = rawChapters
+                        .filter((chapter) => chapterOutlineByChapterId.has(chapter.id))
+                        .filter((chapter) => {
+                            if (!normalizedQuery) return true
+                            const actTitleMatches = actTitle.toLowerCase().includes(normalizedQuery)
+                            if (actTitleMatches) return true
+                            return chapter.title.toLowerCase().includes(normalizedQuery)
+                        })
 
-                        const isActExpanded = isSearching || expandedActs.has(actNum)
-                        const outlineCount = (actOutline ? 1 : 0) + chaptersWithOutlines.length
+                    const isActExpanded = isSearching || expandedActs.has(actNum)
+                    const outlineCount = (actOutline ? 1 : 0) + chaptersWithOutlines.length
 
-                        return (
-                            <div key={actNum} className="space-y-1">
-                                <div className={cn('w-full flex items-center gap-1 px-2 py-1 rounded transition-colors', 'hover:bg-muted')}>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            if (!isSearching) onToggleAct(actNum)
-                                        }}
-                                        className="p-0.5 rounded hover:bg-muted-foreground/10"
-                                        aria-label={isActExpanded ? 'Collapse' : 'Expand'}
-                                        data-outline-entry-trigger="true"
-                                    >
-                                        {isActExpanded ? (
-                                            <ChevronDown className="h-3 w-3 text-muted-foreground" />
-                                        ) : (
-                                            <ChevronRight className="h-3 w-3 text-muted-foreground" />
-                                        )}
-                                    </button>
+                    return (
+                        <section key={actNum}>
+                            <PanelSectionHeader
+                                label={actTitle}
+                                title={actTitle}
+                                count={outlineCount}
+                                expanded={isActExpanded}
+                                onToggle={() => {
+                                    if (!isSearching) onToggleAct(actNum)
+                                }}
+                                // An act with an outline of its own opens it from its title.
+                                onLabelClick={actOutline ? () => openOutlineDialog(actOutline.id) : undefined}
+                                toggleLabel={isActExpanded ? t('sidebar.collapse') : t('sidebar.expand')}
+                                selected={Boolean(actOutline) && actOutline?.id === openOutlineId}
+                                data-outline-entry-trigger="true"
+                            />
 
-                                    <button
-                                        type="button"
-                                        className={cn(
-                                            'flex-1 text-left text-xs font-semibold text-muted-foreground truncate',
-                                            actOutline && 'hover:text-foreground'
-                                        )}
-                                        onClick={() => {
-                                            if (actOutline) {
-                                                openOutlineDialog(actOutline.id)
-                                                return
-                                            }
-                                            if (!isSearching) onToggleAct(actNum)
-                                        }}
-                                        data-outline-entry-trigger="true"
-                                        title={actTitle}
-                                    >
-                                        {actTitle}
-                                    </button>
-
-                                    <span className="text-xs text-muted-foreground/70">{outlineCount}</span>
+                            {isActExpanded && (
+                                <div className="mt-0.5 space-y-px">
+                                    {chaptersWithOutlines.map((chapter) => {
+                                        const outline = chapterOutlineByChapterId.get(chapter.id) ?? null
+                                        if (!outline) return null
+                                        return (
+                                            <PanelRow
+                                                key={chapter.id}
+                                                data-outline-entry-trigger="true"
+                                                selected={outline.id === openOutlineId}
+                                                leading={
+                                                    <PanelRowNumber
+                                                        value={getGlobalChapterIndex(chapter.id)}
+                                                        digits={chapterNumberDigits}
+                                                    />
+                                                }
+                                                title={chapter.title}
+                                                tooltip={chapter.title}
+                                                meta={outline.wordCount ? outline.wordCount.toLocaleString() : '—'}
+                                                onSelect={() => openOutlineDialog(outline.id)}
+                                            />
+                                        )
+                                    })}
                                 </div>
+                            )}
+                        </section>
+                    )
+                })}
 
-                                {isActExpanded && (
-                                    <div className="space-y-1">
-                                        {chaptersWithOutlines.map((chapter) => {
-                                            const outline = chapterOutlineByChapterId.get(chapter.id) ?? null
-                                            if (!outline) return null
-                                            return (
-                                                <button
-                                                    key={chapter.id}
-                                                    type="button"
-                                                    className="w-full group flex items-center gap-2 px-2 py-1.5 ml-3 rounded text-sm cursor-pointer transition-colors hover:bg-muted"
-                                                    onClick={() => openOutlineDialog(outline.id)}
-                                                    data-outline-entry-trigger="true"
-                                                    title={chapter.title}
-                                                >
-                                                    <span className="h-6 w-6 flex items-center justify-center text-xs shrink-0 rounded bg-muted text-muted-foreground">
-                                                        {getGlobalChapterIndex(chapter.id)}
-                                                    </span>
+                {showEmpty && <PanelEmpty description={t('outlines.empty')} />}
+            </PanelScroll>
 
-                                                    <span className="truncate flex-1 text-sm">
-                                                        {chapter.title}
-                                                    </span>
-
-                                                    <span className="text-xs text-muted-foreground shrink-0">
-                                                        {outline.wordCount ?? 0}
-                                                    </span>
-                                                </button>
-                                            )
-                                        })}
-                                    </div>
-                                )}
-                            </div>
-                        )
-                    })}
-
-                    {showEmpty && (
-                        <div className="text-center py-10 text-muted-foreground text-sm">
-                            {t('outlines.empty')}
-                        </div>
-                    )}
-                </div>
-            </ScrollArea>
-
-            {openOutlineId && anchorRect && typeof window !== 'undefined' && createPortal(
-                <div
-                    className="fixed z-50"
-                    style={{
-                        top: Math.max(8, anchorRect.top),
-                        left: anchorRect.right,
-                        height: Math.max(200, anchorRect.height),
-                        width: Math.min(560, Math.max(320, window.innerWidth - anchorRect.right - 12)),
-                    }}
-                    role="dialog"
-                    aria-label={t('outlines.panel.title')}
+            {openOutlineId && anchorRect && (
+                <FloatingPanel
+                    anchorRect={anchorRect}
+                    label={t('outlines.panel.title')}
+                    backLabel={t('outlines.panel.backToList')}
+                    onClose={closeOutlineDialog}
                     data-outline-floating-panel="true"
                 >
-                    <div className="h-full w-full rounded-xl border bg-card shadow-2xl overflow-hidden flex flex-col">
-                        <div className="p-4 pb-3 flex items-start gap-3">
-                            <div className="min-w-0 flex-1 space-y-1">
-                                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                    <ClipboardList className="h-4 w-4" />
-                                    <span>{t('outlines.panel.title')}</span>
-                                    {openOutlineSummary && (
-                                        <span className="text-muted-foreground/60">
-                                            · {dateFormatter.format(new Date(openOutlineSummary.updatedAt))}
-                                        </span>
-                                    )}
-                                </div>
-                                <div className="text-2xl md:text-3xl font-semibold truncate">
-                                    {titleForOutline}
-                                </div>
-                            </div>
-
-                            <div className="shrink-0 flex flex-col items-end gap-2">
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-8 w-8"
-                                    onClick={closeOutlineDialog}
-                                    aria-label={t('outlines.panel.close')}
-                                    title={t('outlines.panel.close')}
+                    <FloatingPanelBody key={openOutlineId}>
+                        <FloatingPanelBar
+                            kicker={<span className={FLOATING_PANEL_KICKER}>{t('outlines.panel.title')}</span>}
+                            meta={openOutlineSummary ? dateFormatter.format(new Date(openOutlineSummary.updatedAt)) : undefined}
+                            actions={
+                                <FloatingPanelBarButton
+                                    label={tCommon('delete')}
+                                    className="hover:text-destructive"
+                                    onClick={() => setDeleteDialogOpen(true)}
+                                    disabled={!openOutlineSummary}
                                 >
-                                    <X className="h-4 w-4" />
-                                </Button>
+                                    <Trash2 className="h-4 w-4" />
+                                </FloatingPanelBarButton>
+                            }
+                            onClose={closeOutlineDialog}
+                            closeLabel={t('outlines.panel.close')}
+                        />
 
-                                <div className="flex items-center gap-1">
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        className="h-8 w-8 text-destructive hover:text-destructive"
-                                        title={tCommon('delete')}
-                                        onClick={() => setDeleteDialogOpen(true)}
-                                        disabled={!openOutlineSummary}
-                                    >
-                                        <Trash2 className="h-4 w-4" />
-                                    </Button>
-                                </div>
-                            </div>
+                        <div className="shrink-0 px-5 pb-1 max-md:px-4">
+                            <FloatingPanelTitle>{titleForOutline}</FloatingPanelTitle>
                         </div>
 
-                        <div className="flex-1 min-h-0 px-4 pb-4">
-                            <div className="h-full rounded-lg border bg-background p-3 overflow-auto">
-                                {openOutlineDetails && openOutlineDetails.id === openOutlineId ? (
-                                    <TipTapEditor
-                                        content={draftContent}
-                                        onChange={(next) => {
-                                            setDraftContent(next)
-                                            scheduleSave({ content: next })
-                                        }}
-                                        placeholder={t('outlines.contentPlaceholder')}
-                                        className="min-h-[240px]"
-                                        termMentionMatcher={termMentionMatcher}
-                                        onTermMentionClick={handleTermMentionClick}
-                                    />
-                                ) : (
-                                    <div className="h-full flex items-center justify-center text-sm text-muted-foreground gap-2">
-                                        <Loader2 className="h-4 w-4 animate-spin" />
-                                        {tCommon('loading')}
-                                    </div>
-                                )}
+                        {openOutlineDetails && openOutlineDetails.id === openOutlineId ? (
+                            <NoteEditor
+                                bare
+                                value={draftContent}
+                                onChange={(next) => {
+                                    setDraftContent(next)
+                                    scheduleSave({ content: next })
+                                }}
+                                placeholder={t('outlines.contentPlaceholder')}
+                                className="min-h-0 flex-1 overflow-hidden"
+                                contentClassName="min-h-0 flex-1 overflow-auto"
+                                termMentionMatcher={termMentionMatcher}
+                                onTermMentionClick={handleTermMentionClick}
+                            />
+                        ) : (
+                            <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                                {tCommon('loading')}
                             </div>
-                        </div>
+                        )}
 
-                        <div className="border-t px-4 py-2 flex items-center justify-between text-sm text-muted-foreground">
-                            <div className="flex items-center gap-3">
-                                <span>{draftWordCount.toLocaleString()} {tCommon(draftWordCount === 1 ? 'word' : 'words')}</span>
-                                <span className="text-muted-foreground/50">·</span>
-                                <span>{isSaving || Boolean(saveTimerRef.current) ? tCommon('saving') : tCommon('saved')}</span>
-                            </div>
-                            <div className="flex items-center gap-1">
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="gap-1"
-                                    onClick={() => setHistoryOpen(true)}
-                                    disabled={detailsLoading}
-                                >
-                                    <History className="h-4 w-4" />
-                                    {t('outlines.panel.history')}
-                                </Button>
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="gap-1"
-                                    onClick={handleCopy}
-                                    disabled={!draftPlainText}
-                                >
-                                    <Copy className="h-4 w-4" />
-                                    {copied ? t('outlines.panel.copied') : t('outlines.panel.copy')}
-                                </Button>
-                            </div>
-                        </div>
-                    </div>
-                </div>,
-                document.body
+                        <FloatingPanelFooter
+                            info={
+                                <>
+                                    <span>{draftWordCount.toLocaleString()} {tCommon(draftWordCount === 1 ? 'word' : 'words')}</span>
+                                    <span className="text-muted-foreground/50">·</span>
+                                    <span>{isSaving || Boolean(saveTimerRef.current) ? tCommon('saving') : tCommon('saved')}</span>
+                                </>
+                            }
+                        >
+                            <FloatingPanelFooterButton onClick={() => setHistoryOpen(true)} disabled={detailsLoading}>
+                                <History className="h-3.5 w-3.5" />
+                                {t('outlines.panel.history')}
+                            </FloatingPanelFooterButton>
+                            <FloatingPanelFooterButton onClick={handleCopy} disabled={!draftMarkdown}>
+                                <Copy className="h-3.5 w-3.5" />
+                                {copied ? t('outlines.panel.copied') : t('outlines.panel.copy')}
+                            </FloatingPanelFooterButton>
+                        </FloatingPanelFooter>
+                    </FloatingPanelBody>
+                </FloatingPanel>
             )}
 
             <TermMentionPreviewPopover
@@ -706,7 +632,7 @@ export function LeftPanelChapterOutline({
                 closeLabel={t('outlines.history.close')}
                 emptyLabel={t('outlines.history.empty')}
                 editedByLabel={t('outlines.history.editedByYou')}
-                previewTransform={htmlToText}
+                markdown
             />
 
             <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

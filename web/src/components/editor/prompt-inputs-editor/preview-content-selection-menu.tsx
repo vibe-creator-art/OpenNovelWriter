@@ -25,9 +25,9 @@ export function PreviewContentSelectionMenu({
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="gap-2">
-                    <Plus className="h-4 w-4" />
-                    <span className="truncate max-w-[220px]">{buttonLabel}</span>
+                <Button variant="outline" size="sm" className="h-7 max-w-full gap-1.5 px-2.5 text-xs">
+                    <Plus className="size-3.5" />
+                    <span className="max-w-[220px] truncate">{buttonLabel}</span>
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-[280px]">

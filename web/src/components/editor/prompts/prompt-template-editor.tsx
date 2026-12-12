@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useTranslations } from 'next-intl'
 import { cn } from '@/lib/utils'
 import { formatPromptTemplate, getPromptTemplateSyntaxError } from '@/lib/prompt-template-format'
+import { formatPromptTemplateIssue } from '@/components/editor/prompts/prompt-template-issue-list'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AlertTriangle, AlignLeft, CheckCircle2, ChevronDown, ChevronUp, Search } from 'lucide-react'
@@ -277,11 +278,11 @@ function tokenizePromptLine(line: string): LineToken[] {
 }
 
 const NUNJUCKS_STATEMENT_KEYWORDS = new Set([
-    'if', 'elif', 'else', 'endif', 'for', 'endfor', 'include', 'set', 'endset', 'macro', 'endmacro',
-    'import', 'from', 'block', 'endblock', 'extends', 'with', 'endwith', 'filter', 'endfilter', 'raw', 'endraw',
+    'if', 'elif', 'else', 'endif', 'set', 'endset', 'include', 'from', 'import', 'as', 'with', 'context',
+    'raw', 'endraw', 'verbatim', 'endverbatim', 'and', 'or', 'not', 'in', 'is', 'true', 'false', 'none',
 ])
 
-const NUNJUCKS_EXPRESSION_KEYWORDS = new Set(['and', 'or', 'not', 'in', 'is', 'true', 'false', 'none'])
+const NUNJUCKS_EXPRESSION_KEYWORDS = new Set(['and', 'or', 'not', 'in', 'is', 'if', 'else', 'true', 'false', 'none'])
 
 function isNunjucksKeyword(value: string, tokenKind: NunjucksTokenKind) {
     const lowered = value.toLowerCase()
@@ -675,7 +676,8 @@ export function PromptTemplateEditor({
             setFormatFeedback({
                 kind: 'error',
                 message: t('editor.formatSyntaxError'),
-                detail: syntaxError.name,
+                // One editor holds one message or component, so only the line is told.
+                detail: formatPromptTemplateIssue({ type: syntaxError.type, detail: syntaxError.detail, line: syntaxError.line }, t),
                 value,
             })
             return
@@ -718,7 +720,7 @@ export function PromptTemplateEditor({
     }, [activeMatchIndex, findQuery, matches.length, t])
 
     return (
-        <div className={cn('flex flex-col overflow-hidden rounded-md border bg-background', className)}>
+        <div className={cn('flex flex-col overflow-hidden rounded-lg border bg-background transition-shadow', className)}>
             <div className="flex flex-1 min-h-0 overflow-hidden">
                 <div className="shrink-0 min-w-[3.25rem] border-r bg-muted/20 text-muted-foreground font-mono text-xs">
                     <div className="relative px-2 py-2">

@@ -6,8 +6,9 @@ import {
 } from '@/lib/prompt-preset'
 import {
     extractIncludeNamesFromMessages,
-    type PromptBundlePromptV1,
-    type PromptBundleV1,
+    PROMPT_BUNDLE_VERSION,
+    type PromptBundlePromptV2,
+    type PromptBundleV2,
 } from '@/lib/prompt-bundle'
 import { normalizePromptAgentCallMode, normalizePromptCategory, type PromptCategory } from '@/lib/prompts'
 import { normalizePromptInputs } from '@/lib/prompt-inputs'
@@ -21,12 +22,12 @@ function normalizeNameKey(value: string) {
     return value.trim().toLowerCase()
 }
 
-function toPromptBundlePrompt(record: PromptRecord): PromptBundlePromptV1 | null {
+function toPromptBundlePrompt(record: PromptRecord): PromptBundlePromptV2 | null {
     const category = normalizePromptCategory(record.category)
     if (!category) return null
 
     const dto = toPromptDto(record)
-    // Model bindings (modelGroupIds / modelSetIds) are user-local, not preset content: they are
+    // Model bindings (modelRefs / modelSetIds) are user-local, not preset content: they are
     // never exported into a preset, so a published bundle carries no bindings.
     return {
         name: dto.name.trim(),
@@ -58,7 +59,7 @@ export async function buildPromptPresetAssetFromOwnedPrompt(params: {
     const entryPrompt = toPromptBundlePrompt(entryRecord)
     if (!entryPrompt) return { ok: false, status: 400, detail: 'Prompt category is invalid.' }
 
-    const componentPromptsByNameKey = new Map<string, PromptBundlePromptV1>()
+    const componentPromptsByNameKey = new Map<string, PromptBundlePromptV2>()
     for (const record of promptRecords) {
         const prompt = toPromptBundlePrompt(record)
         if (!prompt || prompt.category !== 'component') continue
@@ -67,7 +68,7 @@ export async function buildPromptPresetAssetFromOwnedPrompt(params: {
         componentPromptsByNameKey.set(key, prompt)
     }
 
-    const dependencyPrompts: PromptBundlePromptV1[] = []
+    const dependencyPrompts: PromptBundlePromptV2[] = []
     const missing = new Set<string>()
     const queued = [entryPrompt]
     const visited = new Set<string>()
@@ -103,9 +104,9 @@ export async function buildPromptPresetAssetFromOwnedPrompt(params: {
     const promptsForBundle = [entryPrompt, ...dependencyPrompts]
 
     const exportedAt = new Date().toISOString()
-    const bundle: PromptBundleV1 = {
+    const bundle: PromptBundleV2 = {
         schema: 'open-novel-writer/prompt-bundle',
-        version: 1,
+        version: PROMPT_BUNDLE_VERSION,
         exportedAt,
         entryName: entryPrompt.name,
         prompts: promptsForBundle,
@@ -131,7 +132,7 @@ export async function buildPromptPresetAssetFromOwnedPrompt(params: {
 export async function importPromptBundleForOwner(params: {
     prisma: Tx
     userId: string
-    bundle: PromptBundleV1
+    bundle: PromptBundleV2
     overwriteExisting: boolean
     sourcePresetId?: string | null
     sourcePresetRevision?: number | null
@@ -257,7 +258,7 @@ export async function importPromptBundleForOwner(params: {
                     sourcePresetRevision: params.sourcePresetRevision ?? null,
                 },
             })
-            // Create: starts unbound (modelGroupIdsJson / modelSetIdsJson fall back to their "[]" default).
+            // Create: starts unbound (modelRefsJson / modelSetIdsJson fall back to their "[]" default).
             : await params.prisma.prompt.create({
                 data: {
                     name: prompt.name,

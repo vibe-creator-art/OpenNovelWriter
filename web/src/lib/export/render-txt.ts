@@ -1,4 +1,4 @@
-import { SCENE_ASTERISK_DIVIDER } from './labels'
+import { SECTION_BREAK_TEXT } from '@/lib/html-to-text'
 import type { ManuscriptBlock } from './types'
 
 export function renderTxt(blocks: ManuscriptBlock[]) {
@@ -8,11 +8,10 @@ export function renderTxt(blocks: ManuscriptBlock[]) {
         switch (block.type) {
             case 'act-title':
             case 'chapter-title':
-            case 'scene-heading':
                 if (block.text) parts.push(block.text)
                 break
-            case 'scene-divider':
-                parts.push(SCENE_ASTERISK_DIVIDER)
+            case 'section-break':
+                parts.push(SECTION_BREAK_TEXT)
                 break
             case 'paragraphs':
                 if (block.lines.length > 0) parts.push(block.lines.join('\n\n'))

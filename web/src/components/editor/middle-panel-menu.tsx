@@ -1,23 +1,23 @@
 'use client'
 
 import { PlanView, type WriteNavTarget } from './plan-view'
-import { ChapterWithScenes, NovelLabel, Scene } from '@/lib/api'
+import type { Chapter, NovelLabel } from '@/lib/api'
+import type { ChapterPatch } from './chapter-editor'
 
 interface MiddlePanelMenuProps {
     novelId?: string
-    chapters: ChapterWithScenes[]
+    chapters: Chapter[]
     actsFromDb: { number: number; title: string | null }[]
     labels: NovelLabel[]
     emptyActs: Set<number>
-    onReorderActs: (activeActNumber: number, overActNumber: number) => Promise<void>
+    onReorderActs: (activeActNumber: number, overActNumber: number) => Promise<boolean>
     onReorderChapters: (updates: { id: string; order: number; actNumber: number }[]) => Promise<void>
     onCreateChapter: (actNumber: number) => void
     onCreateAct: () => void
-    onDeleteChapter: (chapter: ChapterWithScenes) => void
+    onDeleteChapter: (chapter: Chapter) => void
     onDeleteAct: (actNumber: number) => void
-    getGlobalChapterIndex: (chapterId: string) => number
     getActDisplayTitle: (actNumber: number) => string
-    onScenesChange: (chapterId: string, scenes: Scene[]) => void
+    onChapterChange: (chapterId: string, patch: ChapterPatch) => void
     onManageLabels: () => void
     onNavigateToWrite: (target: WriteNavTarget) => void
 }
@@ -34,9 +34,8 @@ export function MiddlePanelMenu({
     onCreateAct,
     onDeleteChapter,
     onDeleteAct,
-    getGlobalChapterIndex,
     getActDisplayTitle,
-    onScenesChange,
+    onChapterChange,
     onManageLabels,
     onNavigateToWrite,
 }: MiddlePanelMenuProps) {
@@ -53,9 +52,8 @@ export function MiddlePanelMenu({
             onCreateAct={onCreateAct}
             onDeleteChapter={onDeleteChapter}
             onDeleteAct={onDeleteAct}
-            getGlobalChapterIndex={getGlobalChapterIndex}
             getActDisplayTitle={getActDisplayTitle}
-            onScenesChange={onScenesChange}
+            onChapterChange={onChapterChange}
             onManageLabels={onManageLabels}
             onNavigateToWrite={onNavigateToWrite}
         />

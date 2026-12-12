@@ -8,7 +8,7 @@ export type LlmConversationBlock = {
 const ROLE_HEADING = /^#{1,6}\s+(system|user|assistant)\b.*$/i
 
 /**
- * Parse a Codex LLM-conversation artifact (Markdown) into ordered role blocks.
+ * Parse an Agent LLM-conversation artifact (Markdown) into ordered role blocks.
  *
  * The format is a sequence of level-1..6 headings naming a role, followed by that
  * turn's content:
@@ -21,6 +21,7 @@ const ROLE_HEADING = /^#{1,6}\s+(system|user|assistant)\b.*$/i
  *     (model reply)
  *
  * Any content before the first role heading is ignored (it may be a title or notes).
+ * run_llm sends the blocks in order through the single-turn model runner.
  */
 export function parseLlmConversation(markdown: string): LlmConversationBlock[] {
     const normalized = markdown.replace(/\r\n?/g, '\n')
@@ -47,31 +48,6 @@ export function parseLlmConversation(markdown: string): LlmConversationBlock[] {
     flush()
 
     return blocks
-}
-
-export type LlmRequestPayload = {
-    system: string
-    messages: Array<{ role: 'user' | 'assistant'; content: string }>
-}
-
-/**
- * Split parsed blocks into a system prompt (all system blocks joined) and the
- * user/assistant message turns, ready to send to a model group.
- */
-export function buildLlmRequestPayload(blocks: LlmConversationBlock[]): LlmRequestPayload {
-    const system = blocks
-        .filter((block) => block.role === 'system')
-        .map((block) => block.content)
-        .filter(Boolean)
-        .join('\n\n')
-
-    const messages = blocks
-        .filter((block): block is LlmConversationBlock & { role: 'user' | 'assistant' } =>
-            block.role === 'user' || block.role === 'assistant'
-        )
-        .map((block) => ({ role: block.role, content: block.content }))
-
-    return { system, messages }
 }
 
 /**

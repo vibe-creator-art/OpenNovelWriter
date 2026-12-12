@@ -1,16 +1,16 @@
-import type { ChapterWithScenes, Scene } from '@/lib/api'
-import { htmlToText } from '@/lib/html-to-text'
+import type { Chapter } from '@/lib/api'
+import { htmlToText, isSectionBreakLine } from '@/lib/html-to-text'
 
+/** Whether the HTML holds any text. Section breaks alone are not text. */
 export const hasBodyText = (html: string | null | undefined) =>
-    htmlToText(html ?? '', { paragraphSeparator: '\n' }).trim().length > 0
+    htmlToText(html ?? '', { paragraphSeparator: '\n' })
+        .split('\n')
+        .some((line) => line.trim().length > 0 && !isSectionBreakLine(line))
 
-export const sceneHasBodyContent = (scene: Pick<Scene, 'content'>) => hasBodyText(scene.content)
+export const chapterHasBodyContent = (chapter: Pick<Chapter, 'content'>) => hasBodyText(chapter.content)
 
-export const chapterHasBodyContent = (chapter: Pick<ChapterWithScenes, 'scenes'>) =>
-    (chapter.scenes ?? []).some(sceneHasBodyContent)
-
-export const canDeleteChapterDirectly = (chapter: Pick<ChapterWithScenes, 'scenes'>) =>
+export const canDeleteChapterDirectly = (chapter: Pick<Chapter, 'content'>) =>
     !chapterHasBodyContent(chapter)
 
-export const canDeleteActDirectly = (chapters: Pick<ChapterWithScenes, 'scenes'>[]) =>
+export const canDeleteActDirectly = (chapters: Pick<Chapter, 'content'>[]) =>
     chapters.every(canDeleteChapterDirectly)

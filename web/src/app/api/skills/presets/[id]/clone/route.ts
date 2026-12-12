@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/auth'
-import { syncActiveCodexConnectionSkills } from '@/lib/server/codex-skill-sync'
 import { importSkillPresetForOwner } from '@/lib/server/skill-preset-helpers'
 import { loadBuiltinSkillPresetRegistryEntry } from '@/skill-presets'
 
@@ -40,8 +39,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
                 { status: imported.status }
             )
         }
-
-        await syncActiveCodexConnectionSkills(user.userId)
 
         return NextResponse.json(
             {

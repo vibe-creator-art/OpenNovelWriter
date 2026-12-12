@@ -1,22 +1,10 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-    ArrowLeft,
-    ChevronDown,
-    ChevronUp,
-    FileText,
-    Loader2,
-    Pencil,
-    Search,
-    Trash2,
-    Upload,
-    X,
-} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { FolderOpen, Loader2, Search, Upload, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import {
     AlertDialog,
     AlertDialogAction,
@@ -29,177 +17,219 @@ import {
 } from '@/components/ui/alert-dialog'
 import { cn } from '@/lib/utils'
 import { useInfoPanelStore } from '@/components/editor/info-panel-store'
-import { materialApi, ApiError, type Material, type MaterialSummary } from '@/lib/api'
+import { MaterialReader, type MaterialReaderTarget } from '@/components/editor/material-reader'
+import { enqueueMaterialImports, onMaterialImported, useMaterialImportStore } from '@/components/editor/materials-import'
+import { MaterialImportRows } from '@/components/editor/materials-import-rows'
+import { MaterialList } from '@/components/editor/materials-list'
+import { MaterialSearchResults } from '@/components/editor/materials-search-results'
+import { PanelEmpty, PanelLoading, PanelScroll, PanelToolbar } from '@/components/editor/panel-list'
+import { useSearchQuery } from '@/hooks/use-search-query'
+import { materialApi } from '@/lib/api'
+import {
+    MATERIAL_FILE_FORMATS,
+    MATERIAL_SEARCH_QUERY_MAX_LENGTH,
+    type MaterialListItem,
+    type NovelMaterialSearchResult,
+} from '@/lib/materials'
+
+// Mobile pickers grey out files by type rather than by name, so the types are named too.
+const FILE_ACCEPT = [...Object.keys(MATERIAL_FILE_FORMATS), 'text/plain', 'text/markdown'].join(',')
 
 interface RightPanelMaterialsProps {
     novelId?: string
 }
 
-function stripExtension(filename: string): string {
-    return filename.replace(/\.[^./\\]+$/, '')
+/** One finished search. `result` is null when the search failed. */
+interface SearchState {
+    novelId: string
+    query: string
+    attempt: number
+    result: NovelMaterialSearchResult | null
+}
+
+function carriesFiles(event: DragEvent) {
+    return Array.from(event.dataTransfer.types).includes('Files')
 }
 
 export function RightPanelMaterials({ novelId }: RightPanelMaterialsProps) {
     const t = useTranslations('editor')
 
-    const [materials, setMaterials] = useState<MaterialSummary[]>([])
-    const [loading, setLoading] = useState(false)
-    const [error, setError] = useState<string | null>(null)
-    const [importing, setImporting] = useState(false)
+    // Null until the list has loaded.
+    const [materials, setMaterials] = useState<MaterialListItem[] | null>(null)
+    const [listError, setListError] = useState(false)
+    const [listAttempt, setListAttempt] = useState(0)
+    const [listNovelId, setListNovelId] = useState(novelId)
 
-    const [renamingId, setRenamingId] = useState<string | null>(null)
-    const [renameValue, setRenameValue] = useState('')
-    const [pendingDelete, setPendingDelete] = useState<MaterialSummary | null>(null)
+    const [pendingDelete, setPendingDelete] = useState<MaterialListItem | null>(null)
 
-    // The open doc id is kept in the shared store (per novel) so it survives this
-    // component unmounting when the user switches tabs and comes back.
+    const search = useSearchQuery()
+    const query = search.query
+    const [searchAttempt, setSearchAttempt] = useState(0)
+    const [searchState, setSearchState] = useState<SearchState | null>(null)
+    const searchInputRef = useRef<HTMLInputElement>(null)
+
+    // The open material's id is kept in the shared store, per novel, so it survives this tab
+    // unmounting when the author switches tabs and comes back.
     const materialsOpenId = useInfoPanelStore((s) => s.materialsOpenId)
     const setMaterialsOpenId = useInfoPanelStore((s) => s.setMaterialsOpenId)
     const openId = novelId ? (materialsOpenId[novelId] ?? null) : null
-    const [openDoc, setOpenDoc] = useState<Material | null>(null)
-    const [loadingDoc, setLoadingDoc] = useState(false)
+    // Set only when a search hit opened the material.
+    const [readerTarget, setReaderTarget] = useState<{ materialId: string; target: MaterialReaderTarget } | null>(null)
+
+    const importItems = useMaterialImportStore((s) => s.items)
+    const novelImports = useMemo(() => importItems.filter((item) => item.novelId === novelId), [importItems, novelId])
 
     const fileInputRef = useRef<HTMLInputElement>(null)
+    const dragDepthRef = useRef(0)
+    const [dragActive, setDragActive] = useState(false)
 
-    const loadList = useCallback(async () => {
-        if (!novelId) return
-        setLoading(true)
-        setError(null)
-        try {
-            const items = await materialApi.list(novelId)
-            setMaterials(items)
-        } catch (e) {
-            console.error('Failed to load materials:', e)
-            setError(t('infoPanel.materials.loadError'))
-        } finally {
-            setLoading(false)
-        }
-    }, [novelId, t])
+    if (listNovelId !== novelId) {
+        setListNovelId(novelId)
+        setMaterials(null)
+        setListError(false)
+        setSearchState(null)
+    }
+    if (!query && searchState) setSearchState(null)
 
     useEffect(() => {
-        void loadList()
-    }, [loadList])
-
-    const handlePickFiles = () => fileInputRef.current?.click()
-
-    const handleImport = useCallback(
-        async (fileList: FileList | null) => {
-            if (!novelId || !fileList || fileList.length === 0) return
-            setImporting(true)
-            setError(null)
-            try {
-                const files = Array.from(fileList)
-                for (const file of files) {
-                    const content = await file.text()
-                    await materialApi.create(novelId, {
-                        name: stripExtension(file.name),
-                        content,
-                    })
-                }
-                await loadList()
-            } catch (e) {
-                console.error('Failed to import materials:', e)
-                setError(t('infoPanel.materials.importError'))
-            } finally {
-                setImporting(false)
-                if (fileInputRef.current) fileInputRef.current.value = ''
+        if (!novelId) return
+        let cancelled = false
+        materialApi.list(novelId).then(
+            (items) => {
+                if (cancelled) return
+                setMaterials(items)
+                setListError(false)
+            },
+            (error) => {
+                if (cancelled) return
+                console.error('Failed to load materials:', error)
+                setListError(true)
             }
-        },
-        [novelId, loadList, t]
-    )
+        )
+        return () => {
+            cancelled = true
+        }
+    }, [novelId, listAttempt])
 
-    const startRename = (material: MaterialSummary) => {
-        setRenamingId(material.id)
-        setRenameValue(material.name)
-    }
+    const reloadList = useCallback(() => setListAttempt((n) => n + 1), [])
 
-    const commitRename = useCallback(
-        async (id: string) => {
-            const name = renameValue.trim()
-            setRenamingId(null)
-            const target = materials.find((m) => m.id === id)
-            if (!target || name === '' || name === target.name) return
-            // Optimistic update
-            setMaterials((prev) => prev.map((m) => (m.id === id ? { ...m, name } : m)))
-            try {
-                await materialApi.update(id, { name })
-            } catch (e) {
-                console.error('Failed to rename material:', e)
-                await loadList()
+    useEffect(() => {
+        if (!novelId) return
+        return onMaterialImported((material, importNovelId) => {
+            if (importNovelId !== novelId) return
+            setMaterials((prev) => (prev === null || prev.some((m) => m.id === material.id) ? prev : [...prev, material]))
+        })
+    }, [novelId])
+
+    useEffect(() => {
+        if (!novelId || !query) return
+        const controller = new AbortController()
+        materialApi.searchNovel(novelId, query, controller.signal).then(
+            (result) => {
+                if (!controller.signal.aborted) setSearchState({ novelId, query, attempt: searchAttempt, result })
+            },
+            (error) => {
+                if (controller.signal.aborted) return
+                console.error('Failed to search materials:', error)
+                setSearchState({ novelId, query, attempt: searchAttempt, result: null })
             }
-        },
-        [renameValue, materials, loadList]
-    )
-
-    const confirmDelete = useCallback(async () => {
-        if (!pendingDelete) return
-        const id = pendingDelete.id
-        setPendingDelete(null)
-        setMaterials((prev) => prev.filter((m) => m.id !== id))
-        if (openId === id && novelId) {
-            setMaterialsOpenId(novelId, null)
-        }
-        try {
-            await materialApi.delete(id)
-        } catch (e) {
-            console.error('Failed to delete material:', e)
-            await loadList()
-        }
-    }, [pendingDelete, openId, novelId, setMaterialsOpenId, loadList])
+        )
+        return () => controller.abort()
+    }, [novelId, query, searchAttempt])
 
     const openMaterial = useCallback(
-        (id: string) => {
-            if (novelId) setMaterialsOpenId(novelId, id)
+        (materialId: string, target: MaterialReaderTarget | null = null) => {
+            if (!novelId) return
+            setReaderTarget(target ? { materialId, target } : null)
+            setMaterialsOpenId(novelId, materialId)
         },
         [novelId, setMaterialsOpenId]
     )
 
-    const closeMaterial = useCallback(() => {
+    const closeReader = useCallback(() => {
+        setReaderTarget(null)
         if (novelId) setMaterialsOpenId(novelId, null)
     }, [novelId, setMaterialsOpenId])
 
-    // Load the open doc's full content whenever the open id changes — this fires
-    // both when the user clicks a row and when the tab remounts with a remembered id.
-    useEffect(() => {
-        if (!openId) {
-            setOpenDoc(null)
-            return
+    const handleMissing = useCallback(() => {
+        closeReader()
+        reloadList()
+        if (query) setSearchAttempt((n) => n + 1)
+    }, [closeReader, reloadList, query])
+
+    const importFiles = useCallback(
+        (files: File[]) => {
+            if (novelId) enqueueMaterialImports(novelId, files)
+        },
+        [novelId]
+    )
+
+    // The list shows the change at once, then what the server kept of it (it tidies spaces and cuts
+    // what is too long), and is loaded again if the server does not take it.
+    const saveMaterial = async (id: string, change: { name: string } | { note: string }) => {
+        setMaterials((prev) => prev?.map((m) => (m.id === id ? { ...m, ...change } : m)) ?? prev)
+        try {
+            const saved = await materialApi.update(id, change)
+            // Only the field that was changed: another one may have been edited since.
+            const kept = 'name' in change ? { name: saved.name } : { note: saved.note }
+            setMaterials((prev) => prev?.map((m) => (m.id === id ? { ...m, ...kept } : m)) ?? prev)
+        } catch (error) {
+            console.error('Failed to save material:', error)
+            reloadList()
         }
-        let cancelled = false
-        setOpenDoc(null)
-        setLoadingDoc(true)
-        setError(null)
-        materialApi
-            .get(openId)
-            .then((doc) => {
-                if (!cancelled) setOpenDoc(doc)
-            })
-            .catch((e) => {
-                if (cancelled) return
-                console.error('Failed to load material:', e)
-                if (e instanceof ApiError && e.status === 404) {
-                    if (novelId) setMaterialsOpenId(novelId, null)
-                    void loadList()
-                } else {
-                    setError(t('infoPanel.materials.docLoadError'))
-                }
-            })
-            .finally(() => {
-                if (!cancelled) setLoadingDoc(false)
-            })
-        return () => {
-            cancelled = true
+    }
+
+    const updateReadOffset = (id: string, readOffset: number) => {
+        setMaterials((prev) => prev?.map((m) => (m.id === id ? { ...m, readOffset } : m)) ?? prev)
+    }
+
+    const confirmDelete = async () => {
+        if (!pendingDelete) return
+        const id = pendingDelete.id
+        setPendingDelete(null)
+        setMaterials((prev) => prev?.filter((m) => m.id !== id) ?? prev)
+        try {
+            await materialApi.delete(id)
+        } catch (error) {
+            console.error('Failed to delete material:', error)
+            reloadList()
         }
-    }, [openId, novelId, setMaterialsOpenId, loadList, t])
+    }
+
+    const clearSearch = () => {
+        search.setValue('')
+        searchInputRef.current?.focus()
+    }
+
+    const handleDragEnter = (event: DragEvent<HTMLDivElement>) => {
+        if (!carriesFiles(event)) return
+        event.preventDefault()
+        dragDepthRef.current += 1
+        setDragActive(true)
+    }
+
+    const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
+        if (!carriesFiles(event)) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
+    }
+
+    const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
+        if (!carriesFiles(event)) return
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
+        if (dragDepthRef.current === 0) setDragActive(false)
+    }
+
+    const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+        if (!carriesFiles(event)) return
+        event.preventDefault()
+        dragDepthRef.current = 0
+        setDragActive(false)
+        importFiles(Array.from(event.dataTransfer.files))
+    }
 
     if (!novelId) {
-        return (
-            <div className="p-4">
-                <div className="rounded-md border bg-muted/20 p-4 text-sm text-muted-foreground">
-                    {t('infoPanel.materials.noNovel')}
-                </div>
-            </div>
-        )
+        return <PanelEmpty description={t('infoPanel.materials.noNovel')} />
     }
 
     if (openId) {
@@ -207,112 +237,181 @@ export function RightPanelMaterials({ novelId }: RightPanelMaterialsProps) {
             <MaterialReader
                 key={openId}
                 materialId={openId}
-                doc={openDoc}
-                loading={loadingDoc}
-                error={error}
-                onBack={closeMaterial}
+                novelId={novelId}
+                initialTarget={readerTarget?.materialId === openId ? readerTarget.target : null}
+                onBack={closeReader}
+                onMissing={handleMissing}
+                onReadOffsetChange={(readOffset) => updateReadOffset(openId, readOffset)}
             />
         )
     }
 
+    const current = searchState && searchState.novelId === novelId ? searchState : null
+    const searchLoading = Boolean(query) && (current?.query !== query || current.attempt !== searchAttempt)
+    const searchResult = current?.result ?? null
+
+    let content
+    if (query) {
+        if (!searchLoading && current && !current.result) {
+            content = (
+                <PanelEmpty
+                    description={<span className="text-destructive">{t('infoPanel.materials.search.error')}</span>}
+                    action={
+                        <Button type="button" variant="outline" size="sm" onClick={() => setSearchAttempt((n) => n + 1)}>
+                            {t('infoPanel.materials.retry')}
+                        </Button>
+                    }
+                />
+            )
+        } else if (searchResult && searchResult.materials.length > 0) {
+            content = (
+                <MaterialSearchResults
+                    result={searchResult}
+                    stale={searchLoading}
+                    onOpen={(materialId, target) => openMaterial(materialId, target)}
+                />
+            )
+        } else if (searchResult && !searchLoading) {
+            content = <PanelEmpty description={t('infoPanel.materials.search.noMatch', { query: searchResult.query })} />
+        } else {
+            content = <PanelLoading label={t('infoPanel.materials.search.searching')} />
+        }
+    } else if (materials === null) {
+        content = listError ? (
+            <PanelEmpty
+                description={<span className="text-destructive">{t('infoPanel.materials.loadError')}</span>}
+                action={
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                            setListError(false)
+                            reloadList()
+                        }}
+                    >
+                        {t('infoPanel.materials.retry')}
+                    </Button>
+                }
+            />
+        ) : (
+            <PanelLoading label={t('infoPanel.materials.loading')} />
+        )
+    } else if (materials.length === 0) {
+        content =
+            novelImports.length > 0 ? null : (
+                <PanelEmpty
+                    icon={<FolderOpen />}
+                    title={t('infoPanel.materials.emptyTitle')}
+                    description={t('infoPanel.materials.empty')}
+                    action={
+                        <Button type="button" variant="outline" size="sm" className="gap-1" onClick={() => fileInputRef.current?.click()}>
+                            <Upload className="h-3.5 w-3.5" />
+                            {t('infoPanel.materials.importLabel')}
+                        </Button>
+                    }
+                />
+            )
+    } else {
+        content = (
+            <>
+                {listError && (
+                    <div className="px-2 pb-1 text-xs text-destructive">{t('infoPanel.materials.loadError')}</div>
+                )}
+                <MaterialList
+                    materials={materials}
+                    onOpen={(material) => openMaterial(material.id)}
+                    onRename={(material, name) => void saveMaterial(material.id, { name })}
+                    onNoteChange={(material, note) => void saveMaterial(material.id, { note })}
+                    onDelete={setPendingDelete}
+                />
+            </>
+        )
+    }
+
     return (
-        <div className="flex h-full min-h-0 flex-col">
+        <div
+            className="relative flex h-full min-h-0 flex-col"
+            onDragEnter={handleDragEnter}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+        >
             <input
                 ref={fileInputRef}
                 type="file"
-                accept=".txt,.md,.markdown,text/plain"
+                accept={FILE_ACCEPT}
                 multiple
                 className="hidden"
-                onChange={(e) => void handleImport(e.target.files)}
+                onChange={(event) => {
+                    const files = Array.from(event.target.files ?? [])
+                    // Lets the same file be picked again later.
+                    event.target.value = ''
+                    importFiles(files)
+                }}
             />
 
-            <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
-                <span className="text-xs font-medium text-muted-foreground">
-                    {t('infoPanel.tabs.materials')}
-                </span>
-                <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={handlePickFiles} disabled={importing}>
-                    {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+            <PanelToolbar>
+                <div className="relative min-w-0 flex-1">
+                    {searchLoading ? (
+                        <Loader2 className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+                    ) : (
+                        <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    )}
+                    <Input
+                        ref={searchInputRef}
+                        {...search.inputProps}
+                        maxLength={MATERIAL_SEARCH_QUERY_MAX_LENGTH}
+                        placeholder={t('infoPanel.materials.search.placeholder')}
+                        aria-label={t('infoPanel.materials.search.placeholder')}
+                        className={cn('h-8 pl-8 text-sm', search.value && 'pr-8')}
+                        onKeyDown={(event) => {
+                            if (event.key === 'Escape' && search.value && !event.nativeEvent.isComposing) {
+                                event.preventDefault()
+                                search.setValue('')
+                            }
+                        }}
+                    />
+                    {search.value && (
+                        <button
+                            type="button"
+                            className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                            title={t('infoPanel.materials.search.clear')}
+                            aria-label={t('infoPanel.materials.search.clear')}
+                            onClick={clearSearch}
+                        >
+                            <X className="h-3.5 w-3.5" />
+                        </button>
+                    )}
+                </div>
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 shrink-0 gap-1"
+                    onClick={() => fileInputRef.current?.click()}
+                >
+                    <Upload className="h-3.5 w-3.5" />
                     {t('infoPanel.materials.importLabel')}
                 </Button>
-            </div>
+            </PanelToolbar>
 
-            <ScrollArea className="min-h-0 flex-1">
-                {error && (
-                    <div className="px-3 py-2 text-xs text-destructive">{error}</div>
-                )}
+            <PanelScroll>
+                <MaterialImportRows items={novelImports} />
+                {content}
+            </PanelScroll>
 
-                {loading ? (
-                    <div className="flex items-center justify-center py-10 text-muted-foreground">
-                        <Loader2 className="h-4 w-4 animate-spin" />
+            {dragActive && (
+                <div className="pointer-events-none absolute inset-1 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-ss-accent bg-background/95 px-6 text-center backdrop-blur-sm">
+                    <div className="flex flex-col items-center gap-2 text-ss-accent-text">
+                        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-ss-accent-soft">
+                            <Upload className="h-5 w-5" />
+                        </span>
+                        <div className="text-sm font-medium">{t('infoPanel.materials.import.dropTitle')}</div>
+                        <div className="text-xs text-muted-foreground">{t('infoPanel.materials.import.dropDescription')}</div>
                     </div>
-                ) : materials.length === 0 ? (
-                    <div className="p-4">
-                        <div className="rounded-md border bg-muted/20 p-4 text-center text-sm text-muted-foreground">
-                            {t('infoPanel.materials.empty')}
-                        </div>
-                    </div>
-                ) : (
-                    <ul className="py-1">
-                        {materials.map((material) => (
-                            <li
-                                key={material.id}
-                                className="group flex items-center gap-1 px-2 py-0.5"
-                            >
-                                {renamingId === material.id ? (
-                                    <Input
-                                        autoFocus
-                                        value={renameValue}
-                                        onChange={(e) => setRenameValue(e.target.value)}
-                                        onBlur={() => void commitRename(material.id)}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                                e.preventDefault()
-                                                void commitRename(material.id)
-                                            } else if (e.key === 'Escape') {
-                                                e.preventDefault()
-                                                setRenamingId(null)
-                                            }
-                                        }}
-                                        className="h-7 text-sm"
-                                    />
-                                ) : (
-                                    <>
-                                        <button
-                                            type="button"
-                                            onClick={() => void openMaterial(material.id)}
-                                            className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1 text-left text-sm hover:bg-accent"
-                                            title={material.name}
-                                        >
-                                            <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                            <span className="truncate">
-                                                {material.name || t('infoPanel.materials.untitled')}
-                                            </span>
-                                        </button>
-                                        <Button
-                                            size="icon-sm"
-                                            variant="ghost"
-                                            className="h-7 w-7 shrink-0 opacity-0 group-hover:opacity-100"
-                                            title={t('infoPanel.materials.rename')}
-                                            onClick={() => startRename(material)}
-                                        >
-                                            <Pencil className="h-3.5 w-3.5" />
-                                        </Button>
-                                        <Button
-                                            size="icon-sm"
-                                            variant="ghost"
-                                            className="h-7 w-7 shrink-0 text-muted-foreground opacity-0 hover:text-destructive group-hover:opacity-100"
-                                            title={t('infoPanel.materials.delete')}
-                                            onClick={() => setPendingDelete(material)}
-                                        >
-                                            <Trash2 className="h-3.5 w-3.5" />
-                                        </Button>
-                                    </>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </ScrollArea>
+                </div>
+            )}
 
             <AlertDialog open={pendingDelete !== null} onOpenChange={(open) => !open && setPendingDelete(null)}>
                 <AlertDialogContent>
@@ -333,213 +432,6 @@ export function RightPanelMaterials({ novelId }: RightPanelMaterialsProps) {
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-        </div>
-    )
-}
-
-interface MaterialReaderProps {
-    materialId: string
-    doc: Material | null
-    loading: boolean
-    error: string | null
-    onBack: () => void
-}
-
-function MaterialReader({
-    materialId,
-    doc,
-    loading,
-    error,
-    onBack,
-}: MaterialReaderProps) {
-    const t = useTranslations('editor')
-    const scrollRef = useRef<HTMLDivElement>(null)
-    const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-    const restoredRef = useRef(false)
-
-    const [query, setQuery] = useState('')
-    const [currentMatch, setCurrentMatch] = useState(0)
-
-    // Compute highlighted segments + match count for the search query.
-    const { nodes, matchCount } = useMemo(() => {
-        const text = doc?.content ?? ''
-        const q = query.trim()
-        if (!q) return { nodes: text as React.ReactNode, matchCount: 0 }
-
-        const lower = text.toLowerCase()
-        const needle = q.toLowerCase()
-        const parts: React.ReactNode[] = []
-        let from = 0
-        let idx = lower.indexOf(needle, from)
-        let count = 0
-        while (idx !== -1) {
-            if (idx > from) parts.push(text.slice(from, idx))
-            const matchIdx = count
-            parts.push(
-                <mark
-                    key={`m-${idx}`}
-                    data-match-index={matchIdx}
-                    className={cn(
-                        'rounded-sm',
-                        matchIdx === currentMatch
-                            ? 'bg-primary text-primary-foreground'
-                            : 'bg-yellow-300/60 text-foreground dark:bg-yellow-500/40'
-                    )}
-                >
-                    {text.slice(idx, idx + q.length)}
-                </mark>
-            )
-            from = idx + q.length
-            count += 1
-            idx = lower.indexOf(needle, from)
-        }
-        if (from < text.length) parts.push(text.slice(from))
-        return { nodes: parts as React.ReactNode, matchCount: count }
-    }, [doc?.content, query, currentMatch])
-
-    // Restore last read position once content is available.
-    useEffect(() => {
-        if (!doc || restoredRef.current) return
-        restoredRef.current = true
-        const el = scrollRef.current
-        if (!el) return
-        const ratio = doc.readPosition ?? 0
-        requestAnimationFrame(() => {
-            const max = el.scrollHeight - el.clientHeight
-            if (max > 0) el.scrollTop = ratio * max
-        })
-    }, [doc])
-
-    const updateQuery = useCallback((value: string) => {
-        setQuery(value)
-        setCurrentMatch(0)
-    }, [])
-
-    // Scroll the active match into view.
-    useEffect(() => {
-        const el = scrollRef.current
-        if (!el || !query.trim()) return
-        const mark = el.querySelector(`mark[data-match-index="${currentMatch}"]`)
-        if (mark) mark.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    }, [currentMatch, query, nodes])
-
-    const persistPosition = useCallback(() => {
-        const el = scrollRef.current
-        if (!el) return
-        const max = el.scrollHeight - el.clientHeight
-        const ratio = max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0
-        materialApi.update(materialId, { readPosition: ratio }).catch((e) => {
-            console.error('Failed to save read position:', e)
-        })
-    }, [materialId])
-
-    const handleScroll = useCallback(() => {
-        if (!restoredRef.current) return
-        if (saveTimer.current) clearTimeout(saveTimer.current)
-        saveTimer.current = setTimeout(persistPosition, 600)
-    }, [persistPosition])
-
-    // Flush a pending save when leaving the reader.
-    useEffect(() => {
-        return () => {
-            if (saveTimer.current) {
-                clearTimeout(saveTimer.current)
-                persistPosition()
-            }
-        }
-    }, [persistPosition])
-
-    const gotoMatch = (delta: number) => {
-        if (matchCount === 0) return
-        setCurrentMatch((prev) => (prev + delta + matchCount) % matchCount)
-    }
-
-    return (
-        <div className="flex h-full min-h-0 flex-col">
-            <div className="flex items-center gap-1 border-b px-2 py-1.5">
-                <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    className="h-7 w-7 shrink-0"
-                    onClick={onBack}
-                    title={t('infoPanel.materials.back')}
-                    aria-label={t('infoPanel.materials.back')}
-                >
-                    <ArrowLeft className="h-4 w-4" />
-                </Button>
-                <div className="relative min-w-0 flex-1">
-                    <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                        value={query}
-                        onChange={(e) => updateQuery(e.target.value)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault()
-                                gotoMatch(e.shiftKey ? -1 : 1)
-                            }
-                        }}
-                        placeholder={t('infoPanel.materials.searchPlaceholder')}
-                        className="h-7 pl-7 pr-7 text-sm"
-                    />
-                    {query && (
-                        <button
-                            type="button"
-                            onClick={() => updateQuery('')}
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                            aria-label={t('infoPanel.materials.clearSearch')}
-                        >
-                            <X className="h-3.5 w-3.5" />
-                        </button>
-                    )}
-                </div>
-                {query.trim() && (
-                    <>
-                        <span className="shrink-0 px-1 text-xs tabular-nums text-muted-foreground">
-                            {matchCount === 0
-                                ? t('infoPanel.materials.noMatch')
-                                : `${currentMatch + 1}/${matchCount}`}
-                        </span>
-                        <Button
-                            size="icon-sm"
-                            variant="ghost"
-                            className="h-7 w-7 shrink-0"
-                            disabled={matchCount === 0}
-                            onClick={() => gotoMatch(-1)}
-                            title={t('infoPanel.materials.prevMatch')}
-                        >
-                            <ChevronUp className="h-4 w-4" />
-                        </Button>
-                        <Button
-                            size="icon-sm"
-                            variant="ghost"
-                            className="h-7 w-7 shrink-0"
-                            disabled={matchCount === 0}
-                            onClick={() => gotoMatch(1)}
-                            title={t('infoPanel.materials.nextMatch')}
-                        >
-                            <ChevronDown className="h-4 w-4" />
-                        </Button>
-                    </>
-                )}
-            </div>
-
-            <div className="truncate border-b px-3 py-1 text-xs font-medium text-muted-foreground">
-                {doc?.name || t('infoPanel.materials.untitled')}
-            </div>
-
-            <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-auto">
-                {loading ? (
-                    <div className="flex items-center justify-center py-10 text-muted-foreground">
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                    </div>
-                ) : error ? (
-                    <div className="px-3 py-2 text-xs text-destructive">{error}</div>
-                ) : (
-                    <pre className="whitespace-pre-wrap break-words px-4 py-3 font-sans text-sm leading-relaxed text-foreground">
-                        {nodes}
-                    </pre>
-                )}
-            </div>
         </div>
     )
 }

@@ -13,12 +13,13 @@ set "ROOT_DIR=%CD%"
 set "WEB_DIR=%ROOT_DIR%\web"
 set "BUILD_MARKER=%WEB_DIR%\.next\.open-novel-writer-build-commit"
 set "DEPENDENCY_MARKER=%WEB_DIR%\node_modules\.open-novel-writer-dependency-state"
+set "DATABASE_MARKER=%WEB_DIR%\node_modules\.open-novel-writer-database-state"
 if not defined PORT set "PORT=3000"
 
 where node >nul 2>nul
 if errorlevel 1 (
     echo.
-    echo Error: Node.js 20.19.0 or newer is required. Install Node.js, then run this launcher again.
+    echo Error: Node.js 22.19.0 or newer is required. Install Node.js, then run this launcher again.
     goto :fail
 )
 for /f "tokens=1,2 delims=." %%A in ('node -p "process.versions.node" 2^>nul') do (
@@ -35,15 +36,15 @@ if not defined NODE_MINOR (
     echo Error: Could not determine the installed Node.js version.
     goto :fail
 )
-if !NODE_MAJOR! LSS 20 (
+if !NODE_MAJOR! LSS 22 (
     echo.
-    echo Error: Node.js 20.19.0 or newer is required.
+    echo Error: Node.js 22.19.0 or newer is required.
     node --version
     goto :fail
 )
-if !NODE_MAJOR! EQU 20 if !NODE_MINOR! LSS 19 (
+if !NODE_MAJOR! EQU 22 if !NODE_MINOR! LSS 19 (
     echo.
-    echo Error: Node.js 20.19.0 or newer is required.
+    echo Error: Node.js 22.19.0 or newer is required.
     node --version
     goto :fail
 )
@@ -95,7 +96,7 @@ if "!USE_BUN!"=="1" (
     echo ==^> Using npm.
 )
 
-call :check_codex_cli
+call :check_powershell
 
 set "GIT_REPOSITORY=0"
 set "WORKTREE_DIRTY=0"
@@ -179,7 +180,19 @@ if not defined DEPENDENCY_STATE (
 set "INSTALLED_DEPENDENCY_STATE="
 if exist "%DEPENDENCY_MARKER%" set /p "INSTALLED_DEPENDENCY_STATE="<"%DEPENDENCY_MARKER%"
 
-set "NEEDS_SETUP=0"
+rem Schema and migrations: an update can add a migration without changing dependencies.
+set "DATABASE_STATE="
+for /f "delims=" %%A in ('node "%WEB_DIR%\scripts\database-state.cjs"') do set "DATABASE_STATE=%%A"
+if not defined DATABASE_STATE (
+    echo.
+    echo Error: Could not determine the database schema state.
+    goto :fail
+)
+
+set "INSTALLED_DATABASE_STATE="
+if exist "%DATABASE_MARKER%" set /p "INSTALLED_DATABASE_STATE="<"%DATABASE_MARKER%"
+
+set "NEEDS_INSTALL=0"
 if not exist "%WEB_DIR%\.env" (
     if not exist "%WEB_DIR%\.env.example" (
         echo.
@@ -194,13 +207,17 @@ if not exist "%WEB_DIR%\.env" (
     )
     echo.
     echo ==^> Created web\.env from web\.env.example.
-    set "NEEDS_SETUP=1"
+    set "NEEDS_INSTALL=1"
 )
-if not exist "%WEB_DIR%\node_modules" set "NEEDS_SETUP=1"
-if not "!INSTALLED_DEPENDENCY_STATE!"=="!DEPENDENCY_STATE!" set "NEEDS_SETUP=1"
+if not exist "%WEB_DIR%\node_modules" set "NEEDS_INSTALL=1"
+if not "!INSTALLED_DEPENDENCY_STATE!"=="!DEPENDENCY_STATE!" set "NEEDS_INSTALL=1"
+
+rem A fresh install also needs a fresh Prisma client, so it always runs the database step.
+set "NEEDS_DATABASE=!NEEDS_INSTALL!"
+if not "!INSTALLED_DATABASE_STATE!"=="!DATABASE_STATE!" set "NEEDS_DATABASE=1"
 
 cd /d "%WEB_DIR%" || goto :fail
-if "!NEEDS_SETUP!"=="1" (
+if "!NEEDS_INSTALL!"=="1" (
     echo.
     echo ==^> Installing dependencies with !PACKAGE_MANAGER!...
     call !INSTALL_COMMAND!
@@ -208,12 +225,29 @@ if "!NEEDS_SETUP!"=="1" (
         echo Error: Dependency installation failed.
         goto :fail
     )
+)
+
+if "!NEEDS_DATABASE!"=="1" (
+    rem Migrations that move or remove user data, Codex to agent, the connection merge, notes to Markdown, the
+    rem removal of AI chat, the removal of scenes, the new prompt template syntax and categories for Story State
+    rem facts, back up the database, agent data and skills first; prints the backup folder when it makes one.
+    rem Before the AI chat tables are dropped, every chat is also exported as Markdown, with its images, into that
+    rem backup; before the Story State facts get categories, every fact is exported as Markdown with the predicate
+    rem it had.
+    rem One-time migrations for updates from older versions: after March 2027, remove this step, the finish step
+    rem below, web\scripts\data-migration.cjs with the scripts it runs, export-ai-chats.cjs and
+    rem export-story-fact-predicates.cjs included, and their tests, and the README notes on them.
+    node scripts\data-migration.cjs backup
+    if errorlevel 1 (
+        echo Error: Could not back up the database before migrating. Nothing was changed.
+        goto :fail
+    )
 
     echo.
     echo ==^> Applying database migrations...
     call !PRISMA_COMMAND! migrate deploy
     if errorlevel 1 (
-        echo Error: Database migration failed.
+        echo Error: Database migration failed. A backup made before migrating is in backup\.
         goto :fail
     )
 
@@ -225,6 +259,15 @@ if "!NEEDS_SETUP!"=="1" (
         goto :fail
     )
 
+    >"%DATABASE_MARKER%" echo !DATABASE_STATE!
+    if errorlevel 1 (
+        echo Error: Could not record the database schema state.
+        goto :fail
+    )
+)
+
+rem Recorded last, so a failed migration installs and migrates again on the next start.
+if "!NEEDS_INSTALL!"=="1" (
     >"%DEPENDENCY_MARKER%" echo !DEPENDENCY_STATE!
     if errorlevel 1 (
         echo Error: Could not record the installed dependency state.
@@ -232,8 +275,20 @@ if "!NEEDS_SETUP!"=="1" (
     )
 )
 
+rem Moves backups an older version left in web\backup\ to backup\, then finishes the data migrations the SQL cannot
+rem do alone (Codex to agent, the connection merge, notes to Markdown, skill folders named after their skills, the
+rem removal of scenes, the new form of the default chapter titles, stored prompt templates converted to the new
+rem template syntax, then installed copies of the Story State repair preset given its new name); does nothing once
+rem done. One-time, like the backup step above: remove after March 2027.
+node scripts\data-migration.cjs finish
+if errorlevel 1 (
+    echo Error: The data migration failed. A backup made before migrating is in backup\.
+    goto :fail
+)
+
 set "NEEDS_BUILD=0"
-if "!NEEDS_SETUP!"=="1" set "NEEDS_BUILD=1"
+if "!NEEDS_INSTALL!"=="1" set "NEEDS_BUILD=1"
+if "!NEEDS_DATABASE!"=="1" set "NEEDS_BUILD=1"
 if "!WORKTREE_DIRTY!"=="1" set "NEEDS_BUILD=1"
 if not exist "%WEB_DIR%\.next\BUILD_ID" set "NEEDS_BUILD=1"
 if "!GIT_REPOSITORY!"=="1" (
@@ -270,61 +325,16 @@ if not "!EXIT_CODE!"=="0" (
 popd >nul 2>&1
 endlocal & exit /b %EXIT_CODE%
 
-:check_codex_cli
-where codex >nul 2>nul
-if errorlevel 1 (
-    echo.
-    echo Warning: Codex CLI was not found. The editor can start, but Codex sessions will be unavailable.
-    echo Install it with: npm install -g @openai/codex
-    exit /b 0
-)
-
-set "CODEX_CURRENT_OUTPUT="
-for /f "delims=" %%A in ('codex --version 2^>nul') do if not defined CODEX_CURRENT_OUTPUT set "CODEX_CURRENT_OUTPUT=%%A"
-if not defined CODEX_CURRENT_OUTPUT set "CODEX_CURRENT_OUTPUT=installed"
+:check_powershell
+rem Agent sessions run commands with PowerShell on Windows; warn only, like other optional features.
+where pwsh.exe >nul 2>nul
+if not errorlevel 1 exit /b 0
+if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" exit /b 0
+where powershell.exe >nul 2>nul
+if not errorlevel 1 exit /b 0
+if exist "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" exit /b 0
 echo.
-echo ==^> Codex CLI detected: !CODEX_CURRENT_OUTPUT!
-
-where npm >nul 2>nul
-if errorlevel 1 (
-    echo Warning: npm was not found, so the Codex CLI update check was skipped.
-    exit /b 0
-)
-
-set "CODEX_CURRENT_VERSION="
-for /f "delims=" %%A in ('node -e "const s=process.argv.slice(1).join(' '); const m=s.match(/\d+\.\d+\.\d+/); if (m) console.log(m[0])" "!CODEX_CURRENT_OUTPUT!"') do set "CODEX_CURRENT_VERSION=%%A"
-if not defined CODEX_CURRENT_VERSION (
-    echo Warning: Could not determine the installed Codex CLI version; skipping the Codex CLI update check.
-    exit /b 0
-)
-
-set "CODEX_LATEST_VERSION="
-for /f "delims=" %%A in ('npm view @openai/codex version --silent 2^>nul') do if not defined CODEX_LATEST_VERSION set "CODEX_LATEST_VERSION=%%A"
-if not defined CODEX_LATEST_VERSION (
-    echo Warning: Could not check the latest Codex CLI version. The installed version will be used.
-    exit /b 0
-)
-
-set "CODEX_UPDATE_NEEDED=0"
-for /f "delims=" %%A in ('node -e "const c=process.argv[1], l=process.argv[2]; function p(v){const m=String(v).match(/^(\d+)\.(\d+)\.(\d+)/); return m ? [+m[1], +m[2], +m[3]] : null} const a=p(c), b=p(l); let older=0; if (a && b) { for (let i=0; i<3; i+=1) { if (a[i]<b[i]) { older=1; break } if (a[i]>b[i]) break } } console.log(older)" "!CODEX_CURRENT_VERSION!" "!CODEX_LATEST_VERSION!"') do set "CODEX_UPDATE_NEEDED=%%A"
-
-if "!CODEX_UPDATE_NEEDED!"=="1" (
-    echo.
-    echo ==^> Detected Codex CLI update: !CODEX_CURRENT_VERSION! -^> !CODEX_LATEST_VERSION!
-    echo ==^> Updating Codex CLI with npm...
-    call npm install -g @openai/codex@latest
-    if errorlevel 1 (
-        echo Warning: Codex CLI update failed. The installed version will be used.
-        exit /b 0
-    )
-
-    set "CODEX_UPDATED_OUTPUT="
-    for /f "delims=" %%A in ('codex --version 2^>nul') do if not defined CODEX_UPDATED_OUTPUT set "CODEX_UPDATED_OUTPUT=%%A"
-    if not defined CODEX_UPDATED_OUTPUT set "CODEX_UPDATED_OUTPUT=installed"
-    echo ==^> Codex CLI updated: !CODEX_UPDATED_OUTPUT!
-) else (
-    echo ==^> Codex CLI is up to date: !CODEX_CURRENT_VERSION!
-)
+echo Warning: PowerShell was not found. The editor can start, but Agent sessions cannot run commands.
 exit /b 0
 
 :fail

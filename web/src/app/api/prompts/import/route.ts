@@ -166,7 +166,7 @@ export async function POST(request: NextRequest) {
                             isNsfw: prompt.isNsfw,
                         },
                     })
-                    // New prompts start unbound (modelGroupIdsJson / modelSetIdsJson keep their "[]" default).
+                    // New prompts start unbound (modelRefsJson / modelSetIdsJson keep their "[]" default).
                     : await tx.prompt.create({
                         data: {
                             name: prompt.name,

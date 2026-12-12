@@ -1,8 +1,6 @@
 export const PROMPT_CATEGORIES = [
     'default',
-    'scene_continuation',
-    'scene_action',
-    'ai_chat',
+    'chapter_continuation',
     'component',
 ] as const
 

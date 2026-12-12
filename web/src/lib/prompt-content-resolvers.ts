@@ -1,9 +1,16 @@
-import { getContentSelectionTemplateItems, type ContentSelectionTemplateResources, type ContentSelectionTemplateCollectionKind } from '@/lib/content-selection-template'
-import type { ContentSelectionTarget, PromptContentSelectionInputDefinition } from '@/lib/prompt-inputs'
-import type { PromptTemplateRenderResolvers } from '@/lib/prompt-template-render'
 import type { TermEntry } from '@/components/editor/terms/types'
-import { htmlToText } from '@/lib/html-to-text'
+import {
+    getContentSelectionTemplateItems,
+    type ContentSelectionTemplateCollectionKind,
+    type ContentSelectionTemplateResources,
+} from '@/lib/content-selection-template'
+import type { ContentSelectionTarget, PromptContentSelectionInputDefinition } from '@/lib/prompt-inputs'
+import type { PromptTemplateContentInputValue } from '@/lib/prompt-template-types'
 import { resolveTrackedTermIds } from '@/lib/term-template'
+
+function joinBlocks(blocks: string[]) {
+    return blocks.filter(Boolean).join('\n\n').trim()
+}
 
 export function createPromptContentResolvers(params: {
     getInput: (name: string) => { input: PromptContentSelectionInputDefinition; selections: ContentSelectionTarget[] } | null
@@ -11,55 +18,67 @@ export function createPromptContentResolvers(params: {
     termsById: Map<string, TermEntry>
     snippets: Array<{ id: string; title: string; content: string }>
     resolveTermValue: (termId: string) => string | null | undefined
+    /**
+     * The writing position. Its act's and chapter's detailed outlines reach the template as `act.outline` and
+     * `chapter.outline`, so a content input leaves them out even when they are picked.
+     */
+    currentChapterId?: string | null
+    currentActNumber?: number | null
     locale?: string | null
 }) {
-    const selections = (name: string) => params.getInput(name)?.selections ?? []
-    const items = (name: string, kind: ContentSelectionTemplateCollectionKind) => {
-        const selected = params.getInput(name)
-        return selected ? getContentSelectionTemplateItems({ ...selected, kind, resources: params.resources, locale: params.locale }) : []
-    }
-    const resolvers = {
-        applyTermPolicy: (termIds: string[]) => resolveTrackedTermIds({ mentionedTermIds: termIds, termsById: params.termsById }),
-        resolveInputTermIds: (name: string) => [...new Set(selections(name).flatMap((ref) => {
-            if (ref.kind !== 'term') return []
-            const entry = params.termsById.get(ref.termId)
-            return entry && !entry.archived ? [entry.id] : []
-        }))],
-        resolveInputTermTagTermIds: (name: string) => [...new Set(selections(name).flatMap((ref) => ref.kind === 'term_tag'
-            ? [...params.termsById.values()].filter((term) => !term.archived && term.tags?.some((tag) => tag.trim().toLocaleLowerCase() === ref.tag.trim().toLocaleLowerCase()))
-                .sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })).map((term) => term.id)
-            : []))],
-        resolveInputSnippets: (name: string) => [...new Set(selections(name).flatMap((ref) => ref.kind === 'snippet' ? [ref.snippetId] : []))].flatMap((id) => {
-            const snippet = params.snippets.find((item) => item.id === id)
-            if (!snippet) return []
-            const value = htmlToText(snippet.content, { paragraphSeparator: '\n' }).trim()
-            const text = snippet.title.trim() || value.split('\n')[0]?.trim() || ''
-            return text || value ? [{ key: `snippet:${id}`, text, value }] : []
-        }),
-        resolveInputFullNovels: (name: string) => items(name, 'fullNovel'),
-        resolveInputActs: (name: string) => items(name, 'act'),
-        resolveInputChapters: (name: string) => items(name, 'chapter'),
-        resolveInputScenes: (name: string) => items(name, 'scene'),
-        resolveInputActOutlines: (name: string) => items(name, 'actOutline'),
-        resolveInputChapterOutlines: (name: string) => items(name, 'chapterOutline'),
-    } satisfies Partial<PromptTemplateRenderResolvers>
-    const resolveValue = (name: string) => {
-        const parts = (['fullNovel', 'act', 'chapter', 'scene', 'actOutline', 'chapterOutline'] as const)
-            .flatMap((kind) => items(name, kind).map((item) => item.value)).filter(Boolean)
-        for (const ref of selections(name)) {
-            if (ref.kind === 'snippet') {
-                const snippet = params.snippets.find((item) => item.id === ref.snippetId)
-                if (snippet) parts.push(htmlToText(snippet.content, { paragraphSeparator: '\n' }).trim())
+    const applyTermPolicy = (termIds: string[]) => resolveTrackedTermIds({ mentionedTermIds: termIds, termsById: params.termsById })
+
+    const isCurrentOutline = (selection: ContentSelectionTarget) =>
+        (selection.kind === 'act_outline' && params.currentActNumber != null && selection.actNumber === params.currentActNumber)
+        || (selection.kind === 'chapter_outline' && params.currentChapterId != null && selection.chapterId === params.currentChapterId)
+
+    const pickedTermIds = (selections: ContentSelectionTarget[]) => {
+        const terms = [...params.termsById.values()].filter((term) => !term.archived)
+        const byTitle = (left: TermEntry, right: TermEntry) => left.title.localeCompare(right.title, undefined, { sensitivity: 'base' })
+        return [...new Set(selections.flatMap((selection) => {
+            if (selection.kind === 'term') {
+                const term = params.termsById.get(selection.termId)
+                return term && !term.archived ? [term.id] : []
             }
-        }
-        if (selections(name).some((ref) => ref.kind === 'term' || ref.kind === 'term_tag')) {
-            const ids = resolvers.applyTermPolicy([...resolvers.resolveInputTermIds(name), ...resolvers.resolveInputTermTagTermIds(name)])
-            for (const id of ids) {
-                const value = params.resolveTermValue(id)?.trim()
-                if (value) parts.push(value)
-            }
-        }
-        return parts.filter(Boolean).join('\n\n').trim()
+            if (selection.kind !== 'term_tag') return []
+            const tag = selection.tag.trim().toLocaleLowerCase()
+            return terms
+                .filter((term) => term.tags?.some((candidate) => candidate.trim().toLocaleLowerCase() === tag))
+                .sort(byTitle)
+                .map((term) => term.id)
+        }))]
     }
-    return { resolvers, resolveValue }
+
+    const snippetBlocks = (selections: ContentSelectionTarget[]) =>
+        [...new Set(selections.flatMap((selection) => (selection.kind === 'snippet' ? [selection.snippetId] : [])))]
+            .map((id) => params.snippets.find((snippet) => snippet.id === id)?.content.trim() ?? '')
+
+    /** The value of a content-selection input, or null when no such input is defined. */
+    const resolveContentInput = (name: string): PromptTemplateContentInputValue | null => {
+        const defined = params.getInput(name)
+        if (!defined) return null
+        const selections = defined.selections.filter((selection) => !isCurrentOutline(selection))
+        const blocks = (kind: ContentSelectionTemplateCollectionKind) => [...new Set(
+            getContentSelectionTemplateItems({ kind, input: defined.input, selections, resources: params.resources, locale: params.locale })
+                .map((item) => item.value)
+        )]
+        const manuscript = joinBlocks([...blocks('fullNovel'), ...blocks('act'), ...blocks('chapter')])
+        const actOutlines = joinBlocks(blocks('actOutline'))
+        const chapterOutlines = joinBlocks(blocks('chapterOutline'))
+        const snippets = joinBlocks(snippetBlocks(selections))
+        const termIds = pickedTermIds(selections)
+        const pickedTerms = selections.some((selection) => selection.kind === 'term' || selection.kind === 'term_tag')
+        const termBlocks = pickedTerms ? applyTermPolicy(termIds).map((id) => params.resolveTermValue(id)?.trim() ?? '') : []
+        return {
+            kind: 'content',
+            all: joinBlocks([manuscript, actOutlines, chapterOutlines, snippets, ...termBlocks]),
+            manuscript,
+            snippets,
+            actOutlines,
+            chapterOutlines,
+            termIds,
+        }
+    }
+
+    return { applyTermPolicy, resolveContentInput }
 }

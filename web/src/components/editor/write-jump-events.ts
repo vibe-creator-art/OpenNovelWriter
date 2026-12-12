@@ -2,7 +2,7 @@
 
 export const ONW_WRITE_JUMP_EVENT = 'onw:write-jump'
 
-export type OnwWriteJumpEventSource = 'sidebar' | 'scrollbar'
+export type OnwWriteJumpEventSource = 'sidebar' | 'scrollbar' | 'contextBar'
 
 export type OnwWriteJumpEventDetail = {
     chapterId: string

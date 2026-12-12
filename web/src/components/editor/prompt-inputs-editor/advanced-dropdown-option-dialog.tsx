@@ -14,7 +14,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
-import { Ban } from 'lucide-react'
+import { Ban, Copy } from 'lucide-react'
 import { OPTION_COLOR_PALETTE, getOptionColorCardStyle, getOptionColorDotStyle } from '@/components/editor/prompt-inputs-editor/utils'
 
 export function AdvancedDropdownOptionDialog({ model }: { model: InputsEditorModel }) {
@@ -89,9 +89,9 @@ export function AdvancedDropdownOptionDialog({ model }: { model: InputsEditorMod
 
                                 <Button
                                     type="button"
-                                    variant="outline"
+                                    variant="ghost"
                                     size="icon-sm"
-                                    className="shrink-0"
+                                    className="h-7 w-7 shrink-0 text-muted-foreground"
                                     title={t('advanced.dropdown.clearColor')}
                                     disabled={disabled || !editingOption.color}
                                     onClick={() =>
@@ -124,10 +124,10 @@ export function AdvancedDropdownOptionDialog({ model }: { model: InputsEditorMod
                                             aria-label={t('advanced.dropdown.setColor', { color: item.label })}
                                             title={t('advanced.dropdown.setColor', { color: `${item.label} · ${item.hex}` })}
                                             className={cn(
-                                                'flex h-8 items-center justify-center rounded-md border transition-colors',
+                                                'flex h-8 items-center justify-center rounded-md border outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50',
                                                 disabled && 'opacity-60 cursor-not-allowed',
                                                 isSelected
-                                                    ? 'ring-2 ring-primary ring-offset-2 ring-offset-background'
+                                                    ? 'ring-2 ring-ss-accent ring-offset-2 ring-offset-background'
                                                     : 'hover:border-foreground/20 hover:bg-muted/40'
                                             )}
                                             style={cardStyle}
@@ -162,8 +162,9 @@ export function AdvancedDropdownOptionDialog({ model }: { model: InputsEditorMod
                                 <Label>{t('advanced.dropdown.optionContent')}</Label>
                                 <Button
                                     type="button"
-                                    variant="outline"
+                                    variant="ghost"
                                     size="sm"
+                                    className="h-7 gap-1.5 px-2 text-xs text-muted-foreground"
                                     disabled={disabled}
                                     onClick={async () => {
                                         try {
@@ -173,6 +174,7 @@ export function AdvancedDropdownOptionDialog({ model }: { model: InputsEditorMod
                                         }
                                     }}
                                 >
+                                    <Copy className="size-3.5" />
                                     {t('advanced.dropdown.copyContent')}
                                 </Button>
                             </div>

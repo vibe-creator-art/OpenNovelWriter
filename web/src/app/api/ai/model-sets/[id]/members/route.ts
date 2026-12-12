@@ -1,23 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { modelRefKey, normalizeModelRef, type ModelRef } from '@/lib/model-refs'
 import {
+    applyPromptBindingUpdates,
     catalogAfterUpdatingSetMembers,
     collectPromptModelBindingUpdates,
+    loadOwnerModelKeys,
     loadPromptModelBindingCatalog,
 } from '@/lib/server/prompt-model-binding-sync'
 
-type IncomingMember = {
-    groupId: string
+/** The request's members, or an error message. */
+function parseMembers(body: unknown): ModelRef[] | string {
+    const value = body && typeof body === 'object' ? (body as { members?: unknown }).members : undefined
+    if (!Array.isArray(value)) return 'Missing members.'
+    const members: ModelRef[] = []
+    const keys = new Set<string>()
+    for (const item of value) {
+        const ref = normalizeModelRef(item)
+        if (!ref) return 'Invalid model in members.'
+        const key = modelRefKey(ref)
+        if (keys.has(key)) return 'Duplicate model in members.'
+        keys.add(key)
+        members.push(ref)
+    }
+    return members
 }
 
-function parseMembers(body: unknown): IncomingMember[] | null {
-    if (!body || typeof body !== 'object') return null
-    const value = (body as { members?: unknown }).members
-    if (!Array.isArray(value)) return null
-    return value as IncomingMember[]
-}
-
+/**
+ * Replace a set's members with `{ members: [{ connectionId, modelId }] }`, in order. Every member
+ * must be a model of one of the user's connections (hidden ones too). Prompts tagged with the set
+ * gain the new members and lose the departed ones.
+ */
 export async function PUT(request: NextRequest, context: { params: Promise<{ id: string }> }) {
     const user = await getCurrentUser(request)
     if (!user) {
@@ -27,10 +41,9 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
     const { id: setId } = await context.params
 
     try {
-        const body = await request.json()
-        const members = parseMembers(body)
-        if (!members) {
-            return NextResponse.json({ detail: 'Missing members.' }, { status: 400 })
+        const members = parseMembers(await request.json())
+        if (typeof members === 'string') {
+            return NextResponse.json({ detail: members }, { status: 400 })
         }
 
         const set = await prisma.aiModelSet.findFirst({
@@ -41,72 +54,28 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
             return NextResponse.json({ detail: 'Not found' }, { status: 404 })
         }
 
-        const groupIds = members.map((item) => String(item?.groupId || '').trim())
-        if (groupIds.some((id) => !id)) {
-            return NextResponse.json({ detail: 'Invalid groupId in members.' }, { status: 400 })
+        const modelKeys = await loadOwnerModelKeys(user.userId, [...new Set(members.map((member) => member.connectionId))])
+        const unknown = members.find((member) => !modelKeys.has(modelRefKey(member)))
+        if (unknown) {
+            return NextResponse.json({ detail: `Model "${unknown.modelId}" is not on that connection.` }, { status: 400 })
         }
-
-        const uniqueGroupIds = Array.from(new Set(groupIds))
-        if (uniqueGroupIds.length !== groupIds.length) {
-            return NextResponse.json({ detail: 'Duplicate groupId in members.' }, { status: 400 })
-        }
-
-        if (uniqueGroupIds.length > 0) {
-            const validGroups = await prisma.aiModelGroup.findMany({
-                where: { ownerId: user.userId, id: { in: uniqueGroupIds } },
-                select: { id: true },
-            })
-            const validSet = new Set(validGroups.map((group) => group.id))
-            if (uniqueGroupIds.some((gid) => !validSet.has(gid))) {
-                return NextResponse.json({ detail: 'Invalid groupId in members.' }, { status: 400 })
-            }
-        }
-
-        const previous = await loadPromptModelBindingCatalog(user.userId)
-        const current = catalogAfterUpdatingSetMembers(previous, setId, uniqueGroupIds)
-        const promptUpdates = await collectPromptModelBindingUpdates({
-            ownerId: user.userId,
-            previousModelSetGroupIdsById: previous.modelSetGroupIdsById,
-            allowedGroupIds: current.allowedGroupIds,
-            modelSetGroupIdsById: current.modelSetGroupIdsById,
-        })
 
         await prisma.$transaction(async (tx) => {
-            if (uniqueGroupIds.length === 0) {
-                await tx.aiModelSetMember.deleteMany({
-                    where: { ownerId: user.userId, setId },
-                })
-            } else {
-                await tx.aiModelSetMember.deleteMany({
-                    where: { ownerId: user.userId, setId, groupId: { notIn: uniqueGroupIds } },
-                })
-
-                for (const [index, groupId] of uniqueGroupIds.entries()) {
-                    await tx.aiModelSetMember.upsert({
-                        where: { setId_groupId: { setId, groupId } },
-                        update: {
-                            ownerId: user.userId,
-                            sortOrder: index,
-                        },
-                        create: {
-                            ownerId: user.userId,
-                            setId,
-                            groupId,
-                            sortOrder: index,
-                        },
-                    })
-                }
-            }
-
-            for (const update of promptUpdates) {
-                await tx.prompt.update({
-                    where: { id: update.id },
-                    data: {
-                        modelGroupIdsJson: update.modelGroupIdsJson,
-                        modelSetIdsJson: update.modelSetIdsJson,
-                    },
+            const previous = await loadPromptModelBindingCatalog(user.userId, tx)
+            const promptUpdates = await collectPromptModelBindingUpdates({
+                ownerId: user.userId,
+                previousSetMembersById: previous.setMembersById,
+                catalog: catalogAfterUpdatingSetMembers(previous, setId, members),
+                db: tx,
+            })
+            // Member rows carry nothing but the model and its place, so the list is written afresh.
+            await tx.aiModelSetMember.deleteMany({ where: { ownerId: user.userId, setId } })
+            for (const [index, member] of members.entries()) {
+                await tx.aiModelSetMember.create({
+                    data: { ownerId: user.userId, setId, connectionId: member.connectionId, modelId: member.modelId, sortOrder: index },
                 })
             }
+            await applyPromptBindingUpdates(tx, promptUpdates)
         })
 
         return NextResponse.json({ ok: true })

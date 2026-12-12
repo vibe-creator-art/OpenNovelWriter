@@ -8,7 +8,6 @@ export type ContentSelectionTarget =
     | { kind: 'chapter'; chapterId: string }
     | { kind: 'act_outline'; actNumber: number }
     | { kind: 'chapter_outline'; chapterId: string }
-    | { kind: 'scene'; sceneId: string }
     | { kind: 'snippet'; snippetId: string }
     | { kind: 'term'; termId: string }
     | { kind: 'label'; labelId: string }
@@ -26,8 +25,6 @@ export function selectionKey(target: ContentSelectionTarget) {
             return `act_outline:${target.actNumber}`
         case 'chapter_outline':
             return `chapter_outline:${target.chapterId}`
-        case 'scene':
-            return `scene:${target.sceneId}`
         case 'snippet':
             return `snippet:${target.snippetId}`
         case 'term':
@@ -83,7 +80,6 @@ export interface PromptContentSelectionInputDefinition {
             fullNovel: { enabled: boolean; treatAs: ContentSelectionTreatAs }
             act: { enabled: boolean; treatAs: ContentSelectionTreatAs }
             chapter: { enabled: boolean; treatAs: ContentSelectionTreatAs }
-            scene: { enabled: boolean; treatAs: ContentSelectionTreatAs }
             snippet: { enabled: boolean }
             term: {
                 enabled: boolean
@@ -95,7 +91,7 @@ export interface PromptContentSelectionInputDefinition {
                     others: boolean
                 }
             }
-            label: { enabled: boolean; actTreatAs: ContentSelectionTreatAs; sceneTreatAs: ContentSelectionTreatAs }
+            label: { enabled: boolean; actTreatAs: ContentSelectionTreatAs; chapterTreatAs: ContentSelectionTreatAs }
             outline: {
                 enabled: boolean
                 act: { enabled: boolean; treatAs: ContentSelectionTreatAs }
@@ -175,7 +171,6 @@ export function createPromptContentSelectionInput(): PromptContentSelectionInput
                 fullNovel: { enabled: true, treatAs: 'summary' },
                 act: { enabled: true, treatAs: 'summary' },
                 chapter: { enabled: true, treatAs: 'full_text' },
-                scene: { enabled: true, treatAs: 'full_text' },
                 snippet: { enabled: true },
                 term: {
                     enabled: true,
@@ -187,7 +182,7 @@ export function createPromptContentSelectionInput(): PromptContentSelectionInput
                         others: true,
                     },
                 },
-                label: { enabled: true, actTreatAs: 'summary', sceneTreatAs: 'full_text' },
+                label: { enabled: true, actTreatAs: 'summary', chapterTreatAs: 'full_text' },
                 outline: {
                     enabled: true,
                     act: { enabled: true, treatAs: 'summary' },
@@ -230,10 +225,6 @@ function asTrimmedString(value: unknown): string | null {
     return trimmed ? trimmed : null
 }
 
-function normalizePromptInputName(name: string) {
-    return name.trim().toLocaleLowerCase()
-}
-
 export function indexPromptInputs(inputs: PromptInputDefinition[]): Map<string, PromptInputDefinition> {
     const byName = new Map<string, PromptInputDefinition>()
     for (const input of inputs) {
@@ -267,7 +258,6 @@ function isContentSelectionTargetValue(value: unknown): value is ContentSelectio
         'chapter',
         'act_outline',
         'chapter_outline',
-        'scene',
         'snippet',
         'term',
         'label',
@@ -343,71 +333,6 @@ export function renderPromptCustomInputValue(
     const parts = ids.map((id) => input.custom.dropdown.options.find((option) => option.id === id))
         .map((option) => option?.content?.trim() || option?.label.trim() || '')
     return [...parts, value.text.trim()].filter(Boolean).join('\n\n').trim()
-}
-
-export function isPromptInputValueFilled(input: PromptInputDefinition, value: unknown = undefined) {
-    const normalizedValue = value === undefined ? getDefaultPromptInputValue(input) : normalizePromptInputValue(input, value)
-
-    if (input.type === 'checkbox') {
-        return normalizedValue.kind === 'checkbox' && normalizedValue.checked
-    }
-
-    if (input.type === 'content_selection') {
-        return normalizedValue.kind === 'content_selection' && normalizedValue.selections.length > 0
-    }
-
-    if (normalizedValue.kind !== 'custom') return false
-
-    const allowMultiple = input.custom.dropdown.allowMultiple
-    const selectedIds = allowMultiple ? normalizedValue.dropdownOptionIds : normalizedValue.dropdownOptionIds.slice(0, 1)
-    const options = input.custom.dropdown.options ?? []
-
-    const hasSelectedOptionContent = selectedIds
-        .map((id) => options.find((option) => option.id === id) ?? null)
-        .filter((option): option is PromptDropdownOption => option !== null)
-        .some((option) => Boolean(option.content?.trim() || option.label?.trim()))
-
-    return hasSelectedOptionContent || Boolean(normalizedValue.text.trim())
-}
-
-export function buildDefaultPromptInputValues(inputs: PromptInputDefinition[]): Record<string, PromptInputValue> {
-    const values: Record<string, PromptInputValue> = {}
-
-    for (const input of inputs) {
-        const name = input.name.trim()
-        if (!name || name in values) continue
-        values[name] = getDefaultPromptInputValue(input)
-    }
-
-    return values
-}
-
-export function getMissingRequiredPromptInputNames(
-    inputs: PromptInputDefinition[],
-    valuesByName?: Record<string, unknown>,
-    options?: { untitledLabel?: string }
-) {
-    const missing: string[] = []
-    const seen = new Set<string>()
-
-    for (const input of inputs) {
-        if (!input.required) continue
-
-        const name = input.name.trim()
-        const key = normalizePromptInputName(name)
-        if (key && seen.has(key)) continue
-
-        const rawValue = key
-            ? valuesByName?.[name] ?? valuesByName?.[key]
-            : undefined
-
-        if (isPromptInputValueFilled(input, rawValue)) continue
-
-        if (key) seen.add(key)
-        missing.push(name || options?.untitledLabel || 'Untitled')
-    }
-
-    return missing
 }
 
 function normalizeDropdownOptions(input: unknown): PromptDropdownOption[] {
@@ -534,10 +459,6 @@ function normalizeContentSelectionInput(raw: unknown): PromptContentSelectionInp
         typeof optionsRaw.chapter === 'object' && optionsRaw.chapter !== null
             ? (optionsRaw.chapter as Record<string, unknown>)
             : {}
-    const sceneRaw =
-        typeof optionsRaw.scene === 'object' && optionsRaw.scene !== null
-            ? (optionsRaw.scene as Record<string, unknown>)
-            : {}
     const snippetRaw =
         typeof optionsRaw.snippet === 'object' && optionsRaw.snippet !== null
             ? (optionsRaw.snippet as Record<string, unknown>)
@@ -564,9 +485,6 @@ function normalizeContentSelectionInput(raw: unknown): PromptContentSelectionInp
     const chapterEnabled = typeof chapterRaw.enabled === 'boolean' ? chapterRaw.enabled : true
     const chapterTreatAs = normalizeTreatAs(chapterRaw.treatAs, 'full_text')
 
-    const sceneEnabled = typeof sceneRaw.enabled === 'boolean' ? sceneRaw.enabled : true
-    const sceneTreatAs = normalizeTreatAs(sceneRaw.treatAs, 'full_text')
-
     const snippetEnabled = typeof snippetRaw.enabled === 'boolean' ? snippetRaw.enabled : true
 
     const termEnabled = typeof termRaw.enabled === 'boolean' ? termRaw.enabled : true
@@ -584,7 +502,7 @@ function normalizeContentSelectionInput(raw: unknown): PromptContentSelectionInp
 
     const labelEnabled = typeof labelRaw.enabled === 'boolean' ? labelRaw.enabled : false
     const labelActTreatAs = normalizeTreatAs(labelRaw.actTreatAs, 'summary')
-    const labelSceneTreatAs = normalizeTreatAs(labelRaw.sceneTreatAs, 'full_text')
+    const labelChapterTreatAs = normalizeTreatAs(labelRaw.chapterTreatAs, 'full_text')
 
     const outlineEnabled = typeof outlineRaw.enabled === 'boolean' ? outlineRaw.enabled : false
     const outlineActRaw =
@@ -614,10 +532,9 @@ function normalizeContentSelectionInput(raw: unknown): PromptContentSelectionInp
                 fullNovel: { enabled: fullNovelEnabled, treatAs: fullNovelTreatAs },
                 act: { enabled: actEnabled, treatAs: actTreatAs },
                 chapter: { enabled: chapterEnabled, treatAs: chapterTreatAs },
-                scene: { enabled: sceneEnabled, treatAs: sceneTreatAs },
                 snippet: { enabled: snippetEnabled },
                 term: { enabled: termEnabled, allowedTypes: termAllowedTypes },
-                label: { enabled: labelEnabled, actTreatAs: labelActTreatAs, sceneTreatAs: labelSceneTreatAs },
+                label: { enabled: labelEnabled, actTreatAs: labelActTreatAs, chapterTreatAs: labelChapterTreatAs },
                 outline: {
                     enabled: outlineEnabled,
                     act: { enabled: outlineActEnabled, treatAs: outlineActTreatAs },

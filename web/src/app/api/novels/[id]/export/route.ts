@@ -6,11 +6,9 @@ import {
     buildContentDisposition,
     buildExportFilename,
     NOVEL_EXPORT_FORMATS,
-    NOVEL_EXPORT_SCENE_DIVIDERS,
     renderDocx,
     renderTxt,
     type NovelExportFormat,
-    type NovelExportSceneDivider,
 } from '@/lib/export'
 
 interface RouteParams {
@@ -19,10 +17,6 @@ interface RouteParams {
 
 function isExportFormat(value: unknown): value is NovelExportFormat {
     return typeof value === 'string' && (NOVEL_EXPORT_FORMATS as readonly string[]).includes(value)
-}
-
-function isSceneDivider(value: unknown): value is NovelExportSceneDivider {
-    return typeof value === 'string' && (NOVEL_EXPORT_SCENE_DIVIDERS as readonly string[]).includes(value)
 }
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
@@ -51,7 +45,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
         const includeActTitles = body.includeActTitles !== false
         const numberedHeadings = body.numberedHeadings !== false
-        const sceneDivider = isSceneDivider(body.sceneDivider) ? body.sceneDivider : 'asterisks'
 
         const novel = await prisma.novel.findFirst({
             where: { id: novelId, ownerId: user.userId },
@@ -71,10 +64,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
                         title: true,
                         actNumber: true,
                         order: true,
-                        scenes: {
-                            orderBy: { order: 'asc' },
-                            select: { order: true, content: true },
-                        },
+                        content: true,
                     },
                 },
             },
@@ -105,7 +95,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
             {
                 includeActTitles,
                 numberedHeadings,
-                sceneDivider,
                 language: novel.language || 'en',
             },
         )

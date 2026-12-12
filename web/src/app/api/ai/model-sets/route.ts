@@ -17,6 +17,7 @@ async function hasDuplicateSetName(ownerId: string, name: string, excludeId?: st
     return sets.some((set) => normalizeName(set.name) === normalizedName)
 }
 
+/** The user's model sets in order, each with its member models in order. */
 export async function GET(request: NextRequest) {
     const user = await getCurrentUser(request)
     if (!user) {
@@ -26,24 +27,17 @@ export async function GET(request: NextRequest) {
     const sets = await prisma.aiModelSet.findMany({
         where: { ownerId: user.userId },
         orderBy: { sortOrder: 'asc' },
-        include: {
+        select: {
+            id: true,
+            name: true,
             members: {
+                select: { connectionId: true, modelId: true },
                 orderBy: { sortOrder: 'asc' },
             },
         },
     })
 
-    return NextResponse.json({
-        sets: sets.map((set) => ({
-            id: set.id,
-            name: set.name,
-            fixed: false,
-            members: set.members.map((member) => ({
-                id: member.id,
-                groupId: member.groupId,
-            })),
-        })),
-    })
+    return NextResponse.json({ sets })
 }
 
 export async function POST(request: NextRequest) {
@@ -78,14 +72,7 @@ export async function POST(request: NextRequest) {
             },
         })
 
-        return NextResponse.json({
-            set: {
-                id: set.id,
-                name: set.name,
-                fixed: false,
-                members: [],
-            },
-        })
+        return NextResponse.json({ set: { id: set.id, name: set.name, members: [] } })
     } catch (error) {
         console.error('Failed to create model set:', error)
         const message = error instanceof Error ? error.message : 'Failed to create model set.'

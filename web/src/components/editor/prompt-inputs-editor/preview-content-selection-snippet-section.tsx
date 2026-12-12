@@ -12,7 +12,8 @@ import {
     DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Ban, Search } from 'lucide-react'
-import { getSnippetDisplayTitle, htmlToText } from '@/components/editor/prompt-inputs-editor/utils'
+import { getSnippetDisplayTitle } from '@/components/editor/prompt-inputs-editor/utils'
+import { markdownToPlainText } from '@/lib/markdown/plain-text'
 import { selectionKey } from '@/lib/prompt-inputs'
 import type { PreviewContentSelectionSectionProps } from '@/components/editor/prompt-inputs-editor/preview-content-selection-shared'
 
@@ -94,7 +95,7 @@ export function PreviewContentSelectionSnippetSection({
 		                                                                                            'advanced.contentSelection.snippetPicker.untitledSnippet'
 		                                                                                        )
 		                                                                                    )
-		                                                                                    const excerpt = htmlToText(snippet.content)
+		                                                                                    const excerpt = markdownToPlainText(snippet.content)
 		                                                                                        .trim()
 		                                                                                        .replace(/\s+/g, ' ')
 		                                                                                        .slice(0, 120)

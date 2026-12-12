@@ -3,32 +3,36 @@
 import { useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { Input } from '@/components/ui/input'
+import {
+    PanelEmpty,
+    PanelRow,
+    PanelRowNumber,
+    PanelScroll,
+    PanelSearch,
+    PanelSectionHeader,
+    PanelToolbar,
+} from '@/components/editor/panel-list'
 import { LeftPanelTerms } from '@/components/editor/left-panel-terms'
 import { LeftPanelSnippets } from '@/components/editor/left-panel-snippets'
 import { LeftPanelChapterOutline } from '@/components/editor/left-panel-chapter-outline'
-import { LeftPanelChats } from '@/components/editor/left-panel-chats'
-import { LeftPanelCodex } from '@/components/editor/left-panel-codex'
+import { LeftPanelAgent } from '@/components/editor/left-panel-agent'
 import type { TermEntryPanelTab } from '@/components/editor/terms/term-entry-events'
 import {
-    ChevronDown,
-    ChevronRight,
     ClipboardList,
     FileText,
     BookOpen,
     PanelLeftClose,
-    MessageSquare,
     Bot,
     Sparkles,
-    Search,
 } from 'lucide-react'
-import { ChapterWithScenes } from '@/lib/api'
+import type { Chapter } from '@/lib/api'
+
+export const LEFT_PANEL_TABS = ['outline', 'agent', 'chapterOutline', 'term', 'snippets'] as const
+export type LeftPanelTab = (typeof LEFT_PANEL_TABS)[number]
 
 interface LeftPanelMenuProps {
     sidebarWidth: number
-    sidebarTab: 'outline' | 'codex' | 'chapterOutline' | 'term' | 'snippets' | 'chats'
+    sidebarTab: LeftPanelTab
     novelId?: string
     requestedOpenSnippetId?: string | null
     onRequestedOpenSnippetHandled?: () => void
@@ -36,21 +40,21 @@ interface LeftPanelMenuProps {
     onRequestedOpenTermEntryHandled?: () => void
     requestedOpenOutlineTarget?: { kind: 'act'; actNumber: number } | { kind: 'chapter'; chapterId: string } | null
     onRequestedOpenOutlineHandled?: () => void
-    chapters: ChapterWithScenes[]
+    chapters: Chapter[]
     actNumbers: number[]
     expandedActs: Set<number>
-    chaptersByAct: Record<number, ChapterWithScenes[]>
+    chaptersByAct: Record<number, Chapter[]>
     actWordCounts: Record<number, number>
     selectedChapterId: string | null
     editingChapterId: string | null
     editingActNumber: number | null
     // Callbacks
     onSidebarClose: () => void
-    onSidebarTabChange: (tab: 'outline' | 'codex' | 'chapterOutline' | 'term' | 'snippets' | 'chats') => void
-    onOpenCodex: () => void
+    onSidebarTabChange: (tab: LeftPanelTab) => void
+    onOpenAgent: () => void
     onToggleAct: (actNumber: number) => void
-    onChapterClick: (chapter: ChapterWithScenes, actNumber: number) => void
-    onNavigateToManuscript: (chapterId: string, sceneId?: string, termId?: string, target?: 'manuscript' | 'summary') => void
+    onChapterClick: (chapter: Chapter, actNumber: number) => void
+    onNavigateToManuscript: (chapterId: string, termId?: string, target?: 'manuscript' | 'summary') => void
     onNavigateToSnippet: (snippetId: string) => void
     onNavigateToOutline: (target: { kind: 'act'; actNumber: number } | { kind: 'chapter'; chapterId: string }) => void
     onStartResize: (e: React.MouseEvent) => void
@@ -78,7 +82,7 @@ export function LeftPanelMenu({
     editingActNumber,
     onSidebarClose,
     onSidebarTabChange,
-    onOpenCodex,
+    onOpenAgent,
     onToggleAct,
     onChapterClick,
     onNavigateToManuscript,
@@ -102,7 +106,7 @@ export function LeftPanelMenu({
     const chaptersByActToRender = useMemo(() => {
         if (!isSearching) return chaptersByAct
 
-        const filtered: Record<number, ChapterWithScenes[]> = {}
+        const filtered: Record<number, Chapter[]> = {}
         actNumbers.forEach((actNumber) => {
             const chaptersInAct = chaptersByAct[actNumber] || []
             const matchedChapters = chaptersInAct.filter((chapter) =>
@@ -121,8 +125,9 @@ export function LeftPanelMenu({
     }, [actNumbers, chaptersByActToRender, isSearching])
 
     const isCompact = sidebarWidth < 260
+    const chapterNumberDigits = String(chapters.length).length
     const showTabLabels = sidebarWidth >= 220
-    const showCodexLabel = sidebarWidth >= 250
+    const showAgentLabel = sidebarWidth >= 250
 
     return (
         <>
@@ -149,9 +154,9 @@ export function LeftPanelMenu({
                                 icon: <Sparkles className="h-4 w-4" />,
                             },
                             {
-                                id: 'chats' as const,
-                                label: t('sidebar.chats'),
-                                icon: <MessageSquare className="h-4 w-4" />,
+                                id: 'chapterOutline' as const,
+                                label: t('sidebar.chapterOutline'),
+                                icon: <ClipboardList className="h-4 w-4" />,
                             },
                         ].map((tab) => (
                             <Button
@@ -170,25 +175,15 @@ export function LeftPanelMenu({
                         <Button
                             variant="ghost"
                             size="sm"
-                            className={`w-full rounded-none text-xs gap-0.5 px-0.5 ${sidebarTab === 'codex' ? 'border-b-2 border-primary' : ''}`}
-                            onClick={() => onSidebarTabChange('codex')}
-                            title={t('sidebar.codex')}
+                            className={`w-full rounded-none text-xs gap-0.5 px-0.5 ${sidebarTab === 'agent' ? 'border-b-2 border-primary' : ''}`}
+                            onClick={() => onSidebarTabChange('agent')}
+                            title={t('sidebar.agent')}
                         >
                             <Bot className="h-4 w-4" />
-                            {showCodexLabel && <span className="shrink-0">{t('sidebar.codex')}</span>}
+                            {showAgentLabel && <span className="shrink-0">{t('sidebar.agent')}</span>}
                         </Button>
 
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className={`w-full rounded-none text-xs gap-1 px-1 ${sidebarTab === 'chapterOutline' ? 'border-b-2 border-primary' : ''}`}
-                            onClick={() => onSidebarTabChange('chapterOutline')}
-                            title={t('sidebar.chapterOutline')}
-                        >
-                            <ClipboardList className="h-4 w-4" />
-                            {showTabLabels && <span className="truncate">{t('sidebar.chapterOutline')}</span>}
-                        </Button>
-
+                        <div className="h-8 w-full" />
                         <div className="h-8 w-full" />
 
                         <Button
@@ -206,91 +201,55 @@ export function LeftPanelMenu({
 
                 {sidebarTab === 'outline' && (
                     <>
-                        <div className="p-2 border-b">
-                            <div className="relative">
-                                <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                <Input
-                                    placeholder={isCompact ? t('sidebar.searchCompact') : t('sidebar.search')}
-                                    className="pl-8 h-8 text-sm"
-                                    value={searchQuery}
-                                    onChange={(event) => setSearchQuery(event.target.value)}
-                                />
-                            </div>
-                        </div>
+                        <PanelToolbar>
+                            <PanelSearch
+                                placeholder={isCompact ? t('sidebar.searchCompact') : t('sidebar.search')}
+                                value={searchQuery}
+                                onChange={setSearchQuery}
+                            />
+                        </PanelToolbar>
 
-                        <ScrollArea className="flex-1 min-h-0">
-                            <div className="p-2">
-                                {actNumbersToRender.map((actNum) => {
-                                    const isActExpanded = isSearching || expandedActs.has(actNum)
-                                    return (
-                                        <div key={actNum} className="mb-2">
-                                            <button
-                                                onClick={() => {
-                                                    if (!isSearching) {
-                                                        onToggleAct(actNum)
-                                                    }
-                                                }}
-                                                className={`w-full flex items-center gap-1 px-2 py-1 text-xs font-semibold text-muted-foreground hover:bg-muted rounded transition-colors
-                                                    ${editingActNumber === actNum ? 'ring-[3px] ring-ring bg-muted' : ''}`}
-                                            >
-                                                {isActExpanded ? (
-                                                    <ChevronDown className="h-3 w-3" />
-                                                ) : (
-                                                    <ChevronRight className="h-3 w-3" />
-                                                )}
-                                                <span
-                                                    className={editingActNumber === actNum ? 'text-primary font-medium' : ''}
-                                                >
-                                                    {getActDisplayTitle(actNum)}
-                                                </span>
-                                                <Badge variant="secondary" className="ml-auto text-xs h-5">
-                                                    {actWordCounts[actNum] || 0}
-                                                </Badge>
-                                            </button>
+                        <PanelScroll className="space-y-2">
+                            {actNumbersToRender.map((actNum) => {
+                                const isActExpanded = isSearching || expandedActs.has(actNum)
+                                return (
+                                    <section key={actNum}>
+                                        <PanelSectionHeader
+                                            label={getActDisplayTitle(actNum)}
+                                            count={(actWordCounts[actNum] || 0).toLocaleString()}
+                                            expanded={isActExpanded}
+                                            onToggle={() => {
+                                                if (!isSearching) onToggleAct(actNum)
+                                            }}
+                                            highlighted={editingActNumber === actNum}
+                                        />
 
-                                            {isActExpanded &&
-                                                (chaptersByActToRender[actNum] || []).map((chapter) => (
-                                                    <div
+                                        {isActExpanded && (
+                                            <div className="mt-0.5 space-y-px">
+                                                {(chaptersByActToRender[actNum] || []).map((chapter) => (
+                                                    <PanelRow
                                                         key={chapter.id}
-                                                        className={`group flex items-center gap-2 px-2 py-1.5 ml-3 rounded text-sm cursor-pointer transition-colors
-                                                            ${selectedChapterId === chapter.id
-                                                                ? 'bg-muted ring-1 ring-primary/50'
-                                                                : 'hover:bg-muted'}
-                                                            ${editingChapterId === chapter.id
-                                                                ? 'ring-[3px] ring-ring bg-muted'
-                                                                : ''}`}
-                                                        onClick={() => onChapterClick(chapter, actNum)}
-                                                    >
-                                                        <span
-                                                            className={`h-6 w-6 flex items-center justify-center text-xs shrink-0 rounded
-                                                                ${selectedChapterId === chapter.id
-                                                                    ? 'bg-foreground text-background font-medium'
-                                                                    : 'bg-muted text-muted-foreground'}`}
-                                                        >
-                                                            {getGlobalChapterIndex(chapter.id)}
-                                                        </span>
-
-                                                        <span
-                                                            className={`truncate flex-1 ${editingChapterId === chapter.id ? 'text-primary font-medium' : ''}`}
-                                                        >
-                                                            {chapter.title}
-                                                        </span>
-
-                                                        <span className="text-xs text-muted-foreground shrink-0">
-                                                            {chapter.wordCount}
-                                                        </span>
-                                                    </div>
+                                                        selected={selectedChapterId === chapter.id}
+                                                        highlighted={editingChapterId === chapter.id}
+                                                        leading={
+                                                            <PanelRowNumber
+                                                                value={getGlobalChapterIndex(chapter.id)}
+                                                                digits={chapterNumberDigits}
+                                                            />
+                                                        }
+                                                        title={chapter.title}
+                                                        tooltip={chapter.title}
+                                                        meta={chapter.wordCount.toLocaleString()}
+                                                        onSelect={() => onChapterClick(chapter, actNum)}
+                                                    />
                                                 ))}
-                                        </div>
-                                    )
-                                })}
-                                {chapters.length === 0 && (
-                                    <div className="text-center py-8 text-muted-foreground text-sm">
-                                        {t('sidebar.noChapters')}
-                                    </div>
-                                )}
-                            </div>
-                        </ScrollArea>
+                                            </div>
+                                        )}
+                                    </section>
+                                )
+                            })}
+                            {chapters.length === 0 && <PanelEmpty description={t('sidebar.noChapters')} />}
+                        </PanelScroll>
                     </>
                 )}
 
@@ -311,11 +270,11 @@ export function LeftPanelMenu({
                     />
                 )}
 
-                {sidebarTab === 'codex' && (
-                    <LeftPanelCodex
+                {sidebarTab === 'agent' && (
+                    <LeftPanelAgent
                         novelId={novelId}
                         isCompact={isCompact}
-                        onOpenCodex={onOpenCodex}
+                        onOpenAgent={onOpenAgent}
                     />
                 )}
 
@@ -341,13 +300,6 @@ export function LeftPanelMenu({
                         isCompact={isCompact}
                         requestedOpenSnippetId={requestedOpenSnippetId}
                         onRequestedOpenSnippetHandled={onRequestedOpenSnippetHandled}
-                    />
-                )}
-
-                {sidebarTab === 'chats' && (
-                    <LeftPanelChats
-                        novelId={novelId}
-                        isCompact={isCompact}
                     />
                 )}
 

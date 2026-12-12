@@ -1,7 +1,18 @@
 import fs from 'fs/promises'
 import path from 'path'
 
-import { BUILT_IN_PETS, isBuiltInPetId, type PetManifest, type PetSummary } from '@/lib/pets'
+import {
+    BUILT_IN_PETS,
+    isBuiltInPetId,
+    PET_ATLAS_COLUMNS,
+    PET_ATLAS_ROWS,
+    PET_ATLAS_SCALES,
+    PET_CELL_HEIGHT,
+    PET_CELL_WIDTH,
+    type PetManifest,
+    type PetSpriteVersion,
+    type PetSummary,
+} from '@/lib/pets'
 import { getOpenNovelWriterDataDir } from '@/lib/server/data-dir'
 
 const MANIFEST_FILE_NAME = 'pet.json'
@@ -53,41 +64,76 @@ export async function petExists(ownerId: string, petId: string) {
     }
 }
 
-export async function installPetFromDirectory(ownerId: string, sourceDirectory: string) {
+/**
+ * Install a pet package. An installed pet with the same id is replaced only when `replace` is set;
+ * built-in pets are never replaced. The spritesheet is stored as it comes, once its size matches
+ * the version pet.json names.
+ */
+export async function installPetFromDirectory(ownerId: string, sourceDirectory: string, options: { replace?: boolean } = {}) {
     const manifest = await readPackageManifest(sourceDirectory)
     if (isBuiltInPetId(manifest.id)) {
         throw new BuiltInPetError('Built-in pets cannot be replaced.')
     }
 
     const sourceSpritesheet = path.join(sourceDirectory, manifest.spritesheetPath)
-    const spritesheet = await fs.readFile(sourceSpritesheet).catch(() => null)
-    if (!spritesheet) throw new InvalidPetPackageError(`Missing ${manifest.spritesheetPath}.`)
-    if (spritesheet.byteLength > MAX_SPRITESHEET_BYTES) {
+    const source = await fs.readFile(sourceSpritesheet).catch(() => null)
+    if (!source) throw new InvalidPetPackageError(`Missing ${manifest.spritesheetPath}.`)
+    if (source.byteLength > MAX_SPRITESHEET_BYTES) {
         throw new InvalidPetPackageError('Pet spritesheets cannot exceed 20 MiB.')
     }
-    const dimensions = readImageDimensions(spritesheet)
-    if (!dimensions || dimensions.width !== 1536 || dimensions.height !== 1872) {
-        throw new InvalidPetPackageError('Pet spritesheet must be exactly 1536×1872 pixels.')
-    }
+    assertSpritesheetSize(source, manifest.spriteVersionNumber)
 
     const root = getUserPetsRoot(ownerId)
     await fs.mkdir(root, { recursive: true })
     const destination = path.join(root, manifest.id)
-    if (await pathExists(destination)) throw new DuplicatePetError(`Pet ${manifest.id} is already installed.`)
+    const installed = await pathExists(destination)
+    if (installed && !options.replace) {
+        throw new DuplicatePetError(`Pet ${manifest.id} is already installed. Pass replace: true to replace it.`)
+    }
 
     const temporary = await fs.mkdtemp(path.join(root, '.install-'))
     try {
         await Promise.all([
-            fs.writeFile(path.join(temporary, MANIFEST_FILE_NAME), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8'),
-            fs.writeFile(path.join(temporary, manifest.spritesheetPath), spritesheet),
+            fs.writeFile(path.join(temporary, MANIFEST_FILE_NAME), manifestJson(manifest), 'utf8'),
+            fs.writeFile(path.join(temporary, manifest.spritesheetPath), source),
         ])
-        await fs.rename(temporary, destination)
+        if (installed) {
+            const previous = await fs.mkdtemp(path.join(root, '.replaced-'))
+            await fs.rename(destination, path.join(previous, manifest.id))
+            await fs.rename(temporary, destination)
+            await fs.rm(previous, { recursive: true, force: true })
+        } else {
+            await fs.rename(temporary, destination)
+        }
     } catch (error) {
         await fs.rm(temporary, { recursive: true, force: true })
         throw error
     }
 
-    return toPetSummary(manifest)
+    return readInstalledPet(ownerId, manifest.id)
+}
+
+/** A spritesheet fills the grid of its version, at 1× (Codex community pets) or 2× (ONW's own). */
+function assertSpritesheetSize(bytes: Buffer, version: PetSpriteVersion) {
+    const dimensions = readImageDimensions(bytes)
+    const rows = PET_ATLAS_ROWS[version]
+    const sizes = PET_ATLAS_SCALES.map((scale) => ({
+        width: PET_ATLAS_COLUMNS * PET_CELL_WIDTH * scale,
+        height: rows * PET_CELL_HEIGHT * scale,
+    }))
+    if (sizes.some((size) => size.width === dimensions?.width && size.height === dimensions.height)) return
+    const found = dimensions ? `${dimensions.width}×${dimensions.height}` : 'not a readable PNG or WebP image'
+    throw new InvalidPetPackageError(
+        `A spriteVersionNumber ${version} spritesheet has ${rows} rows and must be `
+        + `${sizes.map((size) => `${size.width}×${size.height}`).join(' or ')} pixels; this one is ${found}. `
+        + 'An 11-row spritesheet needs "spriteVersionNumber": 2 in pet.json.',
+    )
+}
+
+/** pet.json in the Codex form, which leaves `spriteVersionNumber` out for version 1. */
+function manifestJson(manifest: PetManifest) {
+    const { spriteVersionNumber, ...fields } = manifest
+    return `${JSON.stringify(spriteVersionNumber === 2 ? { ...fields, spriteVersionNumber } : fields, null, 2)}\n`
 }
 
 export async function deletePet(ownerId: string, petId: string) {
@@ -112,8 +158,8 @@ async function readInstalledPet(ownerId: string, petId: string) {
     const directory = path.join(getUserPetsRoot(ownerId), petId)
     const manifest = await readPackageManifest(directory)
     if (manifest.id !== petId) throw new InvalidPetPackageError('Pet folder and manifest id do not match.')
-    await fs.access(path.join(directory, manifest.spritesheetPath))
-    return toPetSummary(manifest)
+    const spritesheet = await fs.stat(path.join(directory, manifest.spritesheetPath))
+    return toPetSummary(manifest, Math.floor(spritesheet.mtimeMs))
 }
 
 async function readPackageManifest(directory: string): Promise<PetManifest> {
@@ -137,14 +183,22 @@ async function readPackageManifest(directory: string): Promise<PetManifest> {
     if (path.basename(spritesheetPath) !== spritesheetPath || !/\.(png|webp)$/i.test(spritesheetPath)) {
         throw new InvalidPetPackageError('spritesheetPath must name a PNG or WebP file in the package root.')
     }
-    return { id, displayName, description, spritesheetPath }
+    return { id, displayName, description, spritesheetPath, spriteVersionNumber: readSpriteVersion(record.spriteVersionNumber) }
 }
 
-function toPetSummary(manifest: PetManifest): PetSummary {
+/** Codex reads a pet.json without `spriteVersionNumber` as version 1. */
+function readSpriteVersion(value: unknown): PetSpriteVersion {
+    if (value === undefined) return 1
+    if (value === 1 || value === 2) return value
+    throw new InvalidPetPackageError('spriteVersionNumber must be 1 or 2 when present.')
+}
+
+/** The sprite URL carries the file's modification time, so a replaced pet is fetched again. */
+function toPetSummary(manifest: PetManifest, version: number): PetSummary {
     return {
         ...manifest,
         builtIn: false,
-        spriteUrl: `/api/pets/${encodeURIComponent(manifest.id)}/spritesheet`,
+        spriteUrl: `/api/pets/${encodeURIComponent(manifest.id)}/spritesheet?v=${version}`,
     }
 }
 

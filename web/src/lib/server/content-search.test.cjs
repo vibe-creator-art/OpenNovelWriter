@@ -3,7 +3,6 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { createRequire } = require('node:module')
 const { test } = require('node:test')
 const { CONTENT_SEARCH_KINDS, searchContent } = require('./content-search.cjs')
 const { buildTermProjectionSnapshots } = require('./novel-workspace-terms.cjs')
@@ -11,11 +10,12 @@ const {
     buildNovelWorkspaceOutlineMarkdown, buildNovelWorkspaceChapterMarkdown,
     buildNovelWorkspaceDetailedOutlineMarkdown, buildNovelWorkspaceSnippetMarkdown,
 } = require('./novel-workspace-projection.cjs')
+const { createLoader, createSessionWorkspace, createToolRunner } = require('./agent/tools/test-harness.cjs')
 
 function fixture(t) {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'onw-content-search-'))
     t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
-    const workspaceRoot = path.join(directory, 'codex', 'novels', 'owner')
+    const workspaceRoot = path.join(directory, 'agent', 'novels', 'owner')
     const novelPath = path.join(workspaceRoot, 'novel')
     const sessionPath = path.join(directory, 'session')
     fs.mkdirSync(novelPath, { recursive: true })
@@ -30,11 +30,11 @@ function fixture(t) {
         id: 'novel', title: '重逢故事', language: 'zh-CN',
         acts: [{ id: 'act-id', number: 2, title: '重逢之路' }],
         chapters: [
-            { id: 'chapter-b', title: '重逢', actNumber: 2, order: 1, scenes: [{ id: 'scene-b', order: 0, content: '<p>SECRET_BODY</p>', summary: 'SECRET_SUMMARY' }] },
-            { id: 'chapter-a', title: '重逢', actNumber: 2, order: 0, scenes: [{ id: 'scene-a', order: 0, content: '<p>正文</p>' }] },
+            { id: 'chapter-b', title: '重逢', actNumber: 2, order: 1, content: '<p>SECRET_BODY</p>', summary: 'SECRET_SUMMARY' },
+            { id: 'chapter-a', title: '重逢', actNumber: 2, order: 0, content: '<p>正文</p>', summary: null },
         ],
         outlines: [{ id: 'outline-act', type: 'ACT', actNumber: 2 }, { id: 'outline-chapter', type: 'CHAPTER', chapterId: 'chapter-a' }, { id: 'outline-empty', type: 'CHAPTER', chapterId: 'chapter-b' }],
-        snippets: [{ id: 'snippet', title: '重逢笔记', content: '<p>SECRET_BODY</p>' }],
+        snippets: [{ id: 'snippet', title: '重逢笔记', content: '- SECRET_BODY' }],
         labels: [{ id: 'label', name: '重逢' }],
         termState: { stateJson: JSON.stringify({ entries: terms }) },
     }
@@ -50,41 +50,42 @@ function fixture(t) {
     }
     write('outline.md', buildNovelWorkspaceOutlineMarkdown(novel))
     for (const chapter of novel.chapters) write(`chapters/${chapter.id}.md`, buildNovelWorkspaceChapterMarkdown({ ...chapter, language: novel.language }))
-    write('DetailedOutline/acts/2.md', buildNovelWorkspaceDetailedOutlineMarkdown({ novelId: novel.id, language: novel.language, kind: 'act', outlineId: 'outline-act', actNumber: 2, title: '重逢之路', content: '卷纲' }))
-    write('DetailedOutline/chapters/chapter-a.md', buildNovelWorkspaceDetailedOutlineMarkdown({ novelId: novel.id, language: novel.language, kind: 'chapter', outlineId: 'outline-chapter', chapterId: 'chapter-a', chapterNumber: 1, title: '重逢', content: '章纲' }))
-    write('snippets/snippet.md', buildNovelWorkspaceSnippetMarkdown({ novelId: novel.id, language: novel.language, snippet: novel.snippets[0] }))
-    for (const item of buildTermProjectionSnapshots({ novelId: novel.id, language: novel.language, state: { entries: terms } })) write(`terms/${item.fileName}`, item.markdown)
-    const search = (args = {}) => searchContent({ prisma, ownerId: 'owner', workspaceRoot }, { novelId: novel.id, query: '重逢', ...args })
+    write('DetailedOutline/acts/2.md', buildNovelWorkspaceDetailedOutlineMarkdown({ language: novel.language, kind: 'act', outlineId: 'outline-act', actNumber: 2, title: '重逢之路', content: '卷纲' }))
+    write('DetailedOutline/chapters/chapter-a.md', buildNovelWorkspaceDetailedOutlineMarkdown({ language: novel.language, kind: 'chapter', outlineId: 'outline-chapter', chapterId: 'chapter-a', chapterNumber: 1, title: '重逢', content: '章纲' }))
+    write('snippets/snippet.md', buildNovelWorkspaceSnippetMarkdown({ language: novel.language, snippet: novel.snippets[0] }))
+    for (const item of buildTermProjectionSnapshots({ language: novel.language, state: { entries: terms } })) write(`terms/${item.fileName}`, item.markdown)
+    const search = (args = {}, novelId = novel.id) => searchContent({ prisma, ownerId: 'owner', novelId, workspaceRoot }, { query: '重逢', ...args })
     return { directory, workspaceRoot, novelPath, sessionPath, novel, prisma, queries, search, write }
 }
 
-test('search returns resource identities, selection targets and readable projection locations', async (t) => {
+/** The one id a result's target carries: what other tools are called with. */
+const targetId = (item) => Object.entries(item.target).find(([key]) => key !== 'kind')?.[1]
+const ids = (result) => result.items.map(targetId)
+
+test('search returns what the item is, where it sits, the target to pass on and its projection file', async (t) => {
     const f = fixture(t)
     const { items, hasMore } = await f.search()
     assert.equal(hasMore, false)
     assert.deepEqual(new Set(items.map((item) => item.kind)), new Set(CONTENT_SEARCH_KINDS.filter((kind) => kind !== 'term_tag')))
     for (const item of items) {
+        assert.deepEqual(Object.keys(item), ['kind', 'title', 'context', 'target', 'relativePath'])
         assert.equal(item.kind, item.target.kind)
-        assert.equal(Object.hasOwn(item, 'archived'), false)
-        if (!item.relativePath) { assert.equal(item.anchor, null); continue }
-        const file = fs.readFileSync(path.join(f.sessionPath, item.relativePath), 'utf8')
-        assert.ok(file.includes(item.anchor), JSON.stringify(item))
+        if (item.relativePath) assert.ok(fs.statSync(path.join(f.sessionPath, item.relativePath)).isFile(), JSON.stringify(item))
     }
-    const act = items.find((item) => item.kind === 'act')
-    assert.equal(act.id, 'act-id')
-    assert.deepEqual(act.target, { kind: 'act', actNumber: 2 })
-    const outline = items.find((item) => item.id === 'outline-chapter')
-    assert.deepEqual(outline.target, { kind: 'chapter_outline', chapterId: 'chapter-a' })
-    const scene = items.find((item) => item.id === 'scene-b')
-    assert.equal(scene.relativePath, 'novel/chapters/chapter-b.md')
-    assert.equal(scene.context.chapterNumber, 2)
-    assert.equal(scene.context.sceneNumber, 1)
-    const empty = items.find((item) => item.id === 'outline-empty')
-    assert.equal(empty.relativePath, null)
-    assert.equal(empty.id, 'outline-empty')
-    assert.equal(items.find((item) => item.id === 'label').relativePath, null)
-    assert.equal(items.find((item) => item.id === 'term-a').relativePath, 'novel/terms/重逢.md')
-    assert.equal(items.find((item) => item.id === 'term-b').relativePath, 'novel/terms/重逢-2.md')
+    const find = (kind, id) => items.find((item) => item.kind === kind && (id === undefined || targetId(item) === id))
+    assert.deepEqual(find('act'), { kind: 'act', title: '重逢之路', context: { actNumber: 2, actTitle: '重逢之路' }, target: { kind: 'act', actNumber: 2 }, relativePath: 'novel/outline.md' })
+    // A chapter's context says where it sits; its own id and title are in target and title.
+    assert.deepEqual(find('chapter', 'chapter-b'), {
+        kind: 'chapter', title: '重逢', context: { actNumber: 2, actTitle: '重逢之路', chapterNumber: 2 },
+        target: { kind: 'chapter', chapterId: 'chapter-b' }, relativePath: 'novel/chapters/chapter-b.md',
+    })
+    assert.deepEqual(find('chapter_outline', 'chapter-a').context, { actNumber: 2, actTitle: '重逢之路', chapterNumber: 1 })
+    assert.equal(find('chapter_outline', 'chapter-a').relativePath, 'novel/DetailedOutline/chapters/chapter-a.md')
+    // An outline record whose file was never written is still found.
+    assert.equal(find('chapter_outline', 'chapter-b').relativePath, null)
+    assert.equal(find('label').relativePath, null)
+    assert.equal(find('term', 'term-a').relativePath, 'novel/terms/重逢.md')
+    assert.equal(find('term', 'term-b').relativePath, 'novel/terms/重逢-2.md')
 })
 
 test('search matches titles and structural names, with exact checks and stable ranked pagination', async (t) => {
@@ -94,63 +95,74 @@ test('search matches titles and structural names, with exact checks and stable r
         { id: 's3', title: 'Reunion' }, { id: 's4', title: 'Reunion' },
     ]
     const args = { query: '  REUNION  ', kinds: ['snippet'] }
-    const exact = await f.search({ ...args, match: 'exact' })
-    assert.deepEqual(exact.items.map((item) => item.id), ['s3', 's4'])
+    assert.deepEqual(ids(await f.search({ ...args, match: 'exact' })), ['s3', 's4'])
     const first = await f.search({ ...args, limit: 2 })
-    assert.deepEqual(first.items.map((item) => item.id), ['s3', 's4'])
+    assert.deepEqual(ids(first), ['s3', 's4'])
     assert.equal(first.hasMore, true)
     const second = await f.search({ ...args, limit: 2, offset: 2 })
-    assert.deepEqual(second.items.map((item) => item.id), ['s2', 's1'])
+    assert.deepEqual(ids(second), ['s2', 's1'])
     assert.equal(second.hasMore, false)
     assert.deepEqual((await f.search({ ...args, offset: 4 })).items, [])
     for (const query of ['SECRET_ALIAS', 'SECRET_BODY', 'SECRET_SUMMARY']) assert.deepEqual((await f.search({ query })).items, [])
-    assert.equal((await f.search({ query: '第2卷', kinds: ['act'], match: 'exact' })).items[0].id, 'act-id')
-    assert.equal((await f.search({ query: '第2章', kinds: ['chapter'], match: 'exact' })).items[0].id, 'chapter-b')
-    assert.equal((await f.search({ query: '第2章 · 重逢 · 场景1', kinds: ['scene'], match: 'exact' })).items[0].id, 'scene-b')
+    assert.deepEqual(ids(await f.search({ query: '第2卷', kinds: ['act'], match: 'exact' })), [2])
+    assert.deepEqual(ids(await f.search({ query: '第2章', kinds: ['chapter'], match: 'exact' })), ['chapter-b'])
+    assert.deepEqual(ids(await f.search({ query: '第2章 · 重逢', kinds: ['chapter'], match: 'exact' })), ['chapter-b'])
 })
 
-test('archived terms and exclusive tags are excluded; shared tags need no id or file', async (t) => {
+test('a name is found however it is spaced and separated, in the projection\'s wording or the search\'s', async (t) => {
+    const f = fixture(t)
+    // The projection files write 「第 2 章：重逢」; this search names it 「第2章 · 重逢」.
+    for (const query of ['第 2 章', '第2章', '第 2 章：重逢', '第2章:重逢', '第2章·重逢', '第 2 章 重逢']) {
+        assert.deepEqual(ids(await f.search({ query, kinds: ['chapter'], match: 'exact' })), ['chapter-b'], query)
+    }
+    assert.deepEqual(ids(await f.search({ query: '第 2 卷', kinds: ['act'], match: 'exact' })), [2])
+})
+
+test('archived terms and exclusive tags are excluded; shared tags need no file', async (t) => {
     const f = fixture(t)
     for (const query of ['归档人物', '归档专用']) assert.deepEqual((await f.search({ query, match: 'exact' })).items, [])
     const shared = await f.search({ query: '共享', kinds: ['term_tag'], match: 'exact' })
-    assert.deepEqual(shared.items, [{ kind: 'term_tag', id: null, title: '共享', context: {}, target: { kind: 'term_tag', tag: '共享' }, relativePath: null, anchor: null }])
+    assert.deepEqual(shared.items, [{ kind: 'term_tag', title: '共享', context: {}, target: { kind: 'term_tag', tag: '共享' }, relativePath: null }])
     const tags = await f.search({ query: '重要', kinds: ['term_tag'] })
     assert.equal(tags.items.length, 1)
 })
 
 test('ownership, invalid inputs and unavailable files do not become false existence results', async (t) => {
     const f = fixture(t)
-    await assert.rejects(f.search({ novelId: 'other' }), /Novel not found/)
-    await assert.rejects(searchContent({ prisma: f.prisma, ownerId: 'other-owner', workspaceRoot: f.workspaceRoot }, { novelId: 'novel', query: '重逢' }), /Novel not found/)
-    for (const args of [{ query: '' }, { kinds: [] }, { kinds: ['material'] }, { match: 'fuzzy' }, { limit: 0 }, { limit: 101 }, { offset: -1 }, { offset: 1.5 }, { includeArchived: true }]) await assert.rejects(f.search(args))
+    await assert.rejects(f.search({}, 'other'), /Novel not found/)
+    await assert.rejects(searchContent({ prisma: f.prisma, ownerId: 'other-owner', novelId: 'novel', workspaceRoot: f.workspaceRoot }, { query: '重逢' }), /Novel not found/)
+    // The novel comes from the session, never from the arguments.
+    for (const args of [{ query: '' }, { kinds: [] }, { kinds: ['material'] }, { kinds: ['scene'] }, { match: 'fuzzy' }, { limit: 0 }, { limit: 101 }, { offset: -1 }, { offset: 1.5 }, { includeArchived: true }, { novelId: 'novel' }]) await assert.rejects(f.search(args))
     fs.unlinkSync(path.join(f.novelPath, 'terms/重逢.md'))
-    const term = (await f.search({ kinds: ['term'], match: 'exact' })).items.find((item) => item.id === 'term-a')
+    const term = (await f.search({ kinds: ['term'], match: 'exact' })).items.find((item) => item.target.termId === 'term-a')
     assert.equal(term.relativePath, null)
     assert.deepEqual(term.target, { kind: 'term', termId: 'term-a' })
     assert.deepEqual(f.queries[0].where, { id: 'other', ownerId: 'owner' })
-    assert.equal(Object.hasOwn(f.queries[0].select.chapters.select.scenes.select, 'content'), false)
+    // Titles are searched, never prose or summaries, so neither is loaded.
+    for (const field of ['content', 'summary']) assert.equal(Object.hasOwn(f.queries[0].select.chapters.select, field), false)
 })
 
-test('native MCP exposes search_content and returns structured results without model calls', async (t) => {
+test('the search_content tool is direct, read-only and searches the session\'s novel only', async (t) => {
     const f = fixture(t)
-    const script = path.resolve(__dirname, '../../../scripts/opennovelwriter-mcp-server.cjs')
-    const scriptRequire = createRequire(script)
-    const process = { env: { OPENNOVELWRITER_OWNER_ID: 'owner', OPENNOVELWRITER_DATA_DIR: f.directory }, stdin: { setEncoding() {}, on() {} }, on() {} }
-    const code = fs.readFileSync(script, 'utf8').replace(/^#![^\n]*\n/, '')
-    const server = new Function('require', 'process', '__dirname', `${code}\nreturn { handleRequest };`)((name) => {
-        if (name === 'dotenv') return { config() {} }
-        if (name === '../generated/prisma/client.js') return { PrismaClient: class { constructor() { return f.prisma } } }
-        if (name === '../src/lib/server/prisma-sqlite.cjs') return { createPrismaSqliteAdapter() {} }
-        return scriptRequire(name)
-    }, process, path.dirname(script))
-    const { tools } = await server.handleRequest({ method: 'tools/list' })
-    const tool = tools.find((item) => item.name === 'search_content')
+    const workspace = createSessionWorkspace(t)
+    const load = createLoader({ mocks: {
+        '@/lib/db': { prisma: f.prisma },
+        '@/lib/server/hybrid-retrieval': { CHAPTER_EXCERPT_CHARACTERS: 600 },
+        '@/lib/server/novel-workspace': { getNovelWorkspacesRoot: () => path.dirname(f.workspaceRoot) },
+    } })
+    const retrieval = load('lib/server/agent/tools/retrieval.ts')
+    const tools = createToolRunner(load, workspace.context, retrieval.createRetrievalTools)
+    const tool = tools.tool('search_content')
+    assert.equal(tool.exposure, 'direct')
     assert.equal(tool.annotations.readOnlyHint, true)
-    const call = (args) => server.handleRequest({ method: 'tools/call', params: { name: 'search_content', arguments: args } })
-    const result = await call({ novelId: 'novel', query: '重逢', kinds: ['term'], match: 'exact' })
-    assert.notEqual(result.isError, true)
-    const payload = JSON.parse(result.content[0].text)
+    assert.equal(tool.executionMode, 'parallel')
+    assert.equal(Object.hasOwn(tool.parameters.properties, 'novelId'), false)
+    const payload = await tools.call('search_content', { query: '重逢', kinds: ['term'], match: 'exact' })
     assert.equal(payload.items.length, 2)
     assert.equal(payload.items[0].relativePath, 'novel/terms/重逢.md')
-    assert.equal((await call({ novelId: 'foreign', query: '重逢' })).isError, true)
+    // Naming another novel is an invalid argument, not a way into it.
+    await tools.fail('search_content', { novelId: 'foreign', query: '重逢' })
+    assert.deepEqual(f.queries.map((query) => query.where.id), ['novel'])
+    const foreign = createToolRunner(load, { ...workspace.context, novelId: 'foreign' }, retrieval.createRetrievalTools)
+    assert.match(await foreign.fail('search_content', { query: '重逢' }), /Novel not found/)
 })

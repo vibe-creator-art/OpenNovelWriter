@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-// Term-state → workspace-projection logic shared between the Next.js server
-// (novel-workspace.ts) and the standalone MCP server (opennovelwriter-mcp-server.cjs).
+// Term-state → workspace-projection logic shared by the novel workspace (novel-workspace.ts),
+// the agent term tools and content search.
 const { buildNovelWorkspaceTermMarkdown } = require('./novel-workspace-projection.cjs')
 
 const DEFAULT_TERM_CATEGORY_IDS = ['characters', 'locations', 'items', 'lore']
@@ -30,7 +30,7 @@ function getNovelWorkspaceTermFileName(title) {
 
 /**
  * Assign a unique, collision-free Markdown file name to each term. Names stay human-friendly
- * (derived from the title, so Codex can grep/`@` them) — when two titles sanitize to the same
+ * (derived from the title, so Agent can grep/`@` them) — when two titles sanitize to the same
  * name (rare), terms are disambiguated by a numeric suffix in a stable id order. Both the
  * workspace projection and the `@term` → path resolver call this so they always agree on a path.
  * Matching is case-insensitive because the projection lives on a case-insensitive filesystem.
@@ -150,7 +150,6 @@ function buildTermProjectionSnapshots(input) {
                 tags: normalizeTagList(entry.tags),
             }
             const markdown = buildNovelWorkspaceTermMarkdown({
-                novelId: input.novelId,
                 language: input.language,
                 term,
             })

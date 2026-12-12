@@ -8,7 +8,6 @@ const reference = z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('act_outline'), actNumber: z.number().int() }).strict(),
     z.object({ kind: z.literal('chapter'), chapterId: id }).strict(),
     z.object({ kind: z.literal('chapter_outline'), chapterId: id }).strict(),
-    z.object({ kind: z.literal('scene'), sceneId: id }).strict(),
     z.object({ kind: z.literal('snippet'), snippetId: id }).strict(),
     z.object({ kind: z.literal('term'), termId: id }).strict(),
     z.object({ kind: z.literal('label'), labelId: id }).strict(),

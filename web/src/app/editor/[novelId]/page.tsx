@@ -5,35 +5,41 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { useAuthStore } from '@/lib/store'
-import { actApi, chapterApi, ChapterWithScenes, labelApi, Novel, NovelLabel, novelApi, Scene } from '@/lib/api'
+import { novelBookCover, useNovelBookStore } from '@/lib/novel-book'
+import { actApi, chapterApi, labelApi, novelApi, type Chapter, type Novel, type NovelLabel } from '@/lib/api'
 import {
     NOVEL_REFRESH_REQUESTED_EVENT,
     type NovelRefreshRequestedEventDetail,
 } from '@/lib/novel-refresh-events'
 import { dispatchNovelOutlineDataChanged } from '@/lib/novel-outline-events'
 import { createActChapterActions } from './act-chapter-actions'
+import { chapterTitleToSave } from './chapter-title'
 import { NovelSettingsDialog } from '@/components/editor/novel-settings-dialog'
 import { MiddlePanelMenu } from '@/components/editor/middle-panel-menu'
 import { MiddlePanelWrite } from '@/components/editor/middle-panel-write'
+import type { ChapterPatch } from '@/components/editor/chapter-editor'
 import { MiddlePanelPrompts } from '@/components/editor/middle-panel-prompts'
 import { MiddlePanelSkills } from '@/components/editor/skills/middle-panel-skills'
 import { MiddlePanelAgents } from '@/components/editor/agents/middle-panel-agents'
 import { MiddlePanelReview } from '@/components/editor/middle-panel-review'
 import { MiddlePanelStoryState } from '@/components/editor/middle-panel-story-state'
 import { WriteFormatMenu } from '@/components/editor/write-format-menu'
-import { LeftPanelMenu } from '@/components/editor/left-panel-menu'
+import { LEFT_PANEL_TABS, LeftPanelMenu, type LeftPanelTab } from '@/components/editor/left-panel-menu'
 import { RightPanel } from '@/components/editor/right-panel'
 import { ChapterScrollbarMarks } from '@/components/editor/chapter-scrollbar-marks'
-import { useInfoPanelStore } from '@/components/editor/info-panel-store'
-import { useSceneEditsStore } from '@/components/editor/scene-edits-store'
+import { WriteContextBar } from '@/components/editor/write-context-bar'
+import { INFO_PANEL_TABS, useInfoPanelStore, type InfoPanelTab } from '@/components/editor/info-panel-store'
+import { useManuscriptEditsStore } from '@/components/editor/manuscript-edits-store'
 import { ManuscriptReviewToolbar } from '@/components/editor/manuscript-review'
-import { CodexPet } from '@/components/editor/codex-pet'
+import { type WriteNavTarget } from '@/components/editor/plan-view'
+import { MANUSCRIPT_EDIT_ATTRIBUTE } from '@/components/editor/manuscript-revisions/manuscript-revisions-decorations'
+import { AgentPet } from '@/components/editor/agent-pet'
 import { EditorMobileHeader, type MobileEditorPane } from '@/components/editor/editor-mobile-header'
 import { useIsMobile } from '@/hooks/use-is-mobile'
 import { cn } from '@/lib/utils'
-import { SCENE_EDITS_CHANGED_EVENT } from '@/components/editor/scene-edit-events'
+import { MANUSCRIPT_EDITS_CHANGED_EVENT, type ManuscriptEditsChangedDetail } from '@/components/editor/manuscript-edit-events'
 import { OPEN_TERM_ENTRY_EVENT, type OpenTermEntryEventDetail, type TermEntryPanelTab } from '@/components/editor/terms/term-entry-events'
-import { dispatchWriteJump } from '@/components/editor/write-jump-events'
+import { dispatchWriteJump, type OnwWriteJumpEventSource } from '@/components/editor/write-jump-events'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import {
@@ -60,6 +66,7 @@ import {
     Settings,
     BookMarked,
     Sparkles,
+    Puzzle,
     Bot,
     Orbit,
 } from 'lucide-react'
@@ -87,6 +94,52 @@ type PersistedEditorViewState = {
     lastChapterId?: string | null
     writeScrollTop?: number | null
     focusMode?: boolean
+    leftPanelTab?: LeftPanelTab
+    rightPanelTab?: InfoPanelTab
+}
+
+const DEFAULT_LEFT_PANEL_TAB: LeftPanelTab = 'outline'
+const DEFAULT_RIGHT_PANEL_TAB: InfoPanelTab = 'agent'
+
+function isLeftPanelTab(value: unknown): value is LeftPanelTab {
+    return (LEFT_PANEL_TABS as readonly unknown[]).includes(value)
+}
+
+function isInfoPanelTab(value: unknown): value is InfoPanelTab {
+    return (INFO_PANEL_TABS as readonly unknown[]).includes(value)
+}
+
+/**
+ * After the view went to a chapter: bring the first of the given Agent edits still marked in it to
+ * the middle of the view. One near the top of the chapter is in view already, with the chapter's
+ * review line. Its editor may mark the edits a moment after the act is shown, so this waits a
+ * little; with no mark the view stays at the chapter.
+ */
+function scrollToChapterEdit(chapterEl: HTMLElement, editIds: string[], viewHeight: number, attempt = 0) {
+    const marks = editIds
+        .map((id) => chapterEl.querySelector<HTMLElement>(`[${MANUSCRIPT_EDIT_ATTRIBUTE}="${CSS.escape(id)}"]`))
+        .filter((mark): mark is HTMLElement => mark !== null)
+    if (marks.length === 0) {
+        if (attempt < 8) window.setTimeout(() => scrollToChapterEdit(chapterEl, editIds, viewHeight, attempt + 1), 120)
+        return
+    }
+    const top = (element: HTMLElement) => element.getBoundingClientRect().top
+    const first = marks.reduce((best, mark) => (top(mark) < top(best) ? mark : best))
+    if (top(first) - top(chapterEl) > viewHeight / 3) first.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+/**
+ * After the view went to a chapter: bring one of its continuation panels into view, its top first
+ * when it is taller than the view. The chapter's editor draws the panel a moment after the chapter
+ * is shown, so this waits a little; with no panel the view stays at the chapter.
+ */
+function scrollToContinuationPanel(chapterEl: HTMLElement, panelId: string, viewHeight: number, attempt = 0) {
+    const panel = chapterEl.querySelector<HTMLElement>(`.ProseMirror [data-panel-id="${CSS.escape(panelId)}"]`)
+    if (!panel) {
+        if (attempt < 8) window.setTimeout(() => scrollToContinuationPanel(chapterEl, panelId, viewHeight, attempt + 1), 120)
+        return
+    }
+    panel.scrollIntoView({ behavior: 'smooth', block: panel.offsetHeight < viewHeight ? 'center' : 'start' })
 }
 
 interface EditorPageProps {
@@ -98,6 +151,7 @@ export default function EditorPage({ params }: EditorPageProps) {
     const { token, isHydrated } = useAuthStore()
     const t = useTranslations('editor')
     const tCommon = useTranslations('common')
+    const infoPanelActiveTab = useInfoPanelStore((state) => state.activeTab)
     const setInfoPanelActiveTab = useInfoPanelStore((state) => state.setActiveTab)
     const escapeRegex = useCallback((value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), [])
     const getDefaultTitlePattern = useCallback((template: string) => {
@@ -124,20 +178,20 @@ export default function EditorPage({ params }: EditorPageProps) {
     const isDefaultChapterTitle = useCallback(
         (title: string) => defaultChapterTitlePattern.test(title)
             || /^Chapter\s+\d+$/i.test(title)
-            || /^\u7ae0\s*\d+$/.test(title),
+            || /^\u7b2c\s*\d+\s*\u7ae0$/.test(title),
         [defaultChapterTitlePattern]
     )
     const isDefaultActTitleText = useCallback(
         (title: string) => defaultActTitlePattern.test(title)
             || /^Act\s+\d+$/i.test(title)
-            || /^\u5377\s*\d+$/.test(title),
+            || /^\u7b2c\s*\d+\s*\u5377$/.test(title),
         [defaultActTitlePattern]
     )
 
     // Core state
     const [novelId, setNovelId] = useState<string | null>(null)
     const [novel, setNovel] = useState<Novel | null>(null)
-    const [chapters, setChapters] = useState<ChapterWithScenes[]>([])
+    const [chapters, setChapters] = useState<Chapter[]>([])
     const [loading, setLoading] = useState(true)
     const [lastVisibleChapterId, setLastVisibleChapterId] = useState<string | null>(null)
 
@@ -146,7 +200,7 @@ export default function EditorPage({ params }: EditorPageProps) {
     const [sidebarOpen, setSidebarOpen] = useState(true)
     const [sidebarWidth, setSidebarWidth] = useState(272) // Keep labels visible while freeing more space for the editor and right panel
     const [focusMode, setFocusMode] = useState(false)
-    const [sidebarTab, setSidebarTab] = useState<'outline' | 'codex' | 'chapterOutline' | 'term' | 'snippets' | 'chats'>('outline')
+    const [sidebarTab, setSidebarTab] = useState<LeftPanelTab>(DEFAULT_LEFT_PANEL_TAB)
     const [mobilePane, setMobilePane] = useState<MobileEditorPane>('middle')
     const [requestedOpenSnippetId, setRequestedOpenSnippetId] = useState<string | null>(null)
     const [requestedOpenOutlineTarget, setRequestedOpenOutlineTarget] = useState<RequestedOutlineTarget | null>(null)
@@ -198,9 +252,6 @@ export default function EditorPage({ params }: EditorPageProps) {
     // Empty acts (acts with no chapters yet, tracked in UI only)
     const [emptyActs, setEmptyActs] = useState<Set<number>>(new Set())
 
-    // Content state - map of chapter id to content
-    const [, setChapterContents] = useState<Record<string, string>>({})
-
     // Settings dialog state
     const [settingsOpen, setSettingsOpen] = useState(false)
     const [settingsInitialTab, setSettingsInitialTab] = useState<'metadata' | 'writing'>('metadata')
@@ -238,19 +289,22 @@ export default function EditorPage({ params }: EditorPageProps) {
     const lastWriteScrollTopRef = useRef(0)
     const pendingManuscriptNavRef = useRef<{
         chapterId: string
-        sceneId?: string
         termId?: string
+        /** Agent edits in the chapter: the view goes on to the first of them still marked. */
+        editIds?: string[]
+        /** A continuation panel in the chapter: the view goes on to it. */
+        panelId?: string
         target?: 'manuscript' | 'summary'
     } | null>(null)
 
     // Right sidebar state
-    const [rightSidebarWidth, setRightSidebarWidth] = useState(520) // Default to the current max width for chat/preview usage
+    const [rightSidebarWidth, setRightSidebarWidth] = useState(520) // Default to the current max width for Agent/preview usage
     const [rightSidebarOpen, setRightSidebarOpen] = useState(true)
     const [rightSidebarExpanded, setRightSidebarExpanded] = useState(false)
     const rightSidebarExpansionActive = rightSidebarExpanded && rightSidebarOpen && activeTab === 'write' && !focusMode
 
     useEffect(() => {
-        if (activeTab === 'storyState') editorScrollRef.current?.scrollTo({ top: 0, left: 0 })
+        if (activeTab === 'review' || activeTab === 'storyState') editorScrollRef.current?.scrollTo({ top: 0, left: 0 })
     }, [activeTab])
 
     // Resolve params
@@ -286,9 +340,11 @@ export default function EditorPage({ params }: EditorPageProps) {
             lastChapterId: selectedChapterId || lastVisibleChapterId,
             writeScrollTop: Number.isFinite(nextWriteScrollTop) ? nextWriteScrollTop : null,
             focusMode,
+            leftPanelTab: sidebarTab,
+            rightPanelTab: infoPanelActiveTab,
         }
         localStorage.setItem(viewStateKey, JSON.stringify(stateToStore))
-    }, [activeTab, captureWriteScrollTop, focusMode, lastVisibleChapterId, novelId, selectedActNumber, selectedChapterId, viewFilter])
+    }, [activeTab, captureWriteScrollTop, focusMode, infoPanelActiveTab, lastVisibleChapterId, novelId, selectedActNumber, selectedChapterId, sidebarTab, viewFilter])
 
     const handleActiveTabChange = useCallback((nextTab: NavTab) => {
         if (nextTab === activeTab) return
@@ -306,8 +362,16 @@ export default function EditorPage({ params }: EditorPageProps) {
 
     const handleBackToBookshelf = useCallback(() => {
         persistEditorViewState(activeTab === 'write' ? captureWriteScrollTop() : lastWriteScrollTopRef.current)
+
+        // NovelBookLayer closes the book and goes to the bookshelf. Reduced motion
+        // goes straight there instead.
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        if (novel && !reducedMotion) {
+            useNovelBookStore.getState().startClosing(novelBookCover(novel))
+            return
+        }
         router.push('/bookshelf')
-    }, [activeTab, captureWriteScrollTop, persistEditorViewState, router])
+    }, [activeTab, captureWriteScrollTop, novel, persistEditorViewState, router])
 
     // Auth check
     useEffect(() => {
@@ -421,13 +485,12 @@ export default function EditorPage({ params }: EditorPageProps) {
             const data = await novelApi.get(novelId)
             setNovel(data)
             setChapters(data.chapters || [])
-            setChapterContents({})
         } catch (error) {
             console.error('Failed to load novel:', error)
         } finally {
             setLoading(false)
         }
-    }, [novelId, setChapterContents])
+    }, [novelId])
 
     useEffect(() => {
         if (!novelId) return
@@ -436,8 +499,8 @@ export default function EditorPage({ params }: EditorPageProps) {
             if (!detail || detail.novelId !== novelId) return
             void loadNovel()
             void loadActData()
-            // Codex may have applied manuscript edits in this turn; surface them for review.
-            void useSceneEditsStore.getState().refresh(novelId)
+            // Agent may have applied manuscript edits in this turn; surface them for review.
+            void useManuscriptEditsStore.getState().refresh(novelId)
         }
 
         window.addEventListener(NOVEL_REFRESH_REQUESTED_EVENT, handler as EventListener)
@@ -447,21 +510,29 @@ export default function EditorPage({ params }: EditorPageProps) {
     // Load pending manuscript edits on entry, and keep them in sync on accept/reject.
     useEffect(() => {
         if (!novelId) return
-        const store = useSceneEditsStore.getState()
+        const store = useManuscriptEditsStore.getState()
         void store.refresh(novelId)
 
         const handler = (event: Event) => {
-            const detail = (event as CustomEvent<{ novelId?: string }>).detail
+            const detail = (event as CustomEvent<ManuscriptEditsChangedDetail>).detail
             if (detail?.novelId && detail.novelId !== novelId) return
-            void useSceneEditsStore.getState().refresh(novelId)
-            // A rejected edit rewrites scene content; pull the fresh content back in.
-            void novelApi.get(novelId).then((data) => setChapters(data.chapters || [])).catch(() => {})
+            // Chapters an undo rewrote come with the event and are put in place; an accept changes no text.
+            if (detail?.chapters.length) {
+                const rewritten = new Map(detail.chapters.map((chapter) => [chapter.id, chapter]))
+                setChapters((current) => current.map((chapter) => {
+                    const next = rewritten.get(chapter.id)
+                    return next ? { ...chapter, content: next.content, wordCount: next.wordCount } : chapter
+                }))
+            }
+            void useManuscriptEditsStore.getState().refresh(novelId)
+            // Agent wrote to the manuscript: read the text again.
+            if (detail?.reload) void novelApi.get(novelId).then((data) => setChapters(data.chapters || [])).catch(() => {})
         }
 
-        window.addEventListener(SCENE_EDITS_CHANGED_EVENT, handler as EventListener)
+        window.addEventListener(MANUSCRIPT_EDITS_CHANGED_EVENT, handler as EventListener)
         return () => {
-            window.removeEventListener(SCENE_EDITS_CHANGED_EVENT, handler as EventListener)
-            useSceneEditsStore.getState().clear()
+            window.removeEventListener(MANUSCRIPT_EDITS_CHANGED_EVENT, handler as EventListener)
+            useManuscriptEditsStore.getState().clear()
         }
     }, [novelId])
 
@@ -477,28 +548,30 @@ export default function EditorPage({ params }: EditorPageProps) {
         }
     }, [token, novelId, loadNovel])
 
-    // Handle scenes update for a chapter - also updates chapter wordCount
-    const handleScenesChange = useCallback((chapterId: string, newScenes: Scene[]) => {
-        // Calculate total word count from all scenes
-        const totalWordCount = newScenes.reduce((sum, scene) => sum + (scene.wordCount || 0), 0)
-        setChapters(prev => prev.map(ch =>
-            ch.id === chapterId ? { ...ch, scenes: newScenes, wordCount: totalWordCount } : ch
-        ))
+    // What a chapter editor or a plan card changed in its chapter
+    const handleChapterChange = useCallback((chapterId: string, patch: ChapterPatch) => {
+        setChapters(prev => prev.map(ch => (ch.id === chapterId ? { ...ch, ...patch } : ch)))
     }, [])
 
+    const openRightSidebar = useCallback(() => setRightSidebarOpen(true), [])
+
     const handleUpdateChapterTitle = async (chapterId: string, newTitle: string) => {
-        // If empty, restore default title
         const chapter = chapters.find(c => c.id === chapterId)
         const globalIndex = chapter ? getGlobalChapterIndex(chapterId) : 1
-        const titleToSave = newTitle.trim() || getDefaultChapterTitle(globalIndex)
+        const titleToSave = chapter
+            ? chapterTitleToSave(chapter.title, newTitle, getDefaultChapterTitle(globalIndex))
+            : null
 
-        try {
-            const updated = await chapterApi.update(chapterId, { title: titleToSave })
-            setChapters((prev) =>
-                prev.map((c) => (c.id === chapterId ? { ...c, ...updated } : c))
-            )
-        } catch (error) {
-            console.error('Failed to update title:', error)
+        if (titleToSave !== null) {
+            try {
+                const updated = await chapterApi.update(chapterId, { title: titleToSave })
+                // Only the title: the answer can arrive after a later save of the chapter's text.
+                setChapters((prev) =>
+                    prev.map((c) => (c.id === chapterId ? { ...c, title: updated.title } : c))
+                )
+            } catch (error) {
+                console.error('Failed to update title:', error)
+            }
         }
         setEditingChapterId(null)
     }
@@ -612,7 +685,7 @@ export default function EditorPage({ params }: EditorPageProps) {
 
     // Group chapters by act
     const chaptersByAct = useMemo(() => {
-        const grouped: Record<number, ChapterWithScenes[]> = {}
+        const grouped: Record<number, Chapter[]> = {}
         chapters.forEach((chapter) => {
             if (!grouped[chapter.actNumber]) {
                 grouped[chapter.actNumber] = []
@@ -654,12 +727,11 @@ export default function EditorPage({ params }: EditorPageProps) {
 
     // Calculate total word count
     const totalWordCount = useMemo(
-        () => chapters.reduce(
-            (sum, chapter) => sum + chapter.scenes.reduce((sceneSum, scene) => sceneSum + scene.wordCount, 0),
-            0
-        ),
+        () => chapters.reduce((sum, chapter) => sum + chapter.wordCount, 0),
         [chapters]
     )
+
+    const chapterIds = useMemo(() => chapters.map((chapter) => chapter.id), [chapters])
 
     // Memoize act word counts to avoid recalculating on unrelated re-renders
     // Recalculates when chaptersByAct changes (chapter add/delete/content save)
@@ -769,13 +841,19 @@ export default function EditorPage({ params }: EditorPageProps) {
                 setSelectedActNumber(nextSelectedActNumber)
                 setSelectedChapterId(nextSelectedChapterId)
                 setFocusMode(nextActiveTab === 'write' && parsed.focusMode === true)
+                setSidebarTab(isLeftPanelTab(parsed.leftPanelTab) ? parsed.leftPanelTab : DEFAULT_LEFT_PANEL_TAB)
+                setInfoPanelActiveTab(isInfoPanelTab(parsed.rightPanelTab) ? parsed.rightPanelTab : DEFAULT_RIGHT_PANEL_TAB)
                 lastWriteScrollTopRef.current = restoredWriteScrollTop ?? 0
                 pendingWriteScrollTopRef.current = restoredWriteScrollTop
                 pendingScrollChapterIdRef.current = restoredWriteScrollTop === null ? resolvedChapterId : null
             } catch {
                 // Ignore invalid persisted state
+                setInfoPanelActiveTab(DEFAULT_RIGHT_PANEL_TAB)
             }
         } else {
+            // The right panel's tab lives in a shared store, so a novel opened for
+            // the first time must not inherit the tab of the novel opened before it.
+            setInfoPanelActiveTab(DEFAULT_RIGHT_PANEL_TAB)
             const latestActNumber = chapters.reduce<number | null>((latest, chapter) => {
                 if (latest === null || chapter.actNumber > latest) return chapter.actNumber
                 return latest
@@ -789,7 +867,13 @@ export default function EditorPage({ params }: EditorPageProps) {
 
         hasRestoredViewState.current = true
         setViewStateReady(true)
-    }, [novelId, loading, chapters])
+    }, [novelId, loading, chapters, setInfoPanelActiveTab])
+
+    // Lets the book that opened on the bookshelf give way to the editor.
+    const editorReady = isHydrated && !loading && Boolean(token) && viewStateReady
+    useEffect(() => {
+        if (editorReady && novelId) useNovelBookStore.getState().markEditorReady(novelId)
+    }, [editorReady, novelId])
 
     // Ensure focused act is expanded
     useEffect(() => {
@@ -947,22 +1031,22 @@ export default function EditorPage({ params }: EditorPageProps) {
             window.setTimeout(() => {
                 const now = pendingManuscriptNavRef.current
                 if (!now) return
-                const sceneEl = now.sceneId ? document.getElementById(`scene-${now.sceneId}`) : null
-                const baseEl = sceneEl ?? chapterEl
 
-                if (sceneEl) {
-                    sceneEl.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                }
-
-                if (now.target === 'summary' && now.sceneId) {
-                    const summaryEl = document.getElementById(`scene-summary-${now.sceneId}`) as HTMLTextAreaElement | null
+                if (now.target === 'summary') {
+                    const summaryEl = document.getElementById(`chapter-summary-${now.chapterId}`) as HTMLTextAreaElement | null
                     if (summaryEl) {
                         summaryEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
                         summaryEl.focus()
                     }
                 } else if (now.termId) {
-                    const mentionEl = baseEl.querySelector(`[data-term-id="${now.termId}"]`) as HTMLElement | null
+                    // The first mention in the prose, else the one in the summary.
+                    const selector = `[data-term-id="${CSS.escape(now.termId)}"]`
+                    const mentionEl = chapterEl.querySelector<HTMLElement>(`.ProseMirror ${selector}`) ?? chapterEl.querySelector<HTMLElement>(selector)
                     mentionEl?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                } else if (now.editIds?.length) {
+                    scrollToChapterEdit(chapterEl, now.editIds, editorScrollRef.current?.clientHeight ?? window.innerHeight)
+                } else if (now.panelId) {
+                    scrollToContinuationPanel(chapterEl, now.panelId, editorScrollRef.current?.clientHeight ?? window.innerHeight)
                 }
 
                 pendingManuscriptNavRef.current = null
@@ -973,7 +1057,7 @@ export default function EditorPage({ params }: EditorPageProps) {
     }, [])
 
     const navigateToManuscriptMention = useCallback(
-        (chapterId: string, sceneId?: string, termId?: string, target: 'manuscript' | 'summary' = 'manuscript') => {
+        (chapterId: string, termId?: string, target: 'manuscript' | 'summary' = 'manuscript') => {
             pendingWriteScrollTopRef.current = null
             setActiveTab('write')
             setFocusMode(false)
@@ -985,7 +1069,7 @@ export default function EditorPage({ params }: EditorPageProps) {
             setViewFilter('chapter')
             setSelectedChapterId(chapterId)
 
-            pendingManuscriptNavRef.current = { chapterId, sceneId, termId, target }
+            pendingManuscriptNavRef.current = { chapterId, termId, target }
             window.setTimeout(() => runPendingManuscriptNav(), 0)
         },
         [chapters, runPendingManuscriptNav]
@@ -994,14 +1078,11 @@ export default function EditorPage({ params }: EditorPageProps) {
     // Navigate from the plan/menu view into the write view with the appropriate focus.
     // - act:     volume (act) focus, scrolled to the start of the volume
     // - chapter: volume (act) focus, scrolled to that chapter
-    // - scene:   chapter focus, scrolled to that scene
+    // - continuation: volume (act) focus, scrolled to that continuation panel in its chapter
+    // - edits:   Agent edits to look at among the text around them: volume (act) focus, or the
+    //            whole book when that is shown, scrolled to the first edit still marked
     const navigateToWriteTarget = useCallback(
-        (
-            target:
-                | { kind: 'act'; actNumber: number }
-                | { kind: 'chapter'; chapterId: string }
-                | { kind: 'scene'; chapterId: string; sceneId: string }
-        ) => {
+        (target: WriteNavTarget) => {
             pendingWriteScrollTopRef.current = null
             setActiveTab('write')
             setFocusMode(false)
@@ -1022,27 +1103,54 @@ export default function EditorPage({ params }: EditorPageProps) {
 
             const chapter = chapters.find((c) => c.id === target.chapterId) ?? null
 
-            if (target.kind === 'chapter') {
+            if (target.kind === 'chapter' || target.kind === 'continuation') {
                 setViewFilter('act')
                 if (chapter) setSelectedActNumber(chapter.actNumber)
                 setSelectedChapterId(target.chapterId)
-                pendingManuscriptNavRef.current = { chapterId: target.chapterId, target: 'manuscript' }
+                pendingManuscriptNavRef.current = {
+                    chapterId: target.chapterId,
+                    ...(target.kind === 'continuation' ? { panelId: target.panelId } : {}),
+                    target: 'manuscript',
+                }
                 window.setTimeout(() => runPendingManuscriptNav(), 0)
                 return
             }
 
-            // scene -> chapter focus
-            setViewFilter('chapter')
-            if (chapter) setSelectedActNumber(chapter.actNumber)
+            // edits
+            if (viewFilter !== 'everything') {
+                setViewFilter('act')
+                if (chapter) setSelectedActNumber(chapter.actNumber)
+            }
             setSelectedChapterId(target.chapterId)
             pendingManuscriptNavRef.current = {
                 chapterId: target.chapterId,
-                sceneId: target.sceneId,
+                editIds: target.editIds,
                 target: 'manuscript',
             }
             window.setTimeout(() => runPendingManuscriptNav(), 0)
         },
-        [chapters, chaptersByAct, runPendingManuscriptNav]
+        [chapters, chaptersByAct, runPendingManuscriptNav, viewFilter]
+    )
+
+    // Go into a chapter's text once it is on the page: after a change of view it is rendered a moment later.
+    const jumpIntoChapter = useCallback((chapterId: string, source: OnwWriteJumpEventSource) => {
+        let attempts = 0
+        const tryDispatch = () => {
+            if (document.getElementById(`chapter-${chapterId}`)) {
+                dispatchWriteJump({ chapterId, source })
+                return
+            }
+            attempts += 1
+            if (attempts < 10) window.setTimeout(tryDispatch, 120)
+        }
+
+        window.setTimeout(tryDispatch, 0)
+    }, [])
+
+    // From the review and story-state pages: the chapter on its own.
+    const navigateToChapter = useCallback(
+        (chapterId: string) => navigateToManuscriptMention(chapterId),
+        [navigateToManuscriptMention]
     )
 
     const navigateToSnippet = useCallback((snippetId: string) => {
@@ -1101,7 +1209,6 @@ export default function EditorPage({ params }: EditorPageProps) {
         getDefaultChapterTitle,
         isDefaultChapterTitle,
         setChapters,
-        setChapterContents,
         setEmptyActs,
         setActsFromDb,
         setExpandedActs,
@@ -1152,7 +1259,7 @@ export default function EditorPage({ params }: EditorPageProps) {
         })
     }
 
-    if (!isHydrated || loading || !token || !viewStateReady) {
+    if (!editorReady) {
         return (
             <div className="min-h-dvh flex items-center justify-center">
                 <div className="text-lg">{tCommon('loading')}</div>
@@ -1164,16 +1271,18 @@ export default function EditorPage({ params }: EditorPageProps) {
         { id: 'menu', label: t('nav.menu'), icon: <ClipboardList className="h-4 w-4" /> },
         { id: 'write', label: t('nav.write'), icon: <Edit3 className="h-4 w-4" /> },
         { id: 'prompts', label: t('nav.prompts'), icon: <Sparkles className="h-4 w-4" /> },
-        { id: 'skills', label: t('nav.skills'), icon: <Sparkles className="h-4 w-4" /> },
+        { id: 'skills', label: t('nav.skills'), icon: <Puzzle className="h-4 w-4" /> },
         { id: 'agents', label: t('nav.agents'), icon: <Bot className="h-4 w-4" /> },
         { id: 'review', label: t('nav.review'), icon: <BookMarked className="h-4 w-4" /> },
         { id: 'storyState', label: t('nav.storyState'), icon: <Orbit className="h-4 w-4" /> },
     ]
 
+    // These tabs scroll their own two sides, so they take exactly the room there is.
+    const isLibraryTab = activeTab === 'prompts' || activeTab === 'skills' || activeTab === 'agents'
+    // Pages that are not for writing take the whole width: no side panels, no write tools.
     const isStandaloneTab = activeTab === 'menu'
-        || activeTab === 'prompts'
-        || activeTab === 'skills'
-        || activeTab === 'agents'
+        || isLibraryTab
+        || activeTab === 'review'
         || activeTab === 'storyState'
 
     const renderWriteChromeTools = () => !isStandaloneTab ? (
@@ -1478,17 +1587,10 @@ export default function EditorPage({ params }: EditorPageProps) {
 	                            setSidebarOpen(false)
 	                            setMobilePane('middle')
 	                        }}
-	                        onSidebarTabChange={(tab) => {
-                                setSidebarTab(tab)
-                                if (tab === 'chats') {
-                                    setRightSidebarOpen(true)
-                                    setInfoPanelActiveTab('chat')
-                                    setMobilePane('right')
-                                }
-                            }}
-                            onOpenCodex={() => {
+	                        onSidebarTabChange={setSidebarTab}
+                            onOpenAgent={() => {
                                 setRightSidebarOpen(true)
-                                setInfoPanelActiveTab('codex')
+                                setInfoPanelActiveTab('agent')
                                 setMobilePane('right')
                             }}
 	                        onToggleAct={toggleAct}
@@ -1498,20 +1600,7 @@ export default function EditorPage({ params }: EditorPageProps) {
                             setSelectedChapterId(chapter.id)
                             setMobilePane('middle')
                             handleActiveTabChange('write')
-
-                            const chapterId = chapter.id
-                            let attempts = 0
-                            const tryDispatch = () => {
-                                const el = document.getElementById(`chapter-${chapterId}`)
-                                if (el) {
-                                    dispatchWriteJump({ chapterId, source: 'sidebar' })
-                                    return
-                                }
-                                attempts += 1
-                                if (attempts < 10) window.setTimeout(tryDispatch, 120)
-                            }
-
-                            window.setTimeout(tryDispatch, 0)
+                            jumpIntoChapter(chapter.id, 'sidebar')
 	                        }}
 	                        onNavigateToManuscript={navigateToManuscriptMention}
 	                        onNavigateToSnippet={navigateToSnippet}
@@ -1552,12 +1641,35 @@ export default function EditorPage({ params }: EditorPageProps) {
 	                )}
 
 		                {/* Main Editor - Scrollable chapters view */}
-		                <div className={cn('flex-1 min-w-0 relative overflow-hidden', mobilePane !== 'middle' && 'max-md:hidden')}>
+                <div className={cn('flex-1 min-w-0 relative overflow-hidden flex flex-col', mobilePane !== 'middle' && 'max-md:hidden')}>
+                    {/* A row of its own above the scroll area, so it never covers the caret or a chapter scrolled to the top. */}
+                    {activeTab === 'write' && !focusMode && chapters.length > 0 && (
+                        <WriteContextBar
+                            className="max-md:hidden"
+                            scrollContainerRef={editorScrollRef}
+                            contentRef={editorScrollContentRef}
+                            chapters={chapters}
+                            actTitles={actTitles}
+                            viewFilter={viewFilter}
+                            selectedActNumber={selectedActNumber}
+                            selectedChapterId={selectedChapterId}
+                            getActDisplayIndex={getActDisplayIndex}
+                            getGlobalChapterIndex={getGlobalChapterIndex}
+                            isDefaultChapterTitle={isDefaultChapterTitle}
+                            onJumpToChapter={(chapterId) => {
+                                // A view of one chapter shows the chosen one in its place; the other views have it on the page.
+                                if (viewFilter === 'chapter') setSelectedChapterId(chapterId)
+                                jumpIntoChapter(chapterId, 'contextBar')
+                            }}
+                        />
+                    )}
+                    {/* The scroll area, and the scrollbar marks and review bar positioned over it. */}
+                    <div className="relative flex-1 min-h-0 overflow-hidden">
 		                    <main
 		                        ref={editorScrollRef}
 		                        className="absolute inset-0 overflow-auto bg-background onw-editor-scrollbar"
 		                    >
-		                        <div ref={editorScrollContentRef} className="min-h-full">
+		                        <div ref={editorScrollContentRef} className={cn('min-h-full', isLibraryTab && 'h-full')}>
 	                            {/* Menu View - Drag and drop reordering */}
 	                            {activeTab === 'menu' && novelId && (
 	                                <MiddlePanelMenu
@@ -1572,9 +1684,8 @@ export default function EditorPage({ params }: EditorPageProps) {
                                     onCreateAct={handleCreateAct}
                                     onDeleteChapter={handleDeleteChapter}
                                     onDeleteAct={handleDeleteAct}
-                                    getGlobalChapterIndex={getGlobalChapterIndex}
                                     getActDisplayTitle={getActDisplayTitle}
-                                    onScenesChange={handleScenesChange}
+                                    onChapterChange={handleChapterChange}
                                     onManageLabels={handleManageLabels}
                                     onNavigateToWrite={navigateToWriteTarget}
                                 />
@@ -1585,7 +1696,6 @@ export default function EditorPage({ params }: EditorPageProps) {
                                 <MiddlePanelWrite
                                     novelId={novelId ?? undefined}
                                     focusMode={focusMode}
-                                    stackInfoPanels={rightSidebarExpansionActive}
                                     viewFilter={viewFilter}
                                     selectedActNumber={selectedActNumber}
                                     selectedChapterId={selectedChapterId}
@@ -1605,8 +1715,8 @@ export default function EditorPage({ params }: EditorPageProps) {
                                     editingActSummaryNumber={editingActSummaryNumber}
                                     editingActSummary={editingActSummary}
                                     onExitFocusMode={() => setFocusMode(false)}
-                                    onOpenRightSidebar={() => setRightSidebarOpen(true)}
-                                    onScenesChange={handleScenesChange}
+                                    onOpenRightSidebar={openRightSidebar}
+                                    onChapterChange={handleChapterChange}
                                     onUpdateChapterTitle={handleUpdateChapterTitle}
                                     onUpdateActTitle={handleUpdateActTitle}
                                     onUpdateActSummary={handleUpdateActSummary}
@@ -1656,14 +1766,14 @@ export default function EditorPage({ params }: EditorPageProps) {
                                 <MiddlePanelReview
                                     novelId={novelId}
                                     chapters={chapters}
-                                    onNavigateToScene={(chapterId, sceneId) => navigateToWriteTarget({ kind: 'scene', chapterId, sceneId })}
+                                    onNavigateToChapter={navigateToChapter}
                                 />
                             )}
 
                             {activeTab === 'storyState' && novelId && (
                                 <MiddlePanelStoryState
                                     novelId={novelId}
-                                    onNavigateToScene={(chapterId, sceneId) => navigateToWriteTarget({ kind: 'scene', chapterId, sceneId })}
+                                    onNavigateToChapter={navigateToChapter}
                                 />
                             )}
                         </div>
@@ -1679,10 +1789,11 @@ export default function EditorPage({ params }: EditorPageProps) {
                     {activeTab === 'write' && novelId && (
                         <ManuscriptReviewToolbar
                             novelId={novelId}
-                            chapterOrder={chapters.map((chapter) => ({ id: chapter.id, actNumber: chapter.actNumber }))}
+                            chapterIds={chapterIds}
                             onNavigate={navigateToWriteTarget}
                         />
                     )}
+                    </div>
                 </div>
 
                 {/* Right Sidebar */}
@@ -1712,17 +1823,17 @@ export default function EditorPage({ params }: EditorPageProps) {
                 )}
             </div>
 
-            {novelId && novel?.codexPetEnabled && activeTab !== 'storyState' && (
+            {novelId && novel?.agentPetEnabled && activeTab !== 'storyState' && (
                 <div className="max-md:hidden">
-                    <CodexPet
+                    <AgentPet
                         novelId={novelId}
-                        petId={novel.codexPetId}
+                        petId={novel.agentPetId}
                         onOpenSession={() => {
                             handleActiveTabChange('write')
                             setFocusMode(false)
                             setRightSidebarOpen(true)
                             setMobilePane('right')
-                            setInfoPanelActiveTab('codex')
+                            setInfoPanelActiveTab('agent')
                         }}
                     />
                 </div>

@@ -4,18 +4,12 @@ export type NovelOutlineAct = {
     summary?: string | null
 }
 
-export type NovelOutlineScene = {
-    id: string
-    order: number
-    summary?: string | null
-}
-
 export type NovelOutlineChapter = {
     id: string
     title?: string | null
     actNumber: number
     order: number
-    scenes: NovelOutlineScene[]
+    summary?: string | null
 }
 
 export type NovelOutlineTexts = {
@@ -25,7 +19,6 @@ export type NovelOutlineTexts = {
 
 type NovelOutlinePosition = {
     chapterIndex: number
-    sceneIndex: number | null
     actNumber: number
 }
 
@@ -45,68 +38,25 @@ function formatActHeading(actNumber: number, title: string | null | undefined, l
     return trimmedTitle ? `Act ${actNumber}: ${trimmedTitle}` : `Act ${actNumber}`
 }
 
-function formatSceneHeading(chapterNumber: number, chapterTitle: string | null | undefined, sceneNumber: number, language?: string | null) {
+function formatChapterHeading(chapterNumber: number, chapterTitle: string | null | undefined, language?: string | null) {
     const trimmedTitle = normalizeText(chapterTitle)
     if (isChineseLanguage(language)) {
-        return trimmedTitle
-            ? `第 ${chapterNumber} 章 ${trimmedTitle} 场 ${sceneNumber}`
-            : `第 ${chapterNumber} 章 场 ${sceneNumber}`
+        return trimmedTitle ? `第 ${chapterNumber} 章 ${trimmedTitle}` : `第 ${chapterNumber} 章`
     }
-    return trimmedTitle
-        ? `Chapter ${chapterNumber} ${trimmedTitle} Scene ${sceneNumber}`
-        : `Chapter ${chapterNumber} Scene ${sceneNumber}`
+    return trimmedTitle ? `Chapter ${chapterNumber} ${trimmedTitle}` : `Chapter ${chapterNumber}`
 }
 
-function resolveCurrentPosition(params: {
-    chapters: NovelOutlineChapter[]
-    currentChapterId?: string | null
-    currentSceneId?: string | null
-}) {
-    const currentSceneId = normalizeText(params.currentSceneId)
-    const currentChapterId = normalizeText(params.currentChapterId)
-
-    if (currentSceneId) {
-        for (const [chapterIndex, chapter] of params.chapters.entries()) {
-            const sceneIndex = chapter.scenes.findIndex((scene) => scene.id === currentSceneId)
-            if (sceneIndex < 0) continue
-            return {
-                chapterIndex,
-                sceneIndex,
-                actNumber: chapter.actNumber,
-            } satisfies NovelOutlinePosition
-        }
-    }
-
-    if (currentChapterId) {
-        const chapterIndex = params.chapters.findIndex((chapter) => chapter.id === currentChapterId)
-        if (chapterIndex >= 0) {
-            return {
-                chapterIndex,
-                sceneIndex: null,
-                actNumber: params.chapters[chapterIndex].actNumber,
-            } satisfies NovelOutlinePosition
-        }
-    }
-
-    return null
+function resolveCurrentPosition(chapters: NovelOutlineChapter[], currentChapterId: string | null | undefined) {
+    const chapterId = normalizeText(currentChapterId)
+    if (!chapterId) return null
+    const chapterIndex = chapters.findIndex((chapter) => chapter.id === chapterId)
+    if (chapterIndex < 0) return null
+    return { chapterIndex, actNumber: chapters[chapterIndex].actNumber } satisfies NovelOutlinePosition
 }
 
 function shouldIncludeActStorySoFar(actNumber: number, currentPosition: NovelOutlinePosition | null) {
     if (!currentPosition) return true
     return actNumber < currentPosition.actNumber
-}
-
-function shouldIncludeSceneStorySoFar(params: {
-    chapterIndex: number
-    sceneIndex: number
-    currentPosition: NovelOutlinePosition | null
-}) {
-    const { chapterIndex, sceneIndex, currentPosition } = params
-    if (!currentPosition) return true
-    if (chapterIndex < currentPosition.chapterIndex) return true
-    if (chapterIndex > currentPosition.chapterIndex) return false
-    if (currentPosition.sceneIndex == null) return false
-    return sceneIndex < currentPosition.sceneIndex
 }
 
 function buildOutlineBlock(heading: string, summary?: string | null) {
@@ -120,26 +70,21 @@ function buildOutlineBlock(heading: string, summary?: string | null) {
 export function buildNovelOutlineTexts(params: {
     acts?: NovelOutlineAct[] | null
     chapters?: NovelOutlineChapter[] | null
+    /** Where the story so far ends: it holds the chapters before this one. */
     currentChapterId?: string | null
-    currentSceneId?: string | null
     language?: string | null
-    // When an act (volume) has a non-empty summary, drop its chapter/scene summaries from that
-    // act so the volume summary stands in for them. Acts without a summary still list their
-    // chapters. Defaults to on. Only collapses where the act summary is actually rendered, so the
-    // current act in `storysofar` (whose summary is withheld) keeps its per-scene progress.
+    // When an act (volume) has a non-empty summary, drop its chapter summaries from that act so
+    // the volume summary stands in for them. Acts without a summary still list their chapters.
+    // Defaults to on. Only collapses where the act summary is actually rendered, so the current
+    // act in `storysofar` (whose summary is withheld) keeps its per-chapter progress.
     collapseChaptersWhenActSummary?: boolean
 }): NovelOutlineTexts {
     const collapseChaptersWhenActSummary = params.collapseChaptersWhenActSummary ?? true
-    const sortedChapters = [...(params.chapters ?? [])]
-        .map((chapter) => ({
-            ...chapter,
-            scenes: [...(chapter.scenes ?? [])].sort((left, right) => left.order - right.order),
-        }))
-        .sort((left, right) => {
-            if (left.actNumber !== right.actNumber) return left.actNumber - right.actNumber
-            if (left.order !== right.order) return left.order - right.order
-            return left.id.localeCompare(right.id)
-        })
+    const sortedChapters = [...(params.chapters ?? [])].sort((left, right) => {
+        if (left.actNumber !== right.actNumber) return left.actNumber - right.actNumber
+        if (left.order !== right.order) return left.order - right.order
+        return left.id.localeCompare(right.id)
+    })
 
     const actByNumber = new Map<number, NovelOutlineAct>()
     for (const act of params.acts ?? []) {
@@ -147,16 +92,7 @@ export function buildNovelOutlineTexts(params: {
         actByNumber.set(act.number, act)
     }
 
-    const chapterNumbersById = new Map<string, number>()
-    sortedChapters.forEach((chapter, index) => {
-        chapterNumbersById.set(chapter.id, index + 1)
-    })
-
-    const currentPosition = resolveCurrentPosition({
-        chapters: sortedChapters,
-        currentChapterId: params.currentChapterId,
-        currentSceneId: params.currentSceneId,
-    })
+    const currentPosition = resolveCurrentPosition(sortedChapters, params.currentChapterId)
 
     const actNumbers = [...new Set([...actByNumber.keys(), ...sortedChapters.map((chapter) => chapter.actNumber)])].sort((a, b) => a - b)
     const fullSections: string[] = []
@@ -166,7 +102,6 @@ export function buildNovelOutlineTexts(params: {
         const act = actByNumber.get(actNumber) ?? null
         const actSummary = normalizeText(act?.summary)
         const actHeading = formatActHeading(actNumber, act?.title, params.language)
-        const actChapters = sortedChapters.filter((chapter) => chapter.actNumber === actNumber)
 
         const actSummaryInStorySoFar = shouldIncludeActStorySoFar(actNumber, currentPosition) ? actSummary : ''
 
@@ -176,32 +111,18 @@ export function buildNovelOutlineTexts(params: {
         const collapseFullChapters = collapseChaptersWhenActSummary && actSummary.length > 0
         const collapseStorySoFarChapters = collapseChaptersWhenActSummary && actSummaryInStorySoFar.length > 0
 
-        actChapters.forEach((chapter, chapterIndexWithinAct) => {
-            if (collapseFullChapters && collapseStorySoFarChapters) return
+        sortedChapters.forEach((chapter, chapterIndex) => {
+            if (chapter.actNumber !== actNumber) return
+            const chapterSummary = normalizeText(chapter.summary)
+            if (!chapterSummary) return
 
-            const chapterIndex = sortedChapters.findIndex((item) => item.id === chapter.id)
-            const chapterNumber = chapterNumbersById.get(chapter.id) ?? chapterIndexWithinAct + 1
-
-            chapter.scenes.forEach((scene, sceneIndex) => {
-                const sceneSummary = normalizeText(scene.summary)
-                if (!sceneSummary) return
-
-                const sceneHeading = formatSceneHeading(chapterNumber, chapter.title, sceneIndex + 1, params.language)
-                if (!collapseFullChapters) {
-                    fullBlocks.push(buildOutlineBlock(sceneHeading, sceneSummary))
-                }
-
-                if (
-                    !collapseStorySoFarChapters &&
-                    shouldIncludeSceneStorySoFar({
-                        chapterIndex,
-                        sceneIndex,
-                        currentPosition,
-                    })
-                ) {
-                    storySoFarBlocks.push(buildOutlineBlock(sceneHeading, sceneSummary))
-                }
-            })
+            const chapterHeading = formatChapterHeading(chapterIndex + 1, chapter.title, params.language)
+            if (!collapseFullChapters) {
+                fullBlocks.push(buildOutlineBlock(chapterHeading, chapterSummary))
+            }
+            if (!collapseStorySoFarChapters && (!currentPosition || chapterIndex < currentPosition.chapterIndex)) {
+                storySoFarBlocks.push(buildOutlineBlock(chapterHeading, chapterSummary))
+            }
         })
 
         const fullSection = fullBlocks.filter(Boolean).join('\n\n').trim()

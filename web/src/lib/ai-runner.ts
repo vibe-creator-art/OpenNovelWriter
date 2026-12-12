@@ -1,38 +1,35 @@
-import type { ModelAssignment, ModelGroup } from '@/lib/ai-store'
 import { ApiError } from '@/lib/api'
-import { getResetAssignmentHealth } from '@/lib/ai-group-config'
-import { useAiRuntimeStore } from '@/lib/ai-runtime-store'
 import { useAiRunUiStore } from '@/lib/ai-run-ui-store'
+import type { ModelOption } from '@/lib/model-refs'
 import { useAuthStore } from '@/lib/store'
 
 export type RunChatMessage = {
     role: 'system' | 'user' | 'assistant'
     content: string
-    /** Managed image URLs attached to a user message; the server inlines the bytes. */
-    images?: string[]
-}
-
-type RunModelInput = {
-    sessionId: string
-    system?: string
-    temperature?: number
-    maxTokens?: number
-    messages?: RunChatMessage[]
-    prompt?: string
 }
 
 export type ModelTokenUsage = {
-    inputTokens?: number
-    outputTokens?: number
-    totalTokens?: number
+    inputTokens: number
+    outputTokens: number
+    totalTokens: number
 }
 
-export function isAssignmentAvailable(assignment: Pick<ModelAssignment, 'manuallyDisabled' | 'ignoredUntil'>, nowMs = Date.now()) {
-    if (assignment.manuallyDisabled) return false
-    if (!assignment.ignoredUntil) return true
-    const ignoredUntilMs = new Date(assignment.ignoredUntil).getTime()
-    if (Number.isNaN(ignoredUntilMs)) return true
-    return ignoredUntilMs <= nowMs
+export type ModelRunResult = {
+    text: string
+    reasoningText?: string
+    usage?: ModelTokenUsage
+}
+
+type RunEvent =
+    | { type: 'text_delta'; delta: string }
+    | { type: 'reasoning_delta'; delta: string }
+    | { type: 'end'; text?: string; reasoningText?: string; usage?: ModelTokenUsage }
+    | { type: 'error'; code?: string; message?: string }
+
+type RunCallbacks = {
+    signal?: AbortSignal
+    onTextDelta?: (delta: string) => Promise<void> | void
+    onReasoningDelta?: (delta: string) => Promise<void> | void
 }
 
 function isAbortError(error: unknown) {
@@ -42,48 +39,24 @@ function isAbortError(error: unknown) {
     )
 }
 
-function getEffectiveAssignments(group: ModelGroup): ModelAssignment[] {
-    const overridesById = useAiRuntimeStore.getState().assignmentOverridesById
-    return (group.assignments ?? []).map((assignment) => ({
-        ...assignment,
-        ...(overridesById[assignment.id] ?? {}),
-    }))
-}
-
-export function getAvailableModelAssignments(group: ModelGroup, nowMs = Date.now()) {
-    return getEffectiveAssignments(group).filter((assignment) => isAssignmentAvailable(assignment, nowMs))
-}
-
-async function runModelGroupStream(
-    data: {
-        groupId: string
-        sessionId: string
-        preferredAssignmentId?: string | null
-        system?: string
-        temperature?: number
-        maxTokens?: number
-        messages?: RunChatMessage[]
-        prompt?: string
-    },
-    options?: {
-        signal?: AbortSignal
-        onTextDelta?: (delta: string) => Promise<void> | void
-        onReasoningDelta?: (delta: string) => Promise<void> | void
-    }
-) {
+/** POST /api/ai/run and read its NDJSON reply. */
+async function streamRun(
+    body: { connectionId: string; modelId: string; sessionId: string; messages: RunChatMessage[] },
+    callbacks: RunCallbacks
+): Promise<ModelRunResult> {
     const token = useAuthStore.getState().token
     if (!token) {
         throw new ApiError(401, 'Not authenticated - no token available')
     }
 
-    const response = await fetch('/api/ai/run-group', {
+    const response = await fetch('/api/ai/run', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(data),
-        signal: options?.signal,
+        body: JSON.stringify(body),
+        signal: callbacks.signal,
     })
 
     if (!response.ok) {
@@ -92,33 +65,28 @@ async function runModelGroupStream(
     }
 
     const reader = response.body?.getReader()
-    if (!reader) return { text: '', reasoningText: undefined }
+    if (!reader) return { text: '' }
 
     const decoder = new TextDecoder()
     let buffer = ''
     let text = ''
     let reasoningText = ''
-    let usedAssignment: ModelAssignment | undefined
     let usage: ModelTokenUsage | undefined
 
     const consumeLine = async (line: string) => {
         const trimmed = line.trim()
         if (!trimmed) return
-        const event = JSON.parse(trimmed) as
-            | { type: 'text_delta'; delta: string }
-            | { type: 'reasoning_delta'; delta: string }
-            | { type: 'end'; text?: string; reasoningText?: string; usage?: ModelTokenUsage; usedAssignment?: ModelAssignment }
-            | { type: 'error'; error?: { message?: string } }
+        const event = JSON.parse(trimmed) as RunEvent
 
         if (event.type === 'text_delta') {
             text += event.delta
-            await options?.onTextDelta?.(event.delta)
+            await callbacks.onTextDelta?.(event.delta)
             return
         }
 
         if (event.type === 'reasoning_delta') {
             reasoningText += event.delta
-            await options?.onReasoningDelta?.(event.delta)
+            await callbacks.onReasoningDelta?.(event.delta)
             return
         }
 
@@ -126,12 +94,11 @@ async function runModelGroupStream(
             text = event.text ?? text
             reasoningText = event.reasoningText ?? reasoningText
             usage = event.usage
-            usedAssignment = event.usedAssignment
             return
         }
 
         if (event.type === 'error') {
-            throw new Error(event.error?.message || 'Failed to run model.')
+            throw new Error(event.message || 'Failed to run model.')
         }
     }
 
@@ -156,127 +123,29 @@ async function runModelGroupStream(
         reader.releaseLock()
     }
 
-    return { text, reasoningText: reasoningText.trim() ? reasoningText : undefined, usage, usedAssignment }
+    return { text, reasoningText: reasoningText.trim() ? reasoningText : undefined, usage }
 }
 
-const RR_LAST_USED_PREFIX = 'onw.ai.round_robin.last_used.'
-
-function safeGetLocalStorage(key: string): string | null {
-    if (typeof window === 'undefined') return null
+/**
+ * Run one model once on `messages`, streaming its reply into the callbacks. A failure other than
+ * an abort also opens the global failure dialog (ai-run-ui), then rethrows.
+ */
+export async function runModel(
+    options: RunCallbacks & {
+        model: Pick<ModelOption, 'connectionId' | 'modelId' | 'name' | 'connectionName'>
+        /** Stable per conversation or panel; OpenCode routes a conversation's requests by it. */
+        sessionId: string
+        messages: RunChatMessage[]
+    }
+): Promise<ModelRunResult> {
+    const { model, sessionId, messages, ...callbacks } = options
     try {
-        return window.localStorage.getItem(key)
-    } catch {
-        return null
-    }
-}
-
-function safeSetLocalStorage(key: string, value: string) {
-    if (typeof window === 'undefined') return
-    try {
-        window.localStorage.setItem(key, value)
-    } catch {
-        // Ignore unavailable storage.
-    }
-}
-
-function getRoundRobinStartIndex(groupId: string, available: ModelAssignment[]) {
-    if (available.length === 0) return 0
-    const lastUsedId = safeGetLocalStorage(`${RR_LAST_USED_PREFIX}${groupId}`) ?? ''
-    if (!lastUsedId) return 0
-    const index = available.findIndex((assignment) => assignment.id === lastUsedId)
-    if (index < 0) return 0
-    return (index + 1) % available.length
-}
-
-function setRoundRobinLastUsed(groupId: string, assignmentId: string) {
-    safeSetLocalStorage(`${RR_LAST_USED_PREFIX}${groupId}`, assignmentId)
-}
-
-function hideFallbackToast() {
-    useAiRunUiStore.getState().hideToast()
-}
-
-function showFatalDialog(params: { title: string; description: string }) {
-    useAiRunUiStore.getState().showFatal(params.title, params.description)
-}
-
-export async function runModelGroupWithFallback(options: {
-    group: ModelGroup
-    input: RunModelInput
-    preferredAssignmentId?: string | null
-    signal?: AbortSignal
-    ui?: { enabled?: boolean }
-    onTextDelta?: (delta: string) => Promise<void> | void
-    onReasoningDelta?: (delta: string) => Promise<void> | void
-}): Promise<{ text: string; reasoningText?: string; usage?: ModelTokenUsage; usedAssignment: ModelAssignment }> {
-    const uiEnabled = options.ui?.enabled !== false
-    const nowMs = Date.now()
-    const available = getAvailableModelAssignments(options.group, nowMs)
-
-    if (available.length === 0) {
-        if (uiEnabled) {
-            hideFallbackToast()
-            showFatalDialog({
-                title: '模型调用失败',
-                description: `模型组「${options.group.name}」的所有 provider 全部不可用。请使用其他模型组，或在设置中手动启用已禁用的 provider。`,
-            })
-        }
-        throw new Error('No available model assignment.')
-    }
-
-    const preferred = (options.preferredAssignmentId ?? '').trim()
-    const strategy = options.group.settings?.strategy ?? 'priority'
-
-    let startIndex = 0
-    if (preferred) {
-        const index = available.findIndex((assignment) => assignment.id === preferred)
-        if (index >= 0) startIndex = index
-        else if (strategy === 'round-robin') startIndex = getRoundRobinStartIndex(options.group.id, available)
-    } else if (strategy === 'round-robin') {
-        startIndex = getRoundRobinStartIndex(options.group.id, available)
-    }
-
-    const attemptOrder = [...available.slice(startIndex), ...available.slice(0, startIndex)]
-    try {
-        const result = await runModelGroupStream(
-            {
-                groupId: options.group.id,
-                sessionId: options.input.sessionId,
-                preferredAssignmentId: attemptOrder[0]?.id ?? null,
-                system: options.input.system,
-                temperature: options.input.temperature,
-                maxTokens: options.input.maxTokens,
-                messages: options.input.messages,
-                prompt: options.input.prompt,
-            },
-            {
-                signal: options.signal,
-                onTextDelta: options.onTextDelta,
-                onReasoningDelta: options.onReasoningDelta,
-            }
-        )
-        const usedAssignment = result.usedAssignment ?? attemptOrder[0]
-        if (strategy === 'round-robin' && usedAssignment?.id) {
-            setRoundRobinLastUsed(options.group.id, usedAssignment.id)
-        }
-        if (usedAssignment && (usedAssignment.failureCount !== 0 || usedAssignment.ignoredUntil)) {
-            const updates = getResetAssignmentHealth()
-            useAiRuntimeStore.getState().applyAssignmentOverride(usedAssignment.id, updates)
-        }
-        if (uiEnabled) hideFallbackToast()
-        return { text: result.text, reasoningText: result.reasoningText, usage: result.usage, usedAssignment }
+        return await streamRun({ connectionId: model.connectionId, modelId: model.modelId, sessionId, messages }, callbacks)
     } catch (error) {
-        if (isAbortError(error)) {
-            if (uiEnabled) hideFallbackToast()
-            throw error
-        }
-        if (uiEnabled) {
-            hideFallbackToast()
-            showFatalDialog({
-                title: '模型调用失败',
-                description:
-                    `模型组「${options.group.name}」调用失败。请使用其他模型组，或在设置中检查 provider。` +
-                    (error instanceof Error ? `\n\n错误：${error.message}` : ''),
+        if (!isAbortError(error)) {
+            useAiRunUiStore.getState().showFailure({
+                model: { name: model.name, connectionName: model.connectionName },
+                message: error instanceof Error ? error.message : String(error),
             })
         }
         throw error

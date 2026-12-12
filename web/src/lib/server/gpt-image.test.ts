@@ -7,7 +7,9 @@ import path from 'node:path'
 import { test } from 'node:test'
 
 import {
-    generateCodexImageArtifactsWithProvider,
+    createApiImageBackend,
+    generateImageArtifacts,
+    type ImageBackend,
     normalizeGptImageBatch,
     normalizeGptImageDirect,
     validateGptImageSize,
@@ -125,17 +127,18 @@ test('calls generation and edit endpoints and writes reusable image artifacts', 
         })
         const address = server.address() as AddressInfo
         process.env.OPENNOVELWRITER_DATA_DIR = dataDir
-        const provider = {
+        const backend = createApiImageBackend({
             apiKey: 'test-image-key',
             baseUrl: `http://127.0.0.1:${address.port}`,
             modelId: 'upstream-image-model',
-        }
+        })
+        const generate = async (input: Parameters<typeof generateImageArtifacts>[0]) => (await generateImageArtifacts(input, backend)).result
 
-        const artifactsRoot = path.join(dataDir, 'codex', 'sessions', 'owner-1', 'session-1', 'artifacts')
+        const artifactsRoot = path.join(dataDir, 'agent', 'sessions', 'owner-1', 'session-1', 'artifacts')
         await fs.mkdir(path.join(artifactsRoot, 'image-inputs'), { recursive: true })
         await fs.writeFile(path.join(artifactsRoot, 'image-inputs', 'source.png'), Buffer.from('source-image'))
 
-        const generated = await generateCodexImageArtifactsWithProvider({
+        const generated = await generate({
             ownerId: 'owner-1',
             sessionId: 'session-1',
             directoryPath: path.join(artifactsRoot, 'images', 'cover'),
@@ -145,8 +148,8 @@ test('calls generation and edit endpoints and writes reusable image artifacts', 
                 label: 'Cover',
                 prompt: 'A storm over an ancient city.',
             }),
-        }, provider)
-        const edited = await generateCodexImageArtifactsWithProvider({
+        })
+        const edited = await generate({
             ownerId: 'owner-1',
             sessionId: 'session-1',
             directoryPath: path.join(artifactsRoot, 'images', 'cover-edit'),
@@ -160,7 +163,7 @@ test('calls generation and edit endpoints and writes reusable image artifacts', 
                 background: 'transparent',
                 inputFidelity: 'high',
             }),
-        }, provider)
+        })
 
         assert.equal(generated.suggestedLink, '[Cover draft](image:images/cover/manifest.json)')
         assert.equal(generated.items[0].ref, 'image:images/cover/manifest.json#cover')
@@ -204,7 +207,7 @@ test('calls generation and edit endpoints and writes reusable image artifacts', 
             [{ imageUrl: 'https://example.com/source.png' }, { fileId: 'file-source' }],
             [{ path: 'image-inputs/source.png' }, { imageUrl: dataUrl }],
         ].entries()) {
-            await generateCodexImageArtifactsWithProvider({
+            await generate({
                 ownerId: 'owner-1',
                 sessionId: 'session-1',
                 directoryPath: path.join(artifactsRoot, 'images', `remote-${index}`),
@@ -218,7 +221,7 @@ test('calls generation and edit endpoints and writes reusable image artifacts', 
                     outputFormat: 'webp',
                     outputCompression: 80,
                 }),
-            }, provider)
+            })
             const request = requests[index + 2]
             assert.equal(request.url, '/images/edits')
             assert.equal(request.authorization, 'Bearer test-image-key')
@@ -246,6 +249,61 @@ test('calls generation and edit endpoints and writes reusable image artifacts', 
         assert.equal(requests.length, 4)
     } finally {
         await new Promise<void>((resolve) => server.close(() => resolve()))
+        if (previousDataDir === undefined) delete process.env.OPENNOVELWRITER_DATA_DIR
+        else process.env.OPENNOVELWRITER_DATA_DIR = previousDataDir
+        await fs.rm(dataDir, { recursive: true, force: true })
+    }
+})
+
+test('a batch keeps the images that worked when some items fail', async () => {
+    const previousDataDir = process.env.OPENNOVELWRITER_DATA_DIR
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'onw-gpt-image-'))
+    process.env.OPENNOVELWRITER_DATA_DIR = dataDir
+    const requested: string[] = []
+    const backend: ImageBackend = {
+        kind: 'api',
+        model: 'fake',
+        async request(job) {
+            requested.push(job.id)
+            if (job.id === 'waving' || job.id.startsWith('bad')) throw new Error(`refused ${job.id}`)
+            return [{ bytes: Buffer.from(job.id), revisedPrompt: null, quality: null }]
+        },
+    }
+    try {
+        const artifactsRoot = path.join(dataDir, 'agent', 'sessions', 'owner-1', 'session-1', 'artifacts')
+        await fs.mkdir(artifactsRoot, { recursive: true })
+        const batch = (ids: string[]) => normalizeGptImageBatch({ title: 'Rows', items: ids.map((id) => ({ id, prompt: `row ${id}` })) })
+
+        const { result } = await generateImageArtifacts({
+            ownerId: 'owner-1',
+            sessionId: 'session-1',
+            directoryPath: path.join(artifactsRoot, 'pet', 'rows'),
+            batch: batch(['idle', 'waving', 'review']),
+        }, backend)
+        assert.deepEqual(requested, ['idle', 'waving', 'review'])
+        assert.deepEqual(result.items.map((item) => item.id), ['idle', 'review'])
+        assert.deepEqual(result.failed, [{ id: 'waving', label: 'waving', error: 'refused waving' }])
+        assert.ok(result.notes.some((note) => /1 of 3 items failed/.test(note)))
+        assert.deepEqual((await fs.readdir(path.join(artifactsRoot, 'pet', 'rows'))).sort(), ['idle.png', 'manifest.json', 'review.png'])
+
+        await assert.rejects(generateImageArtifacts({
+            ownerId: 'owner-1',
+            sessionId: 'session-1',
+            directoryPath: path.join(artifactsRoot, 'pet', 'all-bad'),
+            batch: batch(['bad-1', 'bad-2']),
+        }, backend), /Every image in the batch failed. First error \(bad-1\): refused bad-1/)
+        await assert.rejects(fs.access(path.join(artifactsRoot, 'pet', 'all-bad')))
+
+        requested.length = 0
+        await assert.rejects(generateImageArtifacts({
+            ownerId: 'owner-1',
+            sessionId: 'session-1',
+            directoryPath: path.join(artifactsRoot, 'pet', 'missing-input'),
+            batch: normalizeGptImageBatch({ items: [{ id: 'one', prompt: 'a' }, { id: 'two', prompt: 'b', images: ['nowhere.png'] }] }),
+        }, backend))
+        assert.deepEqual(requested, [], 'inputs are checked before anything is generated')
+        assert.deepEqual((await fs.readdir(path.join(artifactsRoot, 'pet'))).sort(), ['rows'])
+    } finally {
         if (previousDataDir === undefined) delete process.env.OPENNOVELWRITER_DATA_DIR
         else process.env.OPENNOVELWRITER_DATA_DIR = previousDataDir
         await fs.rm(dataDir, { recursive: true, force: true })

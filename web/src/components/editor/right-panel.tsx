@@ -5,17 +5,13 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import {
     Bot,
-    Eye,
     FolderOpen,
-    MessageSquare,
     PanelRightClose,
     Waypoints,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { useInfoPanelStore } from '@/components/editor/info-panel-store'
-import { RightPanelPreview } from '@/components/editor/right-panel-preview'
-import { RightPanelChat } from '@/components/editor/right-panel-chat'
-import { RightPanelCodex } from '@/components/editor/right-panel-codex'
+import { RightPanelAgent } from '@/components/editor/right-panel-agent'
 import { RightPanelMaterials } from '@/components/editor/right-panel-materials'
 import { RightPanelStoryState } from '@/components/editor/right-panel-story-state'
 import { type WriteNavTarget } from '@/components/editor/plan-view'
@@ -46,7 +42,6 @@ export function RightPanel({
     const activeTab = useInfoPanelStore((s) => s.activeTab)
     const setActiveTab = useInfoPanelStore((s) => s.setActiveTab)
     const isCompact = width < 260
-    const [chatTweakOpen, setChatTweakOpen] = useState(false)
 
     const handleStartResize = (e: React.MouseEvent) => {
         e.preventDefault()
@@ -105,48 +100,20 @@ export function RightPanel({
 	                style={{ width: expanded ? 520 + 256 : width }}
 	            >
 	                <div className="border-b">
-	                    <div className="grid grid-cols-4">
-                        <Button
-                            variant="ghost"
-                            size="sm"
-	                            className={cn(
-	                                'w-full rounded-none text-xs gap-1 px-1 border-b-2',
-	                                activeTab === 'preview' ? 'border-primary' : 'border-transparent'
-	                            )}
-	                            onClick={() => setActiveTab('preview')}
-	                            title={t('infoPanel.tabs.preview')}
-	                        >
-	                            <Eye className="h-4 w-4" />
-	                            {!isCompact && <span className="truncate">{t('infoPanel.tabs.preview')}</span>}
-	                        </Button>
-
+	                    <div className="grid grid-cols-[repeat(3,minmax(0,1fr))_2rem]">
 	                        <Button
 	                            variant="ghost"
 	                            size="sm"
 	                            className={cn(
 	                                'w-full rounded-none text-xs gap-1 px-1 border-b-2',
-	                                activeTab === 'codex' ? 'border-primary' : 'border-transparent'
+	                                activeTab === 'agent' ? 'border-primary' : 'border-transparent'
 	                            )}
-	                            onClick={() => setActiveTab('codex')}
-	                            title={t('infoPanel.tabs.codex')}
+	                            onClick={() => setActiveTab('agent')}
+	                            title={t('infoPanel.tabs.agent')}
 	                        >
 	                            <Bot className="h-4 w-4" />
-	                            {!isCompact && <span className="truncate">{t('infoPanel.tabs.codex')}</span>}
+	                            {!isCompact && <span className="truncate">{t('infoPanel.tabs.agent')}</span>}
 	                        </Button>
-
-	                        <Button
-	                            variant="ghost"
-	                            size="sm"
-	                            className={cn(
-	                                'w-full rounded-none text-xs gap-1 px-1 border-b-2',
-	                                activeTab === 'chat' ? 'border-primary' : 'border-transparent'
-	                            )}
-	                            onClick={() => setActiveTab('chat')}
-	                            title={t('infoPanel.tabs.chat')}
-	                        >
-	                            <MessageSquare className="h-4 w-4" />
-	                            {!isCompact && <span className="truncate">{t('infoPanel.tabs.chat')}</span>}
-                        </Button>
 
 	                        <Button
 	                            variant="ghost"
@@ -164,19 +131,6 @@ export function RightPanel({
 
 	                        <Button
 	                            variant="ghost"
-	                            size="icon-sm"
-	                            className="w-full rounded-none"
-	                            onClick={onClose}
-	                            title={t('infoPanel.hide')}
-	                            aria-label={t('infoPanel.hide')}
-	                        >
-	                            <PanelRightClose className="h-4 w-4" />
-	                        </Button>
-
-	                        <div className="h-8 w-full" />
-	                        <div className="h-8 w-full" />
-	                        <Button
-	                            variant="ghost"
 	                            size="sm"
 	                            className={cn(
 	                                'h-8 w-full rounded-none text-xs gap-1 px-1 border-b-2',
@@ -188,23 +142,29 @@ export function RightPanel({
 	                            <Waypoints className="h-4 w-4" />
 	                            {!isCompact && <span className="truncate">{t('infoPanel.tabs.storyState')}</span>}
 	                        </Button>
+
+	                        <Button
+	                            variant="ghost"
+	                            size="icon-sm"
+	                            className="w-full rounded-none"
+	                            onClick={onClose}
+	                            title={t('infoPanel.hide')}
+	                            aria-label={t('infoPanel.hide')}
+	                        >
+	                            <PanelRightClose className="h-4 w-4" />
+	                        </Button>
 	                    </div>
                 </div>
 
                 <div className="flex-1 min-h-0 overflow-hidden">
-                    {activeTab === 'preview' ? (
-                        <RightPanelPreview />
-                    ) : activeTab === 'codex' ? (
-                        <RightPanelCodex novelId={novelId} onNavigateToWrite={onNavigateToWrite} />
+                    {activeTab === 'agent' ? (
+                        <RightPanelAgent novelId={novelId} onNavigateToWrite={onNavigateToWrite} />
                     ) : activeTab === 'materials' ? (
                         <RightPanelMaterials novelId={novelId} />
-                    ) : activeTab === 'storyState' ? (
-                        <RightPanelStoryState novelId={novelId} />
                     ) : (
-                        <RightPanelChat
+                        <RightPanelStoryState
                             novelId={novelId}
-                            tweakOpen={chatTweakOpen}
-                            onTweakOpenChange={setChatTweakOpen}
+                            onNavigateToChapter={onNavigateToWrite ? (chapterId) => onNavigateToWrite({ kind: 'chapter', chapterId }) : undefined}
                         />
                     )}
                 </div>

@@ -2,22 +2,24 @@
 
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import type { ModelGroup, ModelSet } from '@/lib/ai-store'
 import type { PromptInputDefinition } from '@/lib/prompt-inputs'
-import { promptApi, type Prompt } from '@/lib/api'
+import { promptApi, type ModelSet, type Prompt } from '@/lib/api'
 import type { PromptCategory, PromptMessage } from '@/lib/prompts'
 import type { DragEndEvent } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
 import {
-    attachModelGroupSelection,
+    attachModelRefSelection,
     attachModelSetSelection,
-    buildModelSetGroupIdsById,
-    detachModelGroupSelection,
+    buildModelSetMembersById,
+    detachModelRefSelection,
     detachModelSetSelection,
-    getLlmBindableModelSetIds,
-    setPrimaryModelGroupSelection,
+    setPrimaryModelRefSelection,
     syncModelBindingSelection,
+    type ModelBindingResult,
+    type ModelBindingSelection,
+    type ModelSetMembersById,
 } from '@/lib/model-bindings'
+import { modelRefKey, normalizeModelRefs, type ModelRef } from '@/lib/model-refs'
 
 import {
     HISTORY_CATEGORIES,
@@ -34,11 +36,28 @@ function toPromptNameKey(name: string) {
     return name.trim().toLocaleLowerCase()
 }
 
+// Compared by key, so a reply that lists the fields in another order is not a change.
+function toModelRefsJson(refs: readonly ModelRef[] | null | undefined) {
+    return JSON.stringify((refs ?? []).map(modelRefKey))
+}
+
+/** Runs one binding edit per item, each on the result of the one before. */
+function applyEach<T>(
+    selection: ModelBindingSelection,
+    items: readonly T[],
+    edit: (selection: ModelBindingSelection, item: T) => ModelBindingResult
+): ModelBindingResult {
+    let result: ModelBindingResult = { modelRefs: selection.modelRefs ?? [], modelSetIds: selection.modelSetIds ?? [], changed: false }
+    for (const item of items) {
+        const next = edit(result, item)
+        if (next.changed) result = next
+    }
+    return result
+}
+
 export function usePromptDraftManager(params: {
     prompts: Prompt[]
-    modelGroups: ModelGroup[]
     modelSets: ModelSet[]
-    modelGroupsLoading: boolean
     modelSetsLoading: boolean
     selectedPromptId: string | null
     setPrompts: React.Dispatch<React.SetStateAction<Prompt[]>>
@@ -49,7 +68,7 @@ export function usePromptDraftManager(params: {
     readOnly: boolean
     t: PromptTranslateFn
 }) {
-    const { prompts, modelGroups, modelSets, modelGroupsLoading, modelSetsLoading, selectedPromptId, setPrompts, setError, setActiveCategory, setEditorTab, onPromptChanged, readOnly, t } = params
+    const { prompts, modelSets, modelSetsLoading, selectedPromptId, setPrompts, setError, setActiveCategory, setEditorTab, onPromptChanged, readOnly, t } = params
 
     const [draft, setDraft] = useState<PromptDraft | null>(null)
     const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
@@ -63,7 +82,7 @@ export function usePromptDraftManager(params: {
         category: string
         messagesJson: string
         inputsJson: string
-        modelGroupIdsJson: string
+        modelRefsJson: string
         modelSetIdsJson: string
         agentCallMode: Prompt['agentCallMode']
         isNsfw: boolean
@@ -72,57 +91,44 @@ export function usePromptDraftManager(params: {
     const saveRequestIdRef = useRef(0)
     const bindingSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const bindingSaveRequestIdRef = useRef(0)
-    const allowedGroupIds = useMemo(
-        () => new Set(modelGroups.map((group) => group.id)),
-        [modelGroups]
-    )
-    const modelSetGroupIdsById = useMemo(
-        () => buildModelSetGroupIdsById(modelSets, allowedGroupIds),
-        [allowedGroupIds, modelSets]
-    )
-    const allowedSetIds = useMemo(
-        () => getLlmBindableModelSetIds(modelSets, allowedGroupIds),
-        [allowedGroupIds, modelSets]
-    )
+    // Every member counts, hidden models included: the server binds them the same way, and pickers
+    // leave hidden ones out when they run the prompt.
+    const setMembersById = useMemo(() => buildModelSetMembersById(modelSets), [modelSets])
     const catalogReadyRef = useRef(false)
-    const previousModelSetGroupIdsByIdRef = useRef<Map<string, string[]>>(new Map())
+    const previousSetMembersByIdRef = useRef<ModelSetMembersById>(new Map())
 
-    useEffect(() => {
-        if (modelGroupsLoading || modelSetsLoading) return
-
-        if (!catalogReadyRef.current) {
-            catalogReadyRef.current = true
-            previousModelSetGroupIdsByIdRef.current = modelSetGroupIdsById
-            return
-        }
-
-        const previousMap = previousModelSetGroupIdsByIdRef.current
-        if (previousMap === modelSetGroupIdsById) return
-        previousModelSetGroupIdsByIdRef.current = modelSetGroupIdsById
-
+    /** Applies a binding edit to the draft and to the selected prompt in the list. */
+    const applyBindingEdit = useCallback((edit: (selection: ModelBindingSelection) => ModelBindingResult) => {
         setDraft((prev) => {
             if (!prev) return prev
-            const next = syncModelBindingSelection({
-                selection: prev,
-                modelSetGroupIdsById,
-                previousModelSetGroupIdsById: previousMap,
-                allowedGroupIds,
-            })
+            const next = edit(prev)
             if (!next.changed) return prev
-            return { ...prev, modelGroupIds: next.modelGroupIds, modelSetIds: next.modelSetIds }
+            return { ...prev, modelRefs: next.modelRefs, modelSetIds: next.modelSetIds }
         })
         setPrompts((prev) => prev.map((prompt) => {
             if (prompt.id !== selectedPromptId) return prompt
-            const next = syncModelBindingSelection({
-                selection: prompt,
-                modelSetGroupIdsById,
-                previousModelSetGroupIdsById: previousMap,
-                allowedGroupIds,
-            })
+            const next = edit(prompt)
             if (!next.changed) return prompt
-            return { ...prompt, modelGroupIds: next.modelGroupIds, modelSetIds: next.modelSetIds }
+            return { ...prompt, modelRefs: next.modelRefs, modelSetIds: next.modelSetIds }
         }))
-    }, [allowedGroupIds, modelGroupsLoading, modelSetsLoading, modelSetGroupIdsById, selectedPromptId, setPrompts])
+    }, [selectedPromptId, setPrompts])
+
+    // The server already rewrote every prompt when a set changed; this brings the open one in line.
+    useEffect(() => {
+        if (modelSetsLoading) return
+
+        if (!catalogReadyRef.current) {
+            catalogReadyRef.current = true
+            previousSetMembersByIdRef.current = setMembersById
+            return
+        }
+
+        const previousSetMembersById = previousSetMembersByIdRef.current
+        if (previousSetMembersById === setMembersById) return
+        previousSetMembersByIdRef.current = setMembersById
+
+        applyBindingEdit((selection) => syncModelBindingSelection({ selection, setMembersById, previousSetMembersById }))
+    }, [applyBindingEdit, modelSetsLoading, setMembersById])
 
     const restorePromptName = useCallback((promptId: string, name: string) => {
         setDraft((prev) => (prev && prev.id === promptId ? { ...prev, name } : prev))
@@ -161,7 +167,7 @@ export function usePromptDraftManager(params: {
                 description: prompt.description,
                 messages: prompt.messages,
                 inputs: prompt.inputs ?? [],
-                modelGroupIds: Array.isArray(prompt.modelGroupIds) ? prompt.modelGroupIds : [],
+                modelRefs: normalizeModelRefs(prompt.modelRefs),
                 modelSetIds: Array.isArray(prompt.modelSetIds) ? prompt.modelSetIds : [],
                 agentCallMode: prompt.agentCallMode ?? 'generate_then_agent',
                 history: prompt.history ?? [],
@@ -177,7 +183,7 @@ export function usePromptDraftManager(params: {
             category: String(prompt.category),
             messagesJson: JSON.stringify(prompt.messages),
             inputsJson: JSON.stringify(prompt.inputs ?? []),
-            modelGroupIdsJson: JSON.stringify(prompt.modelGroupIds ?? []),
+            modelRefsJson: toModelRefsJson(normalizeModelRefs(prompt.modelRefs)),
             modelSetIdsJson: JSON.stringify(prompt.modelSetIds ?? []),
             agentCallMode: prompt.agentCallMode ?? 'generate_then_agent',
             isNsfw: prompt.isNsfw === true,
@@ -202,7 +208,7 @@ export function usePromptDraftManager(params: {
 
         const messagesJson = JSON.stringify(draft.messages)
         const inputsJson = JSON.stringify(draft.inputs ?? [])
-        const modelGroupIdsJson = JSON.stringify(draft.modelGroupIds ?? [])
+        const modelRefsJson = toModelRefsJson(draft.modelRefs)
         const modelSetIdsJson = JSON.stringify(draft.modelSetIds ?? [])
         const nameChanged = draft.name !== lastSaved.name
         const isDirty =
@@ -211,7 +217,7 @@ export function usePromptDraftManager(params: {
             String(draft.category) !== lastSaved.category ||
             messagesJson !== lastSaved.messagesJson ||
             inputsJson !== lastSaved.inputsJson ||
-            modelGroupIdsJson !== lastSaved.modelGroupIdsJson ||
+            modelRefsJson !== lastSaved.modelRefsJson ||
             modelSetIdsJson !== lastSaved.modelSetIdsJson ||
             (draft.agentCallMode ?? 'generate_then_agent') !== lastSaved.agentCallMode ||
             (draft.isNsfw === true) !== lastSaved.isNsfw
@@ -241,8 +247,8 @@ export function usePromptDraftManager(params: {
             messagesJson,
             inputs: draft.inputs ?? [],
             inputsJson,
-            modelGroupIds: draft.modelGroupIds ?? [],
-            modelGroupIdsJson,
+            modelRefs: draft.modelRefs ?? [],
+            modelRefsJson,
             modelSetIds: draft.modelSetIds ?? [],
             modelSetIdsJson,
             agentCallMode: draft.agentCallMode ?? 'generate_then_agent',
@@ -260,7 +266,7 @@ export function usePromptDraftManager(params: {
                     messages: snapshot.messages,
                     inputs: snapshot.inputs,
                     isNsfw: snapshot.isNsfw,
-                    modelGroupIds: snapshot.modelGroupIds,
+                    modelRefs: snapshot.modelRefs,
                     modelSetIds: snapshot.modelSetIds,
                     agentCallMode: snapshot.agentCallMode,
                 })
@@ -268,7 +274,7 @@ export function usePromptDraftManager(params: {
                 const current = latestDraftRef.current
                 const currentMessagesJson = current ? JSON.stringify(current.messages) : ''
                 const currentInputsJson = current ? JSON.stringify(current.inputs ?? []) : ''
-                const currentModelGroupIdsJson = current ? JSON.stringify(current.modelGroupIds ?? []) : ''
+                const currentModelRefsJson = current ? toModelRefsJson(current.modelRefs) : ''
                 const currentModelSetIdsJson = current ? JSON.stringify(current.modelSetIds ?? []) : ''
                 const isStillCurrent =
                     current?.id === snapshot.id &&
@@ -277,7 +283,7 @@ export function usePromptDraftManager(params: {
                     String(current.category) === snapshot.category &&
                     currentMessagesJson === snapshot.messagesJson &&
                     currentInputsJson === snapshot.inputsJson &&
-                    currentModelGroupIdsJson === snapshot.modelGroupIdsJson &&
+                    currentModelRefsJson === snapshot.modelRefsJson &&
                     currentModelSetIdsJson === snapshot.modelSetIdsJson &&
                     (current.agentCallMode ?? 'generate_then_agent') === snapshot.agentCallMode &&
                     (current.isNsfw === true) === snapshot.isNsfw
@@ -298,7 +304,7 @@ export function usePromptDraftManager(params: {
                             description: prompt.description,
                             messages: prompt.messages,
                             inputs: prompt.inputs ?? [],
-                            modelGroupIds: Array.isArray(prompt.modelGroupIds) ? prompt.modelGroupIds : [],
+                            modelRefs: normalizeModelRefs(prompt.modelRefs),
                             modelSetIds: Array.isArray(prompt.modelSetIds) ? prompt.modelSetIds : [],
                             agentCallMode: prompt.agentCallMode ?? 'generate_then_agent',
                             history: prompt.history ?? [],
@@ -313,7 +319,7 @@ export function usePromptDraftManager(params: {
                     category: String(prompt.category),
                     messagesJson: JSON.stringify(prompt.messages),
                     inputsJson: JSON.stringify(prompt.inputs ?? []),
-                    modelGroupIdsJson: JSON.stringify(prompt.modelGroupIds ?? []),
+                    modelRefsJson: toModelRefsJson(normalizeModelRefs(prompt.modelRefs)),
                     modelSetIdsJson: JSON.stringify(prompt.modelSetIds ?? []),
                     agentCallMode: prompt.agentCallMode ?? 'generate_then_agent',
                     isNsfw: prompt.isNsfw === true,
@@ -329,7 +335,7 @@ export function usePromptDraftManager(params: {
                 const current = latestDraftRef.current
                 const currentMessagesJson = current ? JSON.stringify(current.messages) : ''
                 const currentInputsJson = current ? JSON.stringify(current.inputs ?? []) : ''
-                const currentModelGroupIdsJson = current ? JSON.stringify(current.modelGroupIds ?? []) : ''
+                const currentModelRefsJson = current ? toModelRefsJson(current.modelRefs) : ''
                 const currentModelSetIdsJson = current ? JSON.stringify(current.modelSetIds ?? []) : ''
                 const isStillCurrent =
                     current?.id === snapshot.id &&
@@ -338,7 +344,7 @@ export function usePromptDraftManager(params: {
                     String(current.category) === snapshot.category &&
                     currentMessagesJson === snapshot.messagesJson &&
                     currentInputsJson === snapshot.inputsJson &&
-                    currentModelGroupIdsJson === snapshot.modelGroupIdsJson &&
+                    currentModelRefsJson === snapshot.modelRefsJson &&
                     currentModelSetIdsJson === snapshot.modelSetIdsJson &&
                     (current.agentCallMode ?? 'generate_then_agent') === snapshot.agentCallMode &&
                     (current.isNsfw === true) === snapshot.isNsfw
@@ -372,11 +378,11 @@ export function usePromptDraftManager(params: {
         const lastSaved = lastSavedRef.current
         if (!lastSaved || lastSaved.id !== draft.id) return
 
-        const modelGroupIds = draft.modelGroupIds ?? []
+        const modelRefs = draft.modelRefs ?? []
         const modelSetIds = draft.modelSetIds ?? []
-        const modelGroupIdsJson = JSON.stringify(modelGroupIds)
+        const modelRefsJson = toModelRefsJson(modelRefs)
         const modelSetIdsJson = JSON.stringify(modelSetIds)
-        if (modelGroupIdsJson === lastSaved.modelGroupIdsJson && modelSetIdsJson === lastSaved.modelSetIdsJson) return
+        if (modelRefsJson === lastSaved.modelRefsJson && modelSetIdsJson === lastSaved.modelSetIdsJson) return
 
         if (bindingSaveTimerRef.current) clearTimeout(bindingSaveTimerRef.current)
         const promptId = draft.id
@@ -384,15 +390,29 @@ export function usePromptDraftManager(params: {
             const requestId = ++bindingSaveRequestIdRef.current
             setSaveState('saving')
             try {
-                const { prompt } = await promptApi.updateModelBindings(promptId, { modelGroupIds, modelSetIds })
+                const { prompt } = await promptApi.updateModelBindings(promptId, { modelRefs, modelSetIds })
                 if (requestId !== bindingSaveRequestIdRef.current) return
 
+                const savedModelRefs = normalizeModelRefs(prompt.modelRefs)
+                const savedModelSetIds = Array.isArray(prompt.modelSetIds) ? prompt.modelSetIds : []
                 setPrompts((prev) => prev.map((item) => (item.id === prompt.id ? prompt : item)))
+                // The server keeps only models that exist. Take its lists while the draft still holds
+                // what was sent; otherwise the draft stays unlike the saved lists and saves again.
+                const current = latestDraftRef.current
+                if (
+                    current?.id === promptId
+                    && toModelRefsJson(current.modelRefs) === modelRefsJson
+                    && JSON.stringify(current.modelSetIds ?? []) === modelSetIdsJson
+                ) {
+                    setDraft((prev) => (
+                        prev && prev.id === promptId ? { ...prev, modelRefs: savedModelRefs, modelSetIds: savedModelSetIds } : prev
+                    ))
+                }
                 if (lastSavedRef.current?.id === promptId) {
                     lastSavedRef.current = {
                         ...lastSavedRef.current,
-                        modelGroupIdsJson: JSON.stringify(prompt.modelGroupIds ?? []),
-                        modelSetIdsJson: JSON.stringify(prompt.modelSetIds ?? []),
+                        modelRefsJson: toModelRefsJson(savedModelRefs),
+                        modelSetIdsJson: JSON.stringify(savedModelSetIds),
                     }
                 }
                 setError(null)
@@ -431,14 +451,6 @@ export function usePromptDraftManager(params: {
         setDraft((prev) => (prev ? { ...prev, description: value } : prev))
     }, [])
 
-    const handleUpdateDraftCategory = useCallback((category: PromptCategory) => {
-        if (category === 'default' || category === 'component') return
-        setError(null)
-        setDraft((prev) => (prev ? { ...prev, category } : prev))
-        setPrompts((prev) => prev.map((prompt) => (prompt.id === selectedPromptId ? { ...prompt, category } : prompt)))
-        setActiveCategory(category)
-    }, [selectedPromptId, setActiveCategory, setError, setPrompts])
-
     const handleUpdateDraftNsfw = useCallback((isNsfw: boolean) => {
         setDraft((prev) => (prev ? { ...prev, isNsfw } : prev))
         setPrompts((prev) => prev.map((prompt) => (prompt.id === selectedPromptId ? { ...prompt, isNsfw } : prompt)))
@@ -454,149 +466,38 @@ export function usePromptDraftManager(params: {
         setPrompts((prev) => prev.map((prompt) => (prompt.id === selectedPromptId ? { ...prompt, inputs } : prompt)))
     }, [selectedPromptId, setPrompts])
 
-    const handleAttachModelGroup = useCallback((groupId: string) => {
-        const normalizedGroupId = groupId.trim()
-        if (!normalizedGroupId) return
+    /** Binds the models in the given order; sets whose members are now all bound are tagged too. */
+    const handleAttachModelRefs = useCallback((refs: readonly ModelRef[]) => {
+        if (refs.length === 0) return
+        applyBindingEdit((selection) => applyEach(selection, refs, (current, ref) => attachModelRefSelection({
+            selection: current,
+            ref,
+            modelSets,
+            setMembersById,
+        })))
+    }, [applyBindingEdit, modelSets, setMembersById])
 
-        setDraft((prev) => {
-            if (!prev) return prev
-            const next = attachModelGroupSelection({
-                selection: prev,
-                groupId: normalizedGroupId,
-                modelSets,
-                modelSetGroupIdsById,
-                allowedGroupIds,
-                allowedSetIds,
-            })
-            if (!next.changed) return prev
-            return { ...prev, modelGroupIds: next.modelGroupIds, modelSetIds: next.modelSetIds }
-        })
-        setPrompts((prev) => prev.map((prompt) => {
-            if (prompt.id !== selectedPromptId) return prompt
-            const next = attachModelGroupSelection({
-                selection: prompt,
-                groupId: normalizedGroupId,
-                modelSets,
-                modelSetGroupIdsById,
-                allowedGroupIds,
-                allowedSetIds,
-            })
-            if (!next.changed) return prompt
-            return { ...prompt, modelGroupIds: next.modelGroupIds, modelSetIds: next.modelSetIds }
-        }))
-    }, [allowedGroupIds, allowedSetIds, modelSetGroupIdsById, modelSets, selectedPromptId, setPrompts])
+    /** Unbinds the models and untags every set that has one of them. */
+    const handleDetachModelRefs = useCallback((refs: readonly ModelRef[]) => {
+        if (refs.length === 0) return
+        applyBindingEdit((selection) => applyEach(selection, refs, (current, ref) => detachModelRefSelection({
+            selection: current,
+            ref,
+            setMembersById,
+        })))
+    }, [applyBindingEdit, setMembersById])
+
+    const handleSetPrimaryModelRef = useCallback((ref: ModelRef) => {
+        applyBindingEdit((selection) => setPrimaryModelRefSelection({ selection, ref }))
+    }, [applyBindingEdit])
 
     const handleAttachModelSet = useCallback((setId: string) => {
-        const normalizedSetId = setId.trim()
-        if (!normalizedSetId) return
-
-        setDraft((prev) => {
-            if (!prev) return prev
-            const next = attachModelSetSelection({
-                selection: prev,
-                setId: normalizedSetId,
-                modelSetGroupIdsById,
-                allowedGroupIds,
-                allowedSetIds,
-            })
-            if (!next.changed) return prev
-            return { ...prev, modelGroupIds: next.modelGroupIds, modelSetIds: next.modelSetIds }
-        })
-        setPrompts((prev) => prev.map((prompt) => {
-            if (prompt.id !== selectedPromptId) return prompt
-            const next = attachModelSetSelection({
-                selection: prompt,
-                setId: normalizedSetId,
-                modelSetGroupIdsById,
-                allowedGroupIds,
-                allowedSetIds,
-            })
-            if (!next.changed) return prompt
-            return { ...prompt, modelGroupIds: next.modelGroupIds, modelSetIds: next.modelSetIds }
-        }))
-    }, [allowedGroupIds, allowedSetIds, modelSetGroupIdsById, selectedPromptId, setPrompts])
+        applyBindingEdit((selection) => attachModelSetSelection({ selection, setId, setMembersById }))
+    }, [applyBindingEdit, setMembersById])
 
     const handleDetachModelSet = useCallback((setId: string) => {
-        const normalizedSetId = setId.trim()
-        if (!normalizedSetId) return
-
-        setDraft((prev) => {
-            if (!prev) return prev
-            const next = detachModelSetSelection({
-                selection: prev,
-                setId: normalizedSetId,
-                modelSetGroupIdsById,
-            })
-            if (!next.changed) return prev
-            return { ...prev, modelGroupIds: next.modelGroupIds, modelSetIds: next.modelSetIds }
-        })
-        setPrompts((prev) => prev.map((prompt) => {
-            if (prompt.id !== selectedPromptId) return prompt
-            const next = detachModelSetSelection({
-                selection: prompt,
-                setId: normalizedSetId,
-                modelSetGroupIdsById,
-            })
-            if (!next.changed) return prompt
-            return { ...prompt, modelGroupIds: next.modelGroupIds, modelSetIds: next.modelSetIds }
-        }))
-    }, [modelSetGroupIdsById, selectedPromptId, setPrompts])
-
-    const handleDetachModelGroup = useCallback((groupId: string) => {
-        const normalizedGroupId = groupId.trim()
-        if (!normalizedGroupId) return
-
-        setDraft((prev) => (
-            prev
-                ? (() => {
-                    const next = detachModelGroupSelection({
-                        selection: prev,
-                        groupId: normalizedGroupId,
-                        modelSetGroupIdsById,
-                    })
-                    if (!next.changed) return prev
-                    return { ...prev, modelGroupIds: next.modelGroupIds, modelSetIds: next.modelSetIds }
-                })()
-                : prev
-        ))
-        setPrompts((prev) => prev.map((prompt) => (
-            prompt.id === selectedPromptId
-                ? (() => {
-                    const next = detachModelGroupSelection({
-                        selection: prompt,
-                        groupId: normalizedGroupId,
-                        modelSetGroupIdsById,
-                    })
-                    if (!next.changed) return prompt
-                    return { ...prompt, modelGroupIds: next.modelGroupIds, modelSetIds: next.modelSetIds }
-                })()
-                : prompt
-        )))
-    }, [modelSetGroupIdsById, selectedPromptId, setPrompts])
-
-    const handleSetPrimaryModelGroup = useCallback((groupId: string) => {
-        const normalizedGroupId = groupId.trim()
-        if (!normalizedGroupId) return
-
-        setDraft((prev) => {
-            if (!prev) return prev
-            const next = setPrimaryModelGroupSelection({
-                selection: prev,
-                groupId: normalizedGroupId,
-            })
-            if (!next.changed) return prev
-            return { ...prev, modelGroupIds: next.modelGroupIds, modelSetIds: next.modelSetIds }
-        })
-        setPrompts((prev) => prev.map((prompt) => {
-            if (prompt.id !== selectedPromptId) return prompt
-            const next = setPrimaryModelGroupSelection({
-                selection: prompt,
-                groupId: normalizedGroupId,
-            })
-            if (!next.changed) return prompt
-            return { ...prompt, modelGroupIds: next.modelGroupIds, modelSetIds: next.modelSetIds }
-        }))
-    }, [selectedPromptId, setPrompts])
+        applyBindingEdit((selection) => detachModelSetSelection({ selection, setId, setMembersById }))
+    }, [applyBindingEdit, setMembersById])
 
     const isComponent = coerceCategory(String(draft?.category ?? '')) === 'component'
 
@@ -727,15 +628,14 @@ export function usePromptDraftManager(params: {
         handleEndDraftNameEditing,
         handleUpdateDraftName,
         handleUpdateDraftDescription,
-        handleUpdateDraftCategory,
         handleUpdateDraftNsfw,
         handleUpdateDraftAgentCallMode,
         handleUpdateDraftInputs,
-        handleAttachModelGroup,
+        handleAttachModelRefs,
+        handleDetachModelRefs,
+        handleSetPrimaryModelRef,
         handleAttachModelSet,
         handleDetachModelSet,
-        handleDetachModelGroup,
-        handleSetPrimaryModelGroup,
         handleUpdateSystemMessage,
         handleUpdateComponentMessage,
         handleAddMessage,

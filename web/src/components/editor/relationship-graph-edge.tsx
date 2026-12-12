@@ -3,23 +3,12 @@
 import {
     BaseEdge,
     EdgeLabelRenderer,
-    Position,
-    getBezierPath,
     useStore,
     type EdgeProps,
 } from '@xyflow/react'
+import { cn } from '@/lib/utils'
+import { curvePath, curvePoint, relationCurve } from '@/components/editor/relationship-graph-geometry'
 import type { TermGraphEdge } from '@/components/editor/relationship-graph-types'
-
-function edgePositions(dx: number, dy: number) {
-    if (Math.abs(dx) >= Math.abs(dy)) {
-        return dx >= 0
-            ? [Position.Right, Position.Left] as const
-            : [Position.Left, Position.Right] as const
-    }
-    return dy >= 0
-        ? [Position.Bottom, Position.Top] as const
-        : [Position.Top, Position.Bottom] as const
-}
 
 function wavePath(
     sourceX: number,
@@ -34,7 +23,7 @@ function wavePath(
     const normalY = dx / distance
     const cycles = Math.max(2, Math.min(6, Math.round(distance / 115)))
     const samples = cycles * 16
-    const amplitude = Math.min(11, Math.max(7, distance / 45))
+    const amplitude = Math.min(9, Math.max(6, distance / 50))
     const points = [`M ${sourceX.toFixed(2)} ${sourceY.toFixed(2)}`]
 
     for (let index = 1; index <= samples; index += 1) {
@@ -48,131 +37,112 @@ function wavePath(
     return points.join(' ')
 }
 
+/**
+ * One relation. Its colour is the relation's kind; a tie between the story's central terms is a
+ * heavier, flowing line. A relation that runs one way ends in an arrow; a mutual one has none.
+ */
 export function RelationshipGraphEdge({
     sourceX,
     sourceY,
     targetX,
     targetY,
-    markerStart,
     markerEnd,
     interactionWidth,
     style,
     data,
 }: EdgeProps<TermGraphEdge>) {
-    const detailLevel = useStore((state) => {
+    // Labels are drawn in graph space, so they shrink with the view; this keeps them readable.
+    const view = useStore((state) => {
         const zoom = state.transform[2]
-        if (zoom >= 1.05) return 2
-        if (zoom >= 0.72) return 1
-        return 0
-    })
-    const dx = targetX - sourceX
-    const dy = targetY - sourceY
-    const distance = Math.hypot(dx, dy) || 1
-    const unitX = dx / distance
-    const unitY = dy / distance
-    const sourceRadius = (data?.sourceSize ?? 54) / 2 + 1
-    const targetRadius = (data?.targetSize ?? 54) / 2 + 2
-    const edgeSourceX = sourceX + unitX * sourceRadius
-    const edgeSourceY = sourceY + unitY * sourceRadius
-    const edgeTargetX = targetX - unitX * targetRadius
-    const edgeTargetY = targetY - unitY * targetRadius
-    const [sourcePosition, targetPosition] = edgePositions(dx, dy)
-    const [bezierPath, bezierLabelX, bezierLabelY] = getBezierPath({
-        sourceX: edgeSourceX,
-        sourceY: edgeSourceY,
-        sourcePosition,
-        targetX: edgeTargetX,
-        targetY: edgeTargetY,
-        targetPosition,
-        curvature: 0.18,
-    })
+        return {
+            close: zoom >= 1.05,
+            readable: zoom >= 0.4,
+            labelScale: Math.round(Math.min(1.9, Math.max(1, 0.92 / zoom)) * 10) / 10,
+        }
+    }, (a, b) => a.close === b.close && a.readable === b.readable && a.labelScale === b.labelScale)
+    const curve = relationCurve(
+        sourceX,
+        sourceY,
+        targetX,
+        targetY,
+        (data?.sourceSize ?? 54) / 2 + 3,
+        (data?.targetSize ?? 54) / 2 + (markerEnd ? 5 : 3)
+    )
 
     const highlighted = data?.highlighted ?? false
     const selectionActive = data?.selectionActive ?? false
-    const backbone = data?.backbone ?? false
     const emphasis = data?.emphasis ?? 'normal'
     const isCore = emphasis === 'core'
     const isImportant = emphasis === 'important'
+    const color = data?.color ?? 'var(--muted-foreground)'
     const path = isCore
-        ? wavePath(edgeSourceX, edgeSourceY, edgeTargetX, edgeTargetY, distance)
-        : bezierPath
-    const labelX = isCore ? (edgeSourceX + edgeTargetX) / 2 : bezierLabelX
-    const labelY = isCore ? (edgeSourceY + edgeTargetY) / 2 : bezierLabelY
-    let opacity = 0.035
-    if (selectionActive) {
-        opacity = highlighted ? 1 : 0.025
-    } else if (isCore) {
-        opacity = 0.96
-    } else if (isImportant) {
-        opacity = 0.68
-    } else if (backbone) {
-        opacity = 0.42
-    } else if (detailLevel > 0) {
-        opacity = 0.18
-    }
+        ? wavePath(curve.sourceX, curve.sourceY, curve.targetX, curve.targetY, Math.hypot(curve.targetX - curve.sourceX, curve.targetY - curve.sourceY) || 1)
+        : curvePath(curve)
+    const [labelX, labelY] = curvePoint(curve, data?.labelAt ?? 0.5, isCore)
 
-    let stroke = 'var(--xy-edge-stroke, #a8a29e)'
-    if (highlighted) stroke = '#fb923c'
-    else if (isCore) stroke = '#facc15'
-    else if (isImportant) stroke = '#f59e0b'
+    let opacity = isCore ? 0.95 : isImportant ? 0.82 : 0.6
+    if (selectionActive) opacity = highlighted ? 1 : 0.07
+    let strokeWidth = isCore ? 3 : isImportant ? 2.1 : 1.5
+    if (highlighted) strokeWidth += 0.9
 
-    let strokeWidth = backbone ? 1.45 : 1.1
-    if (highlighted) strokeWidth = isCore ? 4.8 : 3
-    else if (isCore) strokeWidth = 4
-    else if (isImportant) strokeWidth = 2.4
-    const showLabel = Boolean(data?.label && (highlighted || detailLevel === 2))
+    const showLabel = Boolean(data?.label) && (
+        highlighted
+        || (!selectionActive && (view.close || (view.readable && (data?.sparse ?? false))))
+    )
 
     return (
         <>
-            {(isCore || isImportant) && (
+            {(isCore || isImportant || highlighted) && (
                 <path
                     d={path}
                     fill="none"
-                    stroke={stroke}
+                    stroke={color}
                     strokeLinecap="round"
-                    strokeWidth={isCore ? 18 : 8}
-                    opacity={opacity * (highlighted ? 0.58 : isCore ? 0.46 : 0.18)}
+                    strokeWidth={isCore ? 14 : 8}
+                    opacity={opacity * (isCore ? 0.3 : 0.16)}
                     className="onw-relationship-energy-glow"
                     pointerEvents="none"
-                    vectorEffect="non-scaling-stroke"
                 />
             )}
             <BaseEdge
                 path={path}
-                markerStart={markerStart}
                 markerEnd={markerEnd}
                 interactionWidth={interactionWidth}
                 style={{
                     ...style,
                     opacity,
-                    stroke,
+                    stroke: color,
                     strokeWidth,
-                    transition: 'opacity 180ms ease, stroke 180ms ease, stroke-width 180ms ease',
+                    strokeLinecap: 'round',
+                    transition: 'opacity 200ms ease, stroke-width 200ms ease',
                 }}
             />
             {isCore && (
                 <path
                     d={path}
                     fill="none"
-                    stroke={highlighted ? '#fff7ed' : '#fffbd5'}
-                    strokeDasharray="5 11"
+                    stroke="#ffffff"
+                    strokeDasharray="4 12"
                     strokeLinecap="round"
-                    strokeWidth={3.4}
-                    opacity={opacity}
+                    strokeWidth={1.6}
+                    opacity={opacity * 0.9}
                     className="onw-relationship-energy-flow"
                     pointerEvents="none"
-                    vectorEffect="non-scaling-stroke"
                     aria-hidden="true"
-                    style={{ animationDelay: `${data?.motionDelayMs ?? 0}ms` }}
+                    style={{ color, animationDelay: `${data?.motionDelayMs ?? 0}ms` }}
                 />
             )}
             {showLabel && (
                 <EdgeLabelRenderer>
                     <div
-                        className="nodrag nopan pointer-events-none absolute rounded-full border bg-background/95 px-2 py-1 text-[11px] font-semibold text-foreground shadow-sm"
-                        style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
+                        className={cn(
+                            'nodrag nopan pointer-events-none absolute flex items-center gap-1 whitespace-nowrap rounded-full border bg-card/95 px-1.5 py-[1px] text-[10.5px] font-medium leading-4 text-foreground/85 shadow-sm transition-opacity duration-200',
+                            highlighted && 'z-10 border-foreground/20 text-foreground shadow-md'
+                        )}
+                        style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px) scale(${view.labelScale})` }}
                     >
-                        {data?.label}
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
+                        {highlighted ? data?.label : data?.shortLabel}
                     </div>
                 </EdgeLabelRenderer>
             )}

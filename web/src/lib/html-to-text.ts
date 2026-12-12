@@ -20,6 +20,20 @@ const SINGLE_NEWLINE_AFTER_TAGS = new Set([
 
 const IGNORED_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT'])
 
+/** A section break (`<hr>`) in plain text: a paragraph of its own. */
+export const SECTION_BREAK_TEXT = '* * *'
+
+/**
+ * Whether a line of plain text is a section break: it reads `* * *` once its spaces are evened out.
+ * That is how an `<hr>` reads, and a paragraph typed that way stands for a break just the same.
+ */
+export const isSectionBreakLine = (line: string) => line.replace(/\s+/g, ' ').trim() === SECTION_BREAK_TEXT
+
+const SECTION_BREAK_PARAGRAPH = `\n\n${SECTION_BREAK_TEXT}\n\n`
+
+// What a section break at the very start leaves in front of it.
+const LEADING_SECTION_BREAK_GAP = /^\s*\n(?=\* \* \*)/
+
 export type HtmlToTextOptions = {
     paragraphSeparator?: '\n' | '\n\n'
 }
@@ -31,6 +45,7 @@ function normalizeText(value: string) {
         .replace(/[ \t]+\n/g, '\n')
         .replace(/\t+\n/g, '\n')
         .replace(/\n{3,}/g, '\n\n')
+        .replace(LEADING_SECTION_BREAK_GAP, '')
 }
 
 function applyParagraphSeparator(text: string, paragraphSeparator: '\n' | '\n\n') {
@@ -57,6 +72,7 @@ function stripHtmlWithNewlines(html: string) {
     return decodeHtmlEntities(
         html
             .replace(/<br\s*\/?>/gi, '\n')
+            .replace(/<hr\b[^>]*>/gi, SECTION_BREAK_PARAGRAPH)
             .replace(/<\/(p|h[1-6]|blockquote|pre)\s*>/gi, '\n\n')
             .replace(/<\/(li|tr)\s*>/gi, '\n')
             .replace(/<[^>]+>/g, ' ')
@@ -71,7 +87,8 @@ function nodeToText(node: Node): string {
     const el = node as Element
     const tag = el.tagName
 
-    if (tag === 'BR' || tag === 'HR') return '\n'
+    if (tag === 'BR') return '\n'
+    if (tag === 'HR') return SECTION_BREAK_PARAGRAPH
     if (IGNORED_TAGS.has(tag)) return ''
 
     let result = ''

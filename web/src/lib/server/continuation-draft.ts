@@ -1,15 +1,16 @@
+import type { ManuscriptEditChapterContent } from '@/lib/api'
 import { prisma } from '@/lib/db'
-import { deleteCodexSession } from '@/lib/server/codex-session-deletion'
+import { deleteAgentSession } from '@/lib/server/agent-session-deletion'
 
 export type ContinuationDraftDto = {
     panelId: string
     novelId: string
-    sceneId: string
     chapterId: string
-    codexSessionId: string | null
+    agentSessionId: string | null
     promptSnapshotJson: string | null
     content: string
     planning: string
+    reasoning: string
     updatedBy: string
     updatedAt: string
 }
@@ -17,12 +18,12 @@ export type ContinuationDraftDto = {
 type ContinuationDraftRecord = {
     panelId: string
     novelId: string
-    sceneId: string
     chapterId: string
-    codexSessionId: string | null
+    agentSessionId: string | null
     promptSnapshotJson: string | null
     content: string
     planning: string
+    reasoning: string
     updatedBy: string
     updatedAt: Date
 }
@@ -31,12 +32,12 @@ export function serializeContinuationDraft(record: ContinuationDraftRecord): Con
     return {
         panelId: record.panelId,
         novelId: record.novelId,
-        sceneId: record.sceneId,
         chapterId: record.chapterId,
-        codexSessionId: record.codexSessionId,
+        agentSessionId: record.agentSessionId,
         promptSnapshotJson: record.promptSnapshotJson,
         content: record.content,
         planning: record.planning,
+        reasoning: record.reasoning,
         updatedBy: record.updatedBy,
         updatedAt: record.updatedAt.toISOString(),
     }
@@ -44,7 +45,7 @@ export function serializeContinuationDraft(record: ContinuationDraftRecord): Con
 
 /** Load a draft and verify its novel belongs to the owner. Returns null when missing or not owned. */
 export async function getOwnedContinuationDraft(ownerId: string, panelId: string) {
-    const draft = await prisma.sceneContinuationDraft.findUnique({ where: { panelId } })
+    const draft = await prisma.continuationDraft.findUnique({ where: { panelId } })
     if (!draft) return null
     const novel = await prisma.novel.findFirst({ where: { id: draft.novelId, ownerId }, select: { id: true } })
     if (!novel) return null
@@ -53,29 +54,31 @@ export async function getOwnedContinuationDraft(ownerId: string, panelId: string
 
 /** Delete a draft row only. Leaf operation; does not touch any linked session. */
 export async function rawDeleteContinuationDraft(panelId: string) {
-    await prisma.sceneContinuationDraft.deleteMany({ where: { panelId } })
+    await prisma.continuationDraft.deleteMany({ where: { panelId } })
 }
 
 /**
- * Deleting a scene or chapter removes the inline continuation panels living in it, so their
- * shared drafts and the paired Codex sessions must go too (the panel markers vanish with the
- * scene/chapter content). Call BEFORE deleting the scene(s). No marker strip is needed — the
- * surrounding HTML is being deleted anyway.
+ * Deleting a chapter removes the inline continuation panels living in it, so their shared drafts
+ * and the paired Agent sessions must go too (the panel markers vanish with the chapter content).
+ * Call BEFORE deleting the chapter. No marker strip is needed — the surrounding HTML is being
+ * deleted anyway. Deleting a session undoes the manuscript changes it left for review; `chapters`
+ * are the ones that rewrote, as stored now.
  */
-export async function cascadeDeleteContinuationDraftsForScenes(ownerId: string, sceneIds: string[]) {
-    if (sceneIds.length === 0) return []
-    const drafts = await prisma.sceneContinuationDraft.findMany({
-        where: { sceneId: { in: sceneIds } },
-        select: { panelId: true, codexSessionId: true },
-    })
-    if (drafts.length === 0) return []
+export async function cascadeDeleteContinuationDraftsForChapter(ownerId: string, chapterId: string) {
     const deletedSessionIds: string[] = []
+    const chapters = new Map<string, ManuscriptEditChapterContent>()
+    const drafts = await prisma.continuationDraft.findMany({
+        where: { chapterId },
+        select: { panelId: true, agentSessionId: true },
+    })
+    if (drafts.length === 0) return { deletedSessionIds, chapters: [] }
     for (const draft of drafts) {
-        if (!draft.codexSessionId) continue
-        if (await deleteCodexSession(ownerId, draft.codexSessionId)) {
-            deletedSessionIds.push(draft.codexSessionId)
-        }
+        if (!draft.agentSessionId) continue
+        const deleted = await deleteAgentSession(ownerId, draft.agentSessionId)
+        if (!deleted) continue
+        deletedSessionIds.push(draft.agentSessionId)
+        for (const chapter of deleted.chapters) chapters.set(chapter.id, chapter)
     }
-    await prisma.sceneContinuationDraft.deleteMany({ where: { sceneId: { in: sceneIds } } })
-    return deletedSessionIds
+    await prisma.continuationDraft.deleteMany({ where: { chapterId } })
+    return { deletedSessionIds, chapters: [...chapters.values()] }
 }

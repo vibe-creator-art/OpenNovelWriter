@@ -14,8 +14,8 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     try {
         await deletePet(user.userId, id)
         await prisma.novel.updateMany({
-            where: { ownerId: user.userId, codexPetId: id },
-            data: { codexPetId: DEFAULT_PET_ID },
+            where: { ownerId: user.userId, agentPetId: id },
+            data: { agentPetId: DEFAULT_PET_ID },
         })
         return NextResponse.json({ ok: true })
     } catch (error) {

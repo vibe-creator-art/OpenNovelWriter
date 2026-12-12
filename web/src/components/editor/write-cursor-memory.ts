@@ -1,13 +1,11 @@
 'use client'
 
 type CursorMemory = {
-    version: 1
-    cursorPosBySceneId: Record<string, number>
-    lastSceneIdByChapterId: Record<string, string>
-    lastSceneId: string | null
+    version: 2
+    cursorPosByChapterId: Record<string, number>
 }
 
-const STORAGE_VERSION = 1 as const
+const STORAGE_VERSION = 2 as const
 const STORAGE_PREFIX = 'onw-write-cursor-memory:'
 
 const memoryCache = new Map<string, CursorMemory>()
@@ -18,31 +16,11 @@ function storageKey(novelId: string) {
 }
 
 function normalizeMemory(raw: unknown): CursorMemory {
-    if (!raw || typeof raw !== 'object') {
-        return {
-            version: STORAGE_VERSION,
-            cursorPosBySceneId: {},
-            lastSceneIdByChapterId: {},
-            lastSceneId: null,
-        }
+    const record = raw && typeof raw === 'object' ? raw as Partial<CursorMemory> : null
+    if (record?.version !== STORAGE_VERSION) {
+        return { version: STORAGE_VERSION, cursorPosByChapterId: {} }
     }
-
-    const record = raw as Partial<CursorMemory>
-    if (record.version !== STORAGE_VERSION) {
-        return {
-            version: STORAGE_VERSION,
-            cursorPosBySceneId: {},
-            lastSceneIdByChapterId: {},
-            lastSceneId: null,
-        }
-    }
-
-    return {
-        version: STORAGE_VERSION,
-        cursorPosBySceneId: record.cursorPosBySceneId ?? {},
-        lastSceneIdByChapterId: record.lastSceneIdByChapterId ?? {},
-        lastSceneId: typeof record.lastSceneId === 'string' && record.lastSceneId.trim() ? record.lastSceneId : null,
-    }
+    return { version: STORAGE_VERSION, cursorPosByChapterId: record.cursorPosByChapterId ?? {} }
 }
 
 function loadMemory(novelId: string): CursorMemory {
@@ -80,33 +58,19 @@ function scheduleSave(novelId: string) {
     pendingSaveTimers.set(novelId, timer)
 }
 
-export function setSceneCursorMemory(params: { novelId: string; chapterId: string; sceneId: string; cursorPos: number }) {
-    const { novelId, chapterId, sceneId, cursorPos } = params
-    if (!novelId || !chapterId || !sceneId) return
+export function setChapterCursorMemory(params: { novelId: string; chapterId: string; cursorPos: number }) {
+    const { novelId, chapterId, cursorPos } = params
+    if (!novelId || !chapterId) return
     if (!Number.isFinite(cursorPos)) return
 
     const memory = loadMemory(novelId)
-    memory.cursorPosBySceneId[sceneId] = cursorPos
-    memory.lastSceneIdByChapterId[chapterId] = sceneId
-    memory.lastSceneId = sceneId
+    memory.cursorPosByChapterId[chapterId] = cursorPos
     scheduleSave(novelId)
 }
 
-export function getRememberedSceneIdForChapter(novelId: string, chapterId: string): string | null {
+export function getRememberedCursorPosForChapter(novelId: string, chapterId: string): number | null {
     if (!novelId || !chapterId) return null
     const memory = loadMemory(novelId)
-    return memory.lastSceneIdByChapterId[chapterId] ?? null
-}
-
-export function getRememberedCursorPosForScene(novelId: string, sceneId: string): number | null {
-    if (!novelId || !sceneId) return null
-    const memory = loadMemory(novelId)
-    const pos = memory.cursorPosBySceneId[sceneId]
+    const pos = memory.cursorPosByChapterId[chapterId]
     return Number.isFinite(pos) ? pos : null
-}
-
-export function getLastRememberedSceneId(novelId: string): string | null {
-    if (!novelId) return null
-    const memory = loadMemory(novelId)
-    return memory.lastSceneId ?? null
 }

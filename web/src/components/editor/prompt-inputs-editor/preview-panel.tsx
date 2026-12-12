@@ -1,5 +1,9 @@
 'use client'
 
+import { useLocale } from 'next-intl'
+
+import { LibraryEmptyBox, LibraryNotice } from '@/components/editor/library/library-frame'
+import { ComponentInputsNote, formatPromptEntryNames } from '@/components/editor/prompts/prompt-template-issue-list'
 import type { InputsEditorModel } from '@/components/editor/prompt-inputs-editor/model'
 import { Button } from '@/components/ui/button'
 import {
@@ -10,94 +14,92 @@ import {
     SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { ColumnHead } from '@/components/editor/prompt-inputs-editor/components'
 import { PreviewInputList } from '@/components/editor/prompt-inputs-editor/preview-input-list'
 import { PreviewRenderedSection } from '@/components/editor/prompt-inputs-editor/preview-rendered-section'
 
-export function PreviewPanel({
-    model,
-    mode = 'full',
-    hideContextScenePicker = false,
-    hideAddMissingButton = false,
-    fillHeight = false,
-    className,
-}: {
-    model: InputsEditorModel
-    mode?: 'full' | 'tweak' | 'preview'
-    hideContextScenePicker?: boolean
-    hideAddMissingButton?: boolean
-    fillHeight?: boolean
-    className?: string
-}) {
+export function PreviewPanel({ model, className }: { model: InputsEditorModel; className?: string }) {
     const {
         t,
         disabled,
         handleAddMissingInputs,
         missingInputNames,
+        componentInputs,
         isComponentPrompt,
         previewInputs,
-        previewSceneOptions,
-        previewSceneId,
-        setPreviewSceneId,
+        previewChapterOptions,
+        previewChapterId,
+        setPreviewChapterId,
     } = model
-
-    const showInputs = mode !== 'preview'
-    const showRendered = mode !== 'tweak'
+    const locale = useLocale()
+    // The inputs a component reads from the prompts that include it are not its own to try here; they get a line.
+    const inputsFromUsers = componentInputs?.rest ?? []
 
     return (
-        <div
-            className={cn(
-                'rounded-md border bg-card p-4 min-w-0',
-                fillHeight && 'flex h-full min-h-0 flex-col',
-                showInputs ? 'space-y-4' : 'space-y-0',
-                className
-            )}
-        >
-            {showInputs && (
-                <>
+        <div className={cn('min-w-0 space-y-6', className)}>
+            <section className="space-y-3">
+                <ColumnHead title={t('advanced.preview.title')} />
 
-                    {!hideContextScenePicker && !isComponentPrompt && previewSceneOptions.length > 0 && (
-                        <div className="space-y-1">
-                            <div className="text-xs text-muted-foreground">{t('advanced.preview.contextScene')}</div>
-                            <Select value={previewSceneId ?? ''} disabled={disabled} onValueChange={(value) => setPreviewSceneId(value)}>
-                                <SelectTrigger className="h-8">
-                                    <SelectValue placeholder={t('advanced.preview.contextScenePlaceholder')} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {previewSceneOptions.map((opt) => (
-                                        <SelectItem key={opt.id} value={opt.id}>
-                                            {opt.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    )}
+                {!isComponentPrompt && previewChapterOptions.length > 0 && (
+                    <div className="flex items-center gap-2">
+                        <div className="shrink-0 text-xs text-muted-foreground">{t('advanced.preview.contextChapter')}</div>
+                        <Select value={previewChapterId ?? ''} disabled={disabled} onValueChange={(value) => setPreviewChapterId(value)}>
+                            <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={t('advanced.preview.contextChapter')}>
+                                <SelectValue placeholder={t('advanced.preview.contextChapterPlaceholder')} />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {previewChapterOptions.map((opt) => (
+                                    <SelectItem key={opt.id} value={opt.id}>
+                                        {opt.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                )}
 
-                    {missingInputNames.length > 0 && (
-                        <div className="rounded-md border bg-yellow-50 px-3 py-3 text-sm text-yellow-900 space-y-2 dark:border-yellow-900/50 dark:bg-yellow-950/30 dark:text-yellow-200">
-                            <div className="font-medium">{t('advanced.preview.missingTitle')}</div>
-                            <div className="text-xs text-yellow-900/80 dark:text-yellow-300">{missingInputNames.join(', ')}</div>
-                            {!hideAddMissingButton && (
-                                <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={handleAddMissingInputs}>
-                                    {t('advanced.preview.addMissing')}
-                                </Button>
-                            )}
-                        </div>
-                    )}
+                {missingInputNames.length > 0 && (
+                    <LibraryNotice tone="warning" title={t('advanced.preview.missingTitle')}>
+                        {componentInputs ? (
+                            <ul className="space-y-0.5 text-xs [overflow-wrap:anywhere]">
+                                {componentInputs.missing.map((item) => (
+                                    <li key={item.name}>
+                                        {t('advanced.preview.missingInEntries', {
+                                            name: item.name,
+                                            entries: formatPromptEntryNames(item.entries, t, locale),
+                                        })}
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <div className="text-xs [overflow-wrap:anywhere]">{missingInputNames.join(', ')}</div>
+                        )}
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="mt-1 h-7 px-2.5 text-xs text-foreground"
+                            disabled={disabled}
+                            onClick={handleAddMissingInputs}
+                        >
+                            {t(componentInputs ? 'advanced.preview.addMissingToComponent' : 'advanced.preview.addMissing')}
+                        </Button>
+                    </LibraryNotice>
+                )}
 
-	                    {previewInputs.length === 0 ? (
-	                        <div className="rounded-md border bg-muted/20 px-3 py-6 text-sm text-muted-foreground text-center">
-	                            {t('advanced.preview.empty')}
-	                        </div>
-	                    ) : (
-	                        <PreviewInputList model={model} />
-	                    )}
-                </>
-            )}
+                {componentInputs && <ComponentInputsNote inputs={inputsFromUsers} used={componentInputs.used} t={t} />}
 
-            {showRendered && !isComponentPrompt && (
-                <PreviewRenderedSection model={model} showInputs={showInputs} fillHeight={fillHeight} />
-            )}
+                {previewInputs.length > 0 ? (
+                    <PreviewInputList model={model} />
+                ) : (
+                    // "Reads no input" is said only when that is so.
+                    missingInputNames.length === 0 && inputsFromUsers.length === 0 && (
+                        <LibraryEmptyBox>{t('advanced.preview.empty')}</LibraryEmptyBox>
+                    )
+                )}
+            </section>
+
+            {!isComponentPrompt && <PreviewRenderedSection model={model} />}
         </div>
     )
 }

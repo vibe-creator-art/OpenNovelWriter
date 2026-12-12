@@ -1,491 +1,74 @@
-import nunjucks, { type ILoader, type LoaderSource } from 'nunjucks'
+import nunjucks from 'nunjucks'
+import {
+    checkTemplateValue,
+    createTemplateEnvironment,
+    limitedRange,
+    limitTextLength,
+    MAX_TEXT_LENGTH,
+} from '@/lib/prompt-template-runtime'
+import type {
+    PromptTemplateContentInputValue,
+    PromptTemplateInputValue,
+    PromptTemplateRenderContext,
+    PromptTemplateRenderOptions,
+    PromptTemplateRenderResolvers,
+    PromptTemplateRenderResult,
+} from '@/lib/prompt-template-types'
+import { analyzePromptTemplate, componentKey, type TemplateSourceLocation } from '@/lib/prompt-template-validate'
+import {
+    cleanCapturedText,
+    finishRenderedMessage,
+    normalizeTemplateValue,
+    pickTemplateMarkers,
+    prepareTemplateSource,
+    type TemplateFunctionNames,
+    type TemplateMarkers,
+} from '@/lib/prompt-template-whitespace'
 
-import { countChatUserInputReferencesInText, extractNunjucksIncludeNamesFromText, extractReferencedInputNamesFromText } from '@/lib/prompt-template'
+// The API of section 6 lives here; its types and the data-free check sit in modules of their own.
+export type {
+    PromptTemplateContentInputValue,
+    PromptTemplateErrorType,
+    PromptTemplateInputKind,
+    PromptTemplateInputValue,
+    PromptTemplateIssue,
+    PromptTemplateRenderContext,
+    PromptTemplateRenderOptions,
+    PromptTemplateRenderResolvers,
+    PromptTemplateRenderResult,
+    PromptTemplateWarningType,
+} from '@/lib/prompt-template-types'
+export { validatePromptTemplate } from '@/lib/prompt-template-validate'
 
-export type PromptTemplateRenderContext = {
-    novelLanguage?: string | null
-    novelOutlineStorySoFar?: string | null
-    novelOutlineFull?: string | null
-    sceneText?: string | null
-    sceneContinuePreviousText?: string | null
-    sceneContinueFollowText?: string | null
-    sceneContinueHasPreviousText?: boolean | null
-    sceneContinueHasFollowText?: boolean | null
-    sceneChapterOutline?: string | null
-    sceneActOutline?: string | null
-    instructionText?: string | null
-    instructionTerms?: string[] | null
-    chatUserInput?: string | null
-    chatUserInputTerms?: string[] | null
-    chatHistoryText?: string | null
-    chatHistoryTerms?: string[] | null
-}
+const FUNCTIONS: TemplateFunctionNames = { at: '__onw_at', check: '__onw_check', clean: '__onw_clean' }
+const ENTER_COMPONENT = '__onw_enter'
+const LEAVE_COMPONENT = '__onw_leave'
+const MAIN_PATH = 'm'
+const LOCATION_LINE_RE = /^\s*\([^()\n]*\)(?: \[Line \d+(?:, Column \d+)?\])?\s*$/
 
-export type PromptTemplateRenderWarning =
-    | { type: 'missing_input'; name: string }
-    | { type: 'invalid_include'; name: string }
-    | { type: 'include_cycle'; name: string }
-    | { type: 'include_depth_exceeded'; name: string }
-    | { type: 'invalid_input_syntax'; name: string; expr: string }
-    | { type: 'invalid_include_syntax'; name: string; expr: string }
-    | { type: 'unsupported_template_syntax'; name: string; expr: string }
-    | { type: 'unclosed_template_expr'; name: string; open: '{{'; pos: number }
-    | { type: 'unsupported_variable_expr'; name: string; expr: string }
+type ContentSelectionFields = Pick<PromptTemplateContentInputValue, 'all' | 'manuscript' | 'snippets' | 'actOutlines' | 'chapterOutlines'>
 
-export type PromptTemplateContextItem = { key: string; value: string }
+/**
+ * A content-selection input as a template sees it. Validation only lets it be printed through a name it cannot
+ * pin down (one also set to something else, or to an input of another kind); then it prints as `.all`.
+ */
+class ContentSelectionRecord {
+    all: string
+    manuscript: string
+    snippets: string
+    actOutlines: string
+    chapterOutlines: string
 
-export type PromptTemplateChatState = {
-    contextItems: PromptTemplateContextItem[]
-    userInput: { before: string; after: string } | null
-}
-
-export type PromptTemplateRenderOptions = {
-    chat?: { previousContextItems: PromptTemplateContextItem[] }
-    maxDepth?: number
-}
-
-export type PromptTemplateRenderMessagesResult = {
-    texts: string[]
-    warnings: PromptTemplateRenderWarning[]
-    chatState?: PromptTemplateChatState
-}
-
-export type PromptTemplateRenderListItem = {
-    key?: string
-    text?: string | null
-    value?: string | null
-}
-
-export type PromptTemplateRenderResolvers = {
-    resolveInput: (name: string) => string | null | undefined
-    resolveInclude: (name: string) => string | null | undefined
-    resolveInputTermIds?: (name: string) => string[] | null | undefined
-    resolveInputTermTagTermIds?: (name: string) => string[] | null | undefined
-    resolveInputSnippets?: (name: string) => PromptTemplateRenderListItem[] | null | undefined
-    resolveInputFullNovels?: (name: string) => PromptTemplateRenderListItem[] | null | undefined
-    resolveInputActs?: (name: string) => PromptTemplateRenderListItem[] | null | undefined
-    resolveInputChapters?: (name: string) => PromptTemplateRenderListItem[] | null | undefined
-    resolveInputScenes?: (name: string) => PromptTemplateRenderListItem[] | null | undefined
-    resolveInputActOutlines?: (name: string) => PromptTemplateRenderListItem[] | null | undefined
-    resolveInputChapterOutlines?: (name: string) => PromptTemplateRenderListItem[] | null | undefined
-    resolveTextTermIds?: (text: string) => string[] | null | undefined
-    applyTermPolicy?: (termIds: string[]) => string[]
-    resolveTermText?: (termId: string) => string | null | undefined
-    resolveTermValue?: (termId: string) => string | null | undefined
-}
-
-type TemplateListValue = {
-    count: number
-    text: string
-    value: string
-    toString: () => string
-    [SOURCE_VALUE]: string
-}
-
-type TemplateTermCollection = TemplateListValue & {
-    ids: string[]
-}
-
-type TemplateInputValue = {
-    text: string
-    value: string
-    term: TemplateTermCollection
-    termTag: TemplateTermCollection
-    snippet: TemplateListValue
-    fullNovel: TemplateListValue
-    act: TemplateListValue
-    chapter: TemplateListValue
-    scene: TemplateListValue
-    actOutline: TemplateListValue
-    chapterOutline: TemplateListValue
-}
-
-type TemplateStringValue = {
-    full?: string
-    storysofar?: string
-    terms?: TemplateTermCollection
-    toString: () => string
-    valueOf: () => string
-    [Symbol.toPrimitive]: () => string
-}
-
-type EncodedIncludePayload = {
-    name: string
-    depth: number
-    stack: string[]
-}
-
-const INTERNAL_INCLUDE_PREFIX = '__onw_nunjucks_include__:'
-const SOURCE_VALUE = Symbol('template source value')
-const REWRITABLE_INCLUDE_TAG_RE = /\{%(\-)?(\s*)include(\s+)(['"])([\s\S]*?)\4([\s\S]*?)(\-)?%\}/g
-
-function normalizeName(value: string) {
-    return value.trim()
-}
-
-function normalizeTextValue(value: string | null | undefined) {
-    return typeof value === 'string' ? value : value == null ? '' : String(value)
-}
-
-function normalizeTermIds(values: string[] | null | undefined) {
-    if (!Array.isArray(values) || values.length === 0) return [] as string[]
-
-    const seen = new Set<string>()
-    const normalized: string[] = []
-    for (const value of values) {
-        if (typeof value !== 'string') continue
-        const trimmed = value.trim()
-        if (!trimmed || seen.has(trimmed)) continue
-        seen.add(trimmed)
-        normalized.push(trimmed)
-    }
-    return normalized
-}
-
-function renderNormalizedTermIds(termIds: string[], resolvers: PromptTemplateRenderResolvers, mode: 'text' | 'value') {
-    if (termIds.length === 0) return ''
-
-    const resolveTerm =
-        mode === 'value'
-            ? (resolvers.resolveTermValue ?? resolvers.resolveTermText)
-            : (resolvers.resolveTermText ?? resolvers.resolveTermValue)
-    if (!resolveTerm) return termIds.join('\n')
-
-    const parts: string[] = []
-    for (const termId of termIds) {
-        const resolved = resolveTerm(termId)
-        const text = normalizeTextValue(resolved).trim()
-        if (!text) continue
-        parts.push(text)
+    constructor(value: ContentSelectionFields) {
+        this.all = value.all
+        this.manuscript = value.manuscript
+        this.snippets = value.snippets
+        this.actOutlines = value.actOutlines
+        this.chapterOutlines = value.chapterOutlines
     }
 
-    return parts.join('\n\n').trim()
-}
-
-type ContextTracker = (key: string, value: string) => boolean
-
-function normalizeListItems(values: PromptTemplateRenderListItem[] | null | undefined) {
-    if (!Array.isArray(values) || values.length === 0) return [] as Array<{ key?: string; text: string; value: string }>
-
-    const out: Array<{ key?: string; text: string; value: string }> = []
-    const seen = new Set<string>()
-    for (const item of values) {
-        if (!item || typeof item !== 'object') continue
-        const text = normalizeTextValue(item.text).trim()
-        const value = normalizeTextValue(item.value ?? item.text).trim()
-        if (!text && !value) continue
-        const key = JSON.stringify([text, value])
-        if (seen.has(key)) continue
-        seen.add(key)
-        out.push({ ...(item.key ? { key: item.key } : {}), text, value })
-    }
-    return out
-}
-
-function createTemplateListValue(items: PromptTemplateRenderListItem[] | null | undefined, track?: ContextTracker): TemplateListValue {
-    const source = normalizeListItems(items)
-    const normalized = source.filter((item) => !item.key || !track || track(item.key, item.value))
-    const text = normalized.map((item) => item.text).filter(Boolean).join('\n').trim()
-    const value = normalized.map((item) => item.value).filter(Boolean).join('\n\n').trim()
-    return {
-        count: normalized.length,
-        text,
-        value,
-        toString: () => value,
-        [SOURCE_VALUE]: source.map((item) => item.value).filter(Boolean).join('\n\n').trim(),
-    }
-}
-
-function createTemplateTermCollection(termIds: string[] | null | undefined, resolvers: PromptTemplateRenderResolvers, track?: ContextTracker): TemplateTermCollection {
-    const requestedIds = normalizeTermIds(termIds)
-    const ids = normalizeTermIds(resolvers.applyTermPolicy?.(requestedIds) ?? requestedIds)
-        .filter((id) => !track || track(`term:${id}`, renderNormalizedTermIds([id], resolvers, 'value')))
-    return {
-        ids,
-        ...createTemplateListValue(
-            ids.map((termId) => ({
-                text: renderNormalizedTermIds([termId], resolvers, 'text'),
-                value: renderNormalizedTermIds([termId], resolvers, 'value'),
-            }))
-        ),
-    }
-}
-
-function createTemplateStringValue(
-    value: string | null | undefined,
-    aliases?: {
-        full?: string | null | undefined
-        storysofar?: string | null | undefined
-        terms?: TemplateTermCollection | null | undefined
-    }
-): TemplateStringValue {
-    const normalizedValue = normalizeTextValue(value).trim()
-    return {
-        ...(aliases?.full !== undefined ? { full: normalizeTextValue(aliases.full).trim() } : {}),
-        ...(aliases?.storysofar !== undefined ? { storysofar: normalizeTextValue(aliases.storysofar).trim() } : {}),
-        ...(aliases?.terms !== undefined && aliases.terms !== null ? { terms: aliases.terms } : {}),
-        toString: () => normalizedValue,
-        valueOf: () => normalizedValue,
-        [Symbol.toPrimitive]: () => normalizedValue,
-    }
-}
-
-function isTemplateTermCollection(value: unknown): value is TemplateTermCollection {
-    if (typeof value !== 'object' || value === null) return false
-    const record = value as Record<string, unknown>
-    return (
-        Array.isArray(record.ids) &&
-        typeof record.count === 'number' &&
-        typeof record.text === 'string' &&
-        typeof record.value === 'string'
-    )
-}
-
-function extractTemplateTermIds(value: unknown) {
-    if (isTemplateTermCollection(value)) return normalizeTermIds(value.ids)
-    if (Array.isArray(value)) return normalizeTermIds(value)
-    return [] as string[]
-}
-
-function unionTemplateTermCollections(left: unknown, right: unknown, resolvers: PromptTemplateRenderResolvers, track?: ContextTracker) {
-    return createTemplateTermCollection([...extractTemplateTermIds(left), ...extractTemplateTermIds(right)], resolvers, track)
-}
-
-function expandTemplateContent(value: unknown): string {
-    if (value == null) return ''
-    if (Array.isArray(value)) return value.map(expandTemplateContent).filter(Boolean).join('\n\n')
-    if (typeof value === 'object' && SOURCE_VALUE in value) return String(value[SOURCE_VALUE])
-    if (typeof value === 'object' && 'value' in value && typeof value.value === 'string') return value.value
-    return String(value)
-}
-
-function dedupeWarnings(warnings: PromptTemplateRenderWarning[]) {
-    const unique: PromptTemplateRenderWarning[] = []
-    const seen = new Set<string>()
-
-    for (const warning of warnings) {
-        const key = JSON.stringify(warning)
-        if (seen.has(key)) continue
-        seen.add(key)
-        unique.push(warning)
-    }
-
-    return unique
-}
-
-function encodeIncludePayload(payload: EncodedIncludePayload) {
-    return `${INTERNAL_INCLUDE_PREFIX}${encodeURIComponent(JSON.stringify(payload))}`
-}
-
-function decodeIncludePayload(value: string): EncodedIncludePayload | null {
-    if (!value.startsWith(INTERNAL_INCLUDE_PREFIX)) return null
-    try {
-        return JSON.parse(decodeURIComponent(value.slice(INTERNAL_INCLUDE_PREFIX.length))) as EncodedIncludePayload
-    } catch {
-        return null
-    }
-}
-
-function rewriteIncludeTagsForLoader(text: string, state: { depth: number; stack: string[] }) {
-    return (text ?? '').replace(REWRITABLE_INCLUDE_TAG_RE, (_raw, openTrim = '', spacing = '', includeGap = ' ', quote = '"', rawName = '', suffix = '', closeTrim = '') => {
-        const name = normalizeName(String(rawName ?? ''))
-        if (!name) return ''
-
-        const encodedName = encodeIncludePayload({
-            name,
-            depth: state.depth + 1,
-            stack: state.stack,
-        })
-
-        return `{%${openTrim}${spacing}include${includeGap}${quote}${encodedName}${quote}${suffix}${closeTrim}%}`
-    })
-}
-
-function collectTemplateAnalysis(params: {
-    text: string
-    resolvers: PromptTemplateRenderResolvers
-    maxDepth: number
-    depth: number
-    includeStack: string[]
-    inputNames: Set<string>
-    warnings: PromptTemplateRenderWarning[]
-}) {
-    const { text, resolvers, maxDepth, depth, includeStack, inputNames, warnings } = params
-
-    for (const rawName of extractReferencedInputNamesFromText(text ?? '')) {
-        const name = normalizeName(rawName)
-        if (name) inputNames.add(name)
-    }
-
-    for (const rawName of extractNunjucksIncludeNamesFromText(text ?? '')) {
-        const name = normalizeName(rawName)
-        if (!name) continue
-
-        const key = name.toLowerCase()
-        if (includeStack.includes(key)) {
-            warnings.push({ type: 'include_cycle', name })
-            continue
-        }
-
-        if (depth + 1 > maxDepth) {
-            warnings.push({ type: 'include_depth_exceeded', name })
-            continue
-        }
-
-        const included = resolvers.resolveInclude(name)
-        if (included == null) {
-            warnings.push({ type: 'invalid_include', name })
-            continue
-        }
-
-        collectTemplateAnalysis({
-            text: included,
-            resolvers,
-            maxDepth,
-            depth: depth + 1,
-            includeStack: [...includeStack, key],
-            inputNames,
-            warnings,
-        })
-    }
-}
-
-function buildInputsContext(inputNames: Iterable<string>, resolvers: PromptTemplateRenderResolvers, warnings: PromptTemplateRenderWarning[], track?: ContextTracker) {
-    const inputs: Record<string, TemplateInputValue> = {}
-
-    for (const name of inputNames) {
-        const resolved = resolvers.resolveInput(name)
-        if (resolved == null) warnings.push({ type: 'missing_input', name })
-
-        const termIds = normalizeTermIds(resolvers.resolveInputTermIds?.(name))
-        const termTagTermIds = normalizeTermIds(resolvers.resolveInputTermTagTermIds?.(name))
-
-        inputs[name] = {
-            text: normalizeTextValue(resolved),
-            value: normalizeTextValue(resolved),
-            term: createTemplateTermCollection(termIds, resolvers, track),
-            termTag: createTemplateTermCollection(termTagTermIds, resolvers, track),
-            snippet: createTemplateListValue(resolvers.resolveInputSnippets?.(name), track),
-            fullNovel: createTemplateListValue(resolvers.resolveInputFullNovels?.(name), track),
-            act: createTemplateListValue(resolvers.resolveInputActs?.(name), track),
-            chapter: createTemplateListValue(resolvers.resolveInputChapters?.(name), track),
-            scene: createTemplateListValue(resolvers.resolveInputScenes?.(name), track),
-            actOutline: createTemplateListValue(resolvers.resolveInputActOutlines?.(name), track),
-            chapterOutline: createTemplateListValue(resolvers.resolveInputChapterOutlines?.(name), track),
-        }
-    }
-
-    return inputs
-}
-
-function buildTemplateContext(context: PromptTemplateRenderContext, inputs: Record<string, TemplateInputValue>, resolvers: PromptTemplateRenderResolvers, track?: ContextTracker) {
-    const outline = (key: string, value: string | null | undefined) => !track || track(key, value ?? '') ? value : ''
-    return {
-        novel: {
-            language: context.novelLanguage ?? '',
-            outline: createTemplateStringValue(outline('novel:outline:storysofar', context.novelOutlineStorySoFar), {
-                full: outline('novel:outline:full', context.novelOutlineFull),
-                storysofar: outline('novel:outline:storysofar', context.novelOutlineStorySoFar),
-            }),
-        },
-        scene: {
-            text: context.sceneText ?? '',
-            previousText: context.sceneContinuePreviousText ?? '',
-            followText: context.sceneContinueFollowText ?? '',
-            hasPreviousText: !!context.sceneContinueHasPreviousText,
-            hasFollowText: !!context.sceneContinueHasFollowText,
-            chapterOutline: context.sceneChapterOutline ?? '',
-            actOutline: context.sceneActOutline ?? '',
-            hasChapterOutline: !!(context.sceneChapterOutline ?? '').trim(),
-            hasActOutline: !!(context.sceneActOutline ?? '').trim(),
-        },
-        instruction: {
-            text: context.instructionText ?? '',
-            terms: createTemplateTermCollection(context.instructionTerms ?? [], resolvers, track),
-        },
-        chat: {
-            userInput: createTemplateStringValue(context.chatUserInput ?? '', {
-                terms: createTemplateTermCollection(context.chatUserInputTerms ?? [], resolvers, track),
-            }),
-            history: createTemplateStringValue(context.chatHistoryText ?? '', {
-                terms: createTemplateTermCollection(context.chatHistoryTerms ?? [], resolvers, track),
-            }),
-        },
-        inputs,
-    }
-}
-
-function createIncludeLoader(params: {
-    resolvers: PromptTemplateRenderResolvers
-    maxDepth: number
-    initialDepth: number
-    initialStack: string[]
-}): ILoader {
-    return {
-        async: false,
-        getSource(name: string): LoaderSource {
-            const decoded = decodeIncludePayload(name)
-            const includeName = normalizeName(decoded?.name ?? name)
-            const includeDepth = decoded?.depth ?? params.initialDepth + 1
-            const includeStack = decoded?.stack ?? params.initialStack
-
-            if (!includeName) {
-                return { src: '', path: name, noCache: true }
-            }
-
-            const key = includeName.toLowerCase()
-            if (includeStack.includes(key) || includeDepth > params.maxDepth) {
-                return { src: '', path: name, noCache: true }
-            }
-
-            const included = params.resolvers.resolveInclude(includeName)
-            if (included == null) {
-                return { src: '', path: name, noCache: true }
-            }
-
-            return {
-                src: rewriteIncludeTagsForLoader(included, {
-                    depth: includeDepth,
-                    stack: [...includeStack, key],
-                }),
-                path: name,
-                noCache: true,
-            }
-        },
-    }
-}
-
-function toSyntaxWarning(error: unknown): PromptTemplateRenderWarning {
-    const message = error instanceof Error ? error.message : String(error)
-    return {
-        type: 'unsupported_template_syntax',
-        name: message,
-        expr: message,
-    }
-}
-
-function rollDice(expression: unknown) {
-    const match = String(expression ?? '').trim().match(/^(\d*)d(\d+)$/i)
-    if (!match) return ''
-
-    const count = match[1] ? Number(match[1]) : 1
-    const sides = Number(match[2])
-    if (!Number.isSafeInteger(count) || !Number.isSafeInteger(sides) || count < 1 || count > 1000 || sides < 1) return ''
-
-    let total = 0
-    for (let index = 0; index < count; index += 1) {
-        total += Math.floor(Math.random() * sides) + 1
-    }
-    return total
-}
-
-function createMessageDelimiter(texts: string[]) {
-    const source = texts.join('\n')
-    let nonce = 0
-    while (true) {
-        const delimiter = `__ONW_TEMPLATE_MESSAGE_BOUNDARY_${nonce}__`
-        if (!source.includes(delimiter)) return delimiter
-        nonce += 1
+    toString() {
+        return this.all
     }
 }
 
@@ -494,129 +77,152 @@ export function renderPromptTemplateMessages(params: {
     context: PromptTemplateRenderContext
     resolvers: PromptTemplateRenderResolvers
     options?: PromptTemplateRenderOptions
-    depth?: number
-    includeStack?: string[]
-}): PromptTemplateRenderMessagesResult {
-    const {
-        texts,
-        context,
-        resolvers,
-        options,
-        depth = 0,
-        includeStack = [],
-    } = params
+}): PromptTemplateRenderResult {
+    const inputs = new Map<string, PromptTemplateInputValue | null>()
+    const readInput = (name: string) => {
+        if (!inputs.has(name)) inputs.set(name, params.resolvers.resolveInput(name) ?? null)
+        return inputs.get(name) ?? null
+    }
+    const analysis = analyzePromptTemplate({
+        texts: params.texts,
+        resolveInclude: params.resolvers.resolveInclude,
+        resolveInputKind: (name) => readInput(name)?.kind,
+        component: params.options?.component,
+    })
+    const { warnings } = analysis
+    if (analysis.errors.length > 0) return { texts: [], errors: analysis.errors, warnings }
+    if (params.texts.length === 0) return { texts: [], errors: [], warnings }
 
-    if (texts.length === 0) return { texts: [], warnings: [] }
+    const values = createTemplateValues(params.context, analysis.inputNames.map((name) => [name, readInput(name)] as const))
+    const components = [...analysis.components.values()]
+    const sources = [...analysis.messages, ...components]
+    const markers = pickTemplateMarkers(sources.map((source) => source.source).concat(values.texts))
+    const prepared = sources.map((source, index) => prepareTemplateSource(source.scan, markers, FUNCTIONS, index))
+    const componentSources = new Map(components.map((component, index) => [componentKey(component.name), {
+        path: `c${index}`,
+        source: `${markers.componentStart}{{ ${ENTER_COMPONENT}() }}${prepared[analysis.messages.length + index]}{{ ${LEAVE_COMPONENT}() }}${markers.componentEnd}`,
+    }]))
 
-    const delimiter = createMessageDelimiter(texts)
-    const inputBoundary = options?.chat ? crypto.randomUUID() : ''
-    const inputStart = `__onw_chat_start_${inputBoundary}__`
-    const inputEnd = `__onw_chat_end_${inputBoundary}__`
-    const sourceTexts = options?.chat ? texts.map((source) => source.replace(/\{\{-?([\s\S]*?)-?\}\}/g, (tag: string, expression: string) => {
-        if (!countChatUserInputReferencesInText(tag)) return tag
-        return tag.replace(expression, ` __chat_input(${expression.trim()}) `)
-    })) : texts
-    const text = `${delimiter}${sourceTexts.join(delimiter)}${delimiter}`
-    const maxDepth = options?.maxDepth ?? 5
-    const inputNames = new Set<string>()
-    const warnings: PromptTemplateRenderWarning[] = []
-
-    collectTemplateAnalysis({
-        text,
-        resolvers,
-        maxDepth,
-        depth,
-        includeStack,
-        inputNames,
-        warnings,
+    // Nunjucks' own error positions are unreliable: the code after an include runs inside the component's
+    // callback, so its errors carry the component's line. The prepared templates report where they are instead:
+    // one entry per template being rendered, holding the statement it runs.
+    const running: Array<(TemplateSourceLocation & { line: number }) | null> = [null]
+    const environment = createTemplateEnvironment({
+        getComponent: (name) => componentSources.get(componentKey(name)) ?? null,
+        globals: {
+            ...values.globals,
+            terms: createTermsFunction(params.resolvers, values.termIds, markers),
+            range: limitedRange,
+            [FUNCTIONS.at]: (sourceIndex: number, line: number) => {
+                running[running.length - 1] = { ...sources[sourceIndex].location, line }
+                return ''
+            },
+            [FUNCTIONS.check]: checkTemplateValue,
+            [FUNCTIONS.clean]: (value: unknown) => cleanCapturedText(limitTextLength(value), markers),
+            [ENTER_COMPONENT]: () => {
+                running.push(null)
+                return ''
+            },
+            [LEAVE_COMPONENT]: () => {
+                running.pop()
+                return ''
+            },
+        },
     })
 
-    const previous = new Map(options?.chat?.previousContextItems.map((item) => [item.key, item.value]))
-    const candidates = new Map<string, string>()
-    const track: ContextTracker | undefined = options?.chat ? (key, value) => {
-        if (!value.trim() || previous.get(key) === value) return false
-        candidates.set(key, value)
-        return true
-    } : undefined
-    const templateContext = buildTemplateContext(context, buildInputsContext(inputNames, resolvers, warnings, track), resolvers, track)
-    const loader = createIncludeLoader({
-        resolvers,
-        maxDepth,
-        initialDepth: depth,
-        initialStack: includeStack,
-    })
-
-    const environment = new nunjucks.Environment(loader, {
-        autoescape: false,
-        throwOnUndefined: false,
-        trimBlocks: false,
-        lstripBlocks: false,
-    })
-    environment.addFilter('union', (left: unknown, right: unknown) => unionTemplateTermCollections(left, right, resolvers, track))
-    environment.addGlobal('__chat_input', (value: unknown) => `${inputStart}${String(value ?? '')}${inputEnd}`)
-    environment.addGlobal('roll', rollDice)
-    environment.addGlobal('termsfrom', (...values: unknown[]) => {
-        const text = expandTemplateContent(values).trim()
-        return createTemplateTermCollection(text ? resolvers.resolveTextTermIds?.(text) : [], resolvers, track)
-    })
-
+    const main = prepared.slice(0, analysis.messages.length).join(`${markers.message}\n`)
+    let output: string
     try {
-        const rendered = environment.renderString(
-            rewriteIncludeTagsForLoader(text, { depth, stack: includeStack }),
-            templateContext
-        )
-        const sections = rendered.split(delimiter)
-        if (sections.length !== texts.length + 2) {
-            warnings.push({
-                type: 'unsupported_template_syntax',
-                name: 'Prompt output contains an internal message separator.',
-                expr: delimiter,
+        output = new nunjucks.Template(main, environment, MAIN_PATH).render({})
+    } catch (thrown) {
+        const location = running.findLast((statement) => statement !== null)
+        return { texts: [], errors: [{ type: 'render_error', detail: describeRenderError(thrown), ...location }], warnings }
+    }
+    if (output.length > MAX_TEXT_LENGTH) {
+        return { texts: [], errors: [{ type: 'render_error', detail: `The prompt is longer than ${MAX_TEXT_LENGTH} characters` }], warnings }
+    }
+    return { texts: output.split(markers.message).map((text) => finishRenderedMessage(text, markers)), errors: [], warnings }
+}
+
+function createTemplateValues(context: PromptTemplateRenderContext, inputs: ReadonlyArray<readonly [string, PromptTemplateInputValue | null]>) {
+    const texts: string[] = []
+    const text = (value: string | null | undefined) => {
+        const result = normalizeTemplateValue(value)
+        texts.push(result)
+        return result
+    }
+    const record = (fields: Record<string, string>): Record<string, string> => Object.assign(Object.create(null), fields)
+    const termIds = new WeakMap<object, string[]>()
+    const inputValues: Record<string, unknown> = Object.create(null)
+    for (const [name, value] of inputs) {
+        if (!value) inputValues[name] = ''
+        else if (value.kind === 'text') inputValues[name] = text(value.value)
+        else if (value.kind === 'checkbox') inputValues[name] = value.checked
+        else {
+            const content = new ContentSelectionRecord({
+                all: text(value.all),
+                manuscript: text(value.manuscript),
+                snippets: text(value.snippets),
+                actOutlines: text(value.actOutlines),
+                chapterOutlines: text(value.chapterOutlines),
             })
-            return { texts, warnings: dedupeWarnings(warnings) }
+            termIds.set(content, value.termIds)
+            inputValues[name] = content
         }
-        const output = sections.slice(1, -1)
-        if (!options?.chat) return { texts: output, warnings: dedupeWarnings(warnings) }
-        const chatState: PromptTemplateChatState = { userInput: null, contextItems: [] }
-        const contextSections: string[] = []
-        const cleanOutput = output.map((section) => {
-            const start = section.indexOf(inputStart)
-            const end = section.indexOf(inputEnd, start + inputStart.length)
-            if (start < 0 || end < 0) {
-                contextSections.push(section)
-                return section
-            }
-            const userInput = { before: section.slice(0, start), after: section.slice(end + inputEnd.length) }
-            chatState.userInput = userInput
-            contextSections.push(`${userInput.before}\n${userInput.after}`)
-            return `${userInput.before}${section.slice(start + inputStart.length, end)}${userInput.after}`
-        })
-        const contextOutput = contextSections.join('\n')
-        chatState.contextItems = [...candidates].filter(([, value]) => contextOutput.includes(value)).map(([key, value]) => ({ key, value }))
-        return {
-            texts: cleanOutput, warnings: dedupeWarnings(warnings),
-            ...(options?.chat ? { chatState } : {}),
-        }
-    } catch (error) {
-        warnings.push(toSyntaxWarning(error))
-        return { texts, warnings: dedupeWarnings(warnings) }
+    }
+    return {
+        texts,
+        termIds,
+        globals: {
+            novel: record({
+                language: text(context.novelLanguage),
+                storySoFar: text(context.novelStorySoFar),
+                fullSummary: text(context.novelFullSummary),
+            }),
+            chapter: record({
+                textBefore: text(context.chapterTextBefore),
+                textAfter: text(context.chapterTextAfter),
+                outline: text(context.chapterOutline),
+            }),
+            act: record({ outline: text(context.actOutline) }),
+            instruction: text(context.instruction),
+            inputs: inputValues,
+        },
     }
 }
 
-export function renderPromptTemplateText(params: {
-    text: string
-    context: PromptTemplateRenderContext
-    resolvers: PromptTemplateRenderResolvers
-    options?: PromptTemplateRenderOptions
-    depth?: number
-    includeStack?: string[]
-}): { text: string; warnings: PromptTemplateRenderWarning[] } {
-    const rendered = renderPromptTemplateMessages({
-        texts: [params.text ?? ''],
-        context: params.context,
-        resolvers: params.resolvers,
-        options: params.options,
-        depth: params.depth,
-        includeStack: params.includeStack,
-    })
-    return { text: rendered.texts[0] ?? '', warnings: rendered.warnings }
+function createTermsFunction(resolvers: PromptTemplateRenderResolvers, recordTermIds: WeakMap<object, string[]>, markers: TemplateMarkers) {
+    const markerPattern = new RegExp(`[${Object.values(markers).join('')}]`, 'g')
+    return (...args: unknown[]) => {
+        const ids: string[] = []
+        const seen = new Set<string>()
+        const add = (id: string) => {
+            if (seen.has(id)) return
+            seen.add(id)
+            ids.push(id)
+        }
+        const visit = (value: unknown) => {
+            if (Array.isArray(value)) value.forEach(visit)
+            else if (typeof value === 'string' || value instanceof nunjucks.runtime.SafeString) {
+                for (const id of resolvers.resolveTextTermIds?.(String(value)) ?? []) add(id)
+            } else if (typeof value === 'object' && value !== null) {
+                for (const id of recordTermIds.get(value) ?? []) add(id)
+            }
+        }
+        args.forEach(visit)
+        const included = resolvers.applyTermPolicy ? resolvers.applyTermPolicy(ids) : ids
+        return included
+            // A term's text could hold a marker character; it must not take part in the whitespace rules.
+            .map((id) => normalizeTemplateValue((resolvers.resolveTermValue?.(id) ?? '').replace(markerPattern, '')))
+            .filter(Boolean)
+            .join('\n\n')
+    }
+}
+
+/** The message of the error that started it all, without the template paths Nunjucks adds on the way out. */
+function describeRenderError(thrown: unknown) {
+    let error = thrown
+    while (error instanceof Error && error.cause instanceof Error) error = error.cause
+    const message = error instanceof Error ? error.message : String(error)
+    return message.split('\n').filter((line) => !LOCATION_LINE_RE.test(line)).join('\n').trim()
 }

@@ -2,13 +2,20 @@
 
 import type { InputsEditorModel } from '@/components/editor/prompt-inputs-editor/model'
 import { PreviewInputCard } from '@/components/editor/prompt-inputs-editor/preview-input-card'
+import { BarePreviewInputs } from '@/components/editor/prompt-inputs-editor/preview-input-card-frame'
+import { cn } from '@/lib/utils'
 
-export function PreviewInputList({ model }: { model: InputsEditorModel }) {
+/**
+ * A prompt's inputs to fill in before a run: the open ones one under the other, then the folded
+ * ones as a row of chips. `bare` is for a place that is one box already: the inputs lose their
+ * own borders and stand further apart instead.
+ */
+export function PreviewInputList({ model, bare = false }: { model: InputsEditorModel; bare?: boolean }) {
     const regularInputs = model.previewInputs.filter((input) => !input.collapsed)
     const collapsibleInputs = model.previewInputs.filter((input) => input.collapsed)
 
-    return (
-        <div className="min-w-0 space-y-2">
+    const list = (
+        <div className={cn('min-w-0', bare ? 'space-y-4' : 'space-y-2')}>
             {regularInputs.map((input) => (
                 <PreviewInputCard key={input.id} input={input} model={model} />
             ))}
@@ -21,4 +28,6 @@ export function PreviewInputList({ model }: { model: InputsEditorModel }) {
             )}
         </div>
     )
+
+    return bare ? <BarePreviewInputs>{list}</BarePreviewInputs> : list
 }

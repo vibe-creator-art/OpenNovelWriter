@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ChevronDown, ChevronRight, ExternalLink, Loader2, Pin } from 'lucide-react'
-import type { ManuscriptMentionGroup, SummaryMentionScene } from '@/components/editor/terms/manuscript-mentions'
+import type { ManuscriptMentionGroup, SummaryMentionChapter } from '@/components/editor/terms/manuscript-mentions'
 import type { TermDescriptionMention } from '@/components/editor/terms/term-description-mentions'
 import type { SnippetMention } from '@/components/editor/terms/snippet-mentions'
 import type { OutlineMention } from '@/components/editor/terms/outline-mentions'
@@ -21,7 +21,7 @@ type MentionSourceData = {
 
 type SummarySourceData = {
     count: number
-    scenes: SummaryMentionScene[]
+    chapters: SummaryMentionChapter[]
 }
 
 type TermSourceData = {
@@ -51,7 +51,7 @@ type TermEntryMentionsTabProps = {
     onNavigateToEntryMentions: (entryId: string) => void
     onNavigateToSnippet: (snippetId: string) => void
     onNavigateToOutline?: (target: { kind: 'act'; actNumber: number } | { kind: 'chapter'; chapterId: string }) => void
-    onNavigate: (chapterId: string, sceneId: string | undefined, source: MentionNavigateSourceId) => void
+    onNavigate: (chapterId: string, source: MentionNavigateSourceId) => void
 }
 
 export function TermEntryMentionsTab({
@@ -92,11 +92,9 @@ export function TermEntryMentionsTab({
             .sort((a, b) => a.chapterIndex - b.chapterIndex || a.chapterTitle.localeCompare(b.chapterTitle))
     }, [manuscript.groups])
 
-    const sortedSummaryScenes = useMemo(() => {
-        return summaries.scenes
-            .slice()
-            .sort((a, b) => a.chapterIndex - b.chapterIndex || a.sceneNumber - b.sceneNumber)
-    }, [summaries.scenes])
+    const sortedSummaryChapters = useMemo(() => {
+        return summaries.chapters.slice().sort((a, b) => a.chapterIndex - b.chapterIndex)
+    }, [summaries.chapters])
 
     const expanded = expandedBySource[activeSource]
     const shownCountByChapterId = shownCountBySourceAndChapterId[activeSource]
@@ -125,7 +123,7 @@ export function TermEntryMentionsTab({
     const snippetStatus = snippets.status ?? 'loaded'
     const outlineStatus = outlines.status ?? 'loaded'
 
-    const renderSummaryText = (text: string, matches: SummaryMentionScene['matches']) => {
+    const renderSummaryText = (text: string, matches: SummaryMentionChapter['matches']) => {
         if (matches.length === 0) return <span>{text}</span>
 
         const decoration = getMentionDecoration(mentionToken)
@@ -160,7 +158,7 @@ export function TermEntryMentionsTab({
     }
 
     return (
-        <div className="p-4 space-y-3">
+        <div className="px-5 py-4 max-md:px-4 space-y-3">
             <div className="flex items-center gap-4 border-b pb-2 overflow-x-auto">
                 {(
                     [
@@ -216,19 +214,18 @@ export function TermEntryMentionsTab({
                 <div className="rounded-md border bg-muted/20 p-6 text-sm text-muted-foreground">{emptyLabel}</div>
             ) : activeSource === 'summaries' ? (
                 <div className="space-y-2">
-                    {sortedSummaryScenes.map((scene) => (
-                        <div key={scene.sceneId} className="rounded-lg border bg-card overflow-hidden">
+                    {sortedSummaryChapters.map((chapter) => (
+                        <div key={chapter.chapterId} className="rounded-lg border bg-card overflow-hidden">
                             <div className="flex items-center gap-2 px-3 py-2">
                                 <div className="min-w-0 flex-1 font-medium truncate">
-                                    {t('terms.panel.mentions.chapterLabel', { number: scene.chapterIndex })}: {scene.chapterTitle} -{' '}
-                                    {t('terms.panel.mentions.sceneLabel', { number: scene.sceneNumber })}
+                                    {t('terms.panel.mentions.chapterLabel', { number: chapter.chapterIndex })}: {chapter.chapterTitle}
                                 </div>
                                 <Button
                                     type="button"
                                     variant="ghost"
                                     size="sm"
                                     className="gap-1 shrink-0"
-                                    onClick={() => onNavigate(scene.chapterId, scene.sceneId, 'summaries')}
+                                    onClick={() => onNavigate(chapter.chapterId, 'summaries')}
                                 >
                                     <ExternalLink className="h-4 w-4" />
                                     {t('terms.panel.mentions.open')}
@@ -236,7 +233,7 @@ export function TermEntryMentionsTab({
                             </div>
                             <div className="border-t bg-muted/10 p-3">
                                 <div className="text-sm leading-relaxed text-foreground whitespace-pre-wrap">
-                                    {renderSummaryText(scene.summary, scene.matches)}
+                                    {renderSummaryText(chapter.summary, chapter.matches)}
                                 </div>
                             </div>
                         </div>
@@ -469,8 +466,7 @@ export function TermEntryMentionsTab({
                                         className="gap-1"
                                         onClick={(e) => {
                                             e.stopPropagation()
-                                            const first = group.mentions[0]
-                                            onNavigate(group.chapterId, first?.sceneId, 'manuscript')
+                                            onNavigate(group.chapterId, 'manuscript')
                                         }}
                                     >
                                         <ExternalLink className="h-4 w-4" />
@@ -482,14 +478,11 @@ export function TermEntryMentionsTab({
                                     <div className="p-3 space-y-2">
                                         {visibleMentions.map((mention, idx) => (
                                             <button
-                                                key={`${mention.sceneId}:${mention.sceneNumber}:${idx}`}
+                                                key={idx}
                                                 type="button"
                                                 className="w-full text-left rounded-md border bg-background px-3 py-2 hover:bg-muted/30 transition-colors"
-                                                onClick={() => onNavigate(group.chapterId, mention.sceneId, 'manuscript')}
+                                                onClick={() => onNavigate(group.chapterId, 'manuscript')}
                                             >
-                                                <div className="text-xs text-muted-foreground mb-1">
-                                                    {t('terms.panel.mentions.sceneLabel', { number: mention.sceneNumber })}
-                                                </div>
                                                 <div className="text-sm leading-relaxed text-foreground">
                                                     {mention.prefixEllipsis && <span className="text-muted-foreground">...</span>}
                                                     <span>{mention.before}</span>

@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { Markdown } from '@/components/markdown/markdown'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
@@ -18,7 +19,8 @@ type RevisionHistoryDialogProps = {
     closeLabel: string
     emptyLabel: string
     editedByLabel: string
-    previewTransform?: (value: string) => string
+    /** The values are Markdown: show them rendered. */
+    markdown?: boolean
 }
 
 export function RevisionHistoryDialog({
@@ -32,7 +34,7 @@ export function RevisionHistoryDialog({
     closeLabel,
     emptyLabel,
     editedByLabel,
-    previewTransform,
+    markdown = false,
 }: RevisionHistoryDialogProps) {
     const [selectedId, setSelectedId] = useState<string | null>(null)
     const effectiveSelectedId = selectedId ?? historyItems[0]?.id ?? null
@@ -46,8 +48,7 @@ export function RevisionHistoryDialog({
         return historyItems.find((h) => h.id === effectiveSelectedId) ?? null
     }, [effectiveSelectedId, historyItems])
 
-    const rawPreviewValue = selectedItem?.value ?? currentValue ?? ''
-    const previewValue = previewTransform ? previewTransform(rawPreviewValue) : rawPreviewValue
+    const previewValue = selectedItem?.value ?? currentValue ?? ''
 
     return (
         <Dialog
@@ -72,7 +73,9 @@ export function RevisionHistoryDialog({
                     <div className="min-h-0 grid grid-cols-[minmax(0,1fr)_320px]">
                         <div className="min-h-0 overflow-y-auto">
                             <div className="p-6">
-                                <div className="whitespace-pre-wrap text-sm leading-relaxed">{previewValue}</div>
+                                {markdown
+                                    ? <Markdown content={previewValue} className="text-sm" />
+                                    : <div className="whitespace-pre-wrap text-sm leading-relaxed">{previewValue}</div>}
                             </div>
                         </div>
 

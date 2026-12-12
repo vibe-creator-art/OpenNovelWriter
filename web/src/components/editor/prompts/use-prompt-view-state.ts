@@ -14,7 +14,7 @@ import type { PromptCategory } from '@/lib/prompts'
 
 export function usePromptViewState(novelId?: string) {
     const [selectedPromptId, setSelectedPromptId] = useState<string | null>(null)
-    const [activeCategory, setActiveCategory] = useState<PromptCategory>('scene_continuation')
+    const [activeCategory, setActiveCategory] = useState<PromptCategory>('chapter_continuation')
     const [expandedCategories, setExpandedCategories] = useState<Record<PromptCategory, boolean>>(DEFAULT_EXPANDED_CATEGORIES)
     const [searchQuery, setSearchQuery] = useState('')
     const [editorTab, setEditorTab] = useState<PromptEditorTab>('instructions')

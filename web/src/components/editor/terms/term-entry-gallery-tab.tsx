@@ -12,7 +12,7 @@ import type { TermEntry } from '@/components/editor/terms/types'
 
 /**
  * Gallery tab of the term panel: a grid of images attached to the entry
- * (uploaded here or imported from the chat / codex viewers). Clicking one
+ * (uploaded here or imported from the agent viewers). Clicking one
  * opens the shared viewer with set-as-avatar / remove on top of copy /
  * download. Removal only drops the reference — the image GC reclaims the
  * file once nothing else points at it.
@@ -54,7 +54,7 @@ export function TermEntryGalleryTab({
     }
 
     return (
-        <div className="p-4 space-y-3">
+        <div className="px-5 py-4 max-md:px-4 space-y-3">
             <div className="grid grid-cols-3 gap-2">
                 {gallery.map((item) => (
                     <button

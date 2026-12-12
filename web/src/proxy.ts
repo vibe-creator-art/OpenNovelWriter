@@ -60,8 +60,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-    // `api/internal` is excluded: those routes are server-to-server (e.g. the Codex
-    // MCP run_llm callback) and carry their own internal-token auth, so they must not
-    // sit behind the browser-only Basic Auth prompt.
-    matcher: ['/((?!_next/static|_next/image|favicon.ico|uploads|api/internal).*)'],
+    matcher: ['/((?!_next/static|_next/image|favicon.ico|uploads).*)'],
 }

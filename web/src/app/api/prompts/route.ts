@@ -3,24 +3,15 @@ import { prisma } from '@/lib/db'
 import { getCurrentUser } from '@/lib/auth'
 import { normalizePromptAgentCallMode, normalizePromptCategory } from '@/lib/prompts'
 import { normalizePromptInputs } from '@/lib/prompt-inputs'
-import { getPromptApiErrorDetail, normalizeIncomingMessages, toPromptDto } from '@/lib/server/prompt-helpers'
+import {
+    getPromptApiErrorDetail,
+    normalizeIncomingMessages,
+    parsePromptModelRefsInput,
+    parsePromptModelSetIdsInput,
+    toPromptDto,
+} from '@/lib/server/prompt-helpers'
+import { keepOwnedModelRefs } from '@/lib/server/prompt-model-binding-sync'
 import { getNextAvailableNumberedPromptName, loadPromptNameKeys } from '@/lib/server/prompt-names'
-
-function normalizeStringIdList(value: unknown) {
-    if (value === undefined) return undefined
-    if (!Array.isArray(value)) return null
-
-    const seen = new Set<string>()
-    const result: string[] = []
-    for (const item of value) {
-        if (typeof item !== 'string') continue
-        const trimmed = item.trim()
-        if (!trimmed || seen.has(trimmed)) continue
-        seen.add(trimmed)
-        result.push(trimmed)
-    }
-    return result
-}
 
 export async function GET(request: NextRequest) {
     try {
@@ -77,8 +68,8 @@ export async function POST(request: NextRequest) {
         const description = typeof body?.description === 'string' ? body.description : null
         const inputsRaw = body?.inputs
         const isNsfw = body?.isNsfw === true
-        const modelGroupIds = normalizeStringIdList(body?.modelGroupIds)
-        const modelSetIds = normalizeStringIdList(body?.modelSetIds)
+        const modelRefs = parsePromptModelRefsInput(body?.modelRefs)
+        const modelSetIds = parsePromptModelSetIdsInput(body?.modelSetIds)
         const agentCallMode = normalizePromptAgentCallMode(body?.agentCallMode)
 
         if (!name) {
@@ -90,8 +81,8 @@ export async function POST(request: NextRequest) {
         if (inputsRaw !== undefined && !Array.isArray(inputsRaw)) {
             return NextResponse.json({ detail: 'Invalid inputs' }, { status: 400 })
         }
-        if (modelGroupIds === null) {
-            return NextResponse.json({ detail: 'Invalid modelGroupIds' }, { status: 400 })
+        if (modelRefs === null) {
+            return NextResponse.json({ detail: 'Invalid modelRefs' }, { status: 400 })
         }
         if (modelSetIds === null) {
             return NextResponse.json({ detail: 'Invalid modelSetIds' }, { status: 400 })
@@ -115,7 +106,7 @@ export async function POST(request: NextRequest) {
                 category,
                 messagesJson: JSON.stringify(normalized.messages),
                 inputsJson: JSON.stringify(inputs),
-                modelGroupIdsJson: JSON.stringify(modelGroupIds ?? []),
+                modelRefsJson: JSON.stringify(await keepOwnedModelRefs(user.userId, modelRefs ?? [])),
                 modelSetIdsJson: JSON.stringify(modelSetIds ?? []),
                 agentCallMode,
                 description,

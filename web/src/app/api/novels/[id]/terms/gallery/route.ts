@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/auth'
 import {
-    appendCodexArtifactToTermGallery,
+    appendAgentArtifactToTermGallery,
     appendTermGalleryImage,
     isImportableTermGalleryUrl,
     TermGalleryError,
@@ -14,7 +14,7 @@ interface RouteParams {
 // POST /api/novels/[id]/terms/gallery - Append an image to one term entry's gallery.
 //
 // This exists alongside the whole-state PUT because imports happen from the
-// chat / codex panels, where the terms sidebar (the whole-state owner) may not
+// agent panel, where the terms sidebar (the whole-state owner) may not
 // be mounted. Mutating the stored state server-side keeps the append atomic.
 export async function POST(request: NextRequest, { params }: RouteParams) {
     try {
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         }
 
         const gallery = hasArtifact
-            ? (await appendCodexArtifactToTermGallery({
+            ? (await appendAgentArtifactToTermGallery({
                 ownerId: user.userId,
                 sessionId,
                 novelId,

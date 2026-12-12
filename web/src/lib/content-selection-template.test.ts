@@ -3,17 +3,12 @@ import { test } from 'node:test'
 
 import { getContentSelectionTemplateItems, type ContentSelectionTemplateResources } from './content-selection-template'
 import { createPromptContentSelectionInput, type ContentSelectionTarget } from './prompt-inputs'
-import { renderPromptTemplateMessages } from './prompt-template-render'
 
 function fixture() {
-    const scenes = [
-        { id: 'scene-1', order: 0, content: '<p>First scene prose.</p>', summary: 'First scene summary.', labelIds: ['scene-label', 'shared-label'] },
-        { id: 'scene-2', order: 1, content: '<p>Second scene prose.</p>', summary: 'Second scene summary.', labelIds: [] },
-        { id: 'scene-3', order: 0, content: '<p>Third scene prose.</p>', summary: 'Third scene summary.', labelIds: ['scene-label'] },
-    ]
     const chapters = [
-        { id: 'chapter-1', title: 'First chapter', order: 0, actNumber: 1, scenes: scenes.slice(0, 2) },
-        { id: 'chapter-2', title: 'Second chapter', order: 1, actNumber: 2, scenes: scenes.slice(2) },
+        { id: 'chapter-1', title: 'First chapter', order: 0, actNumber: 1, content: '<p>First chapter prose.</p><hr><p>After the break.</p>', summary: 'First chapter summary.', labelIds: ['chapter-label', 'shared-label'] },
+        { id: 'chapter-2', title: 'Second chapter', order: 1, actNumber: 1, content: '<p>Second chapter prose.</p>', summary: 'Second chapter summary.', labelIds: [] },
+        { id: 'chapter-3', title: 'Third chapter', order: 0, actNumber: 2, content: '<p>Third chapter prose.</p>', summary: 'Third chapter summary.', labelIds: ['chapter-label'] },
     ]
     const resources: ContentSelectionTemplateResources = {
         acts: [
@@ -22,24 +17,41 @@ function fixture() {
         ],
         chapters,
         chaptersById: new Map(chapters.map((chapter) => [chapter.id, chapter])),
-        scenesById: new Map(scenes.map((scene) => [scene.id, scene])),
+        outlineTextByActNumber: new Map([[1, '  - First act plan  ']]),
+        outlineTextByChapterId: new Map([['chapter-2', '- [ ] Second chapter plan'], ['chapter-3', '  ']]),
     }
     const input = createPromptContentSelectionInput()
-    input.contentSelection.options.label = { enabled: true, actTreatAs: 'full_text', sceneTreatAs: 'full_text' }
-    const items = (kind: 'act' | 'scene', selections: ContentSelectionTarget[]) =>
-        getContentSelectionTemplateItems({ kind, input, selections, resources, locale: 'en' })
+    input.contentSelection.options.label = { enabled: true, actTreatAs: 'full_text', chapterTreatAs: 'full_text' }
+    const items = (kind: 'act' | 'chapter' | 'actOutline' | 'chapterOutline', selections: ContentSelectionTarget[], locale = 'en') =>
+        getContentSelectionTemplateItems({ kind, input, selections, resources, locale })
     return { input, items }
 }
 
-test('a scene label sends matching prose across chapters in manuscript order', () => {
+test('a chapter label sends matching prose across acts in manuscript order', () => {
     const { items } = fixture()
-    const selected = items('scene', [{ kind: 'label', labelId: 'scene-label' }])
+    const selected = items('chapter', [{ kind: 'label', labelId: 'chapter-label' }])
 
     assert.equal(selected.length, 2)
-    assert.match(selected[0].value, /First scene prose\./)
+    assert.match(selected[0].value, /First chapter prose\./)
     assert.match(selected[0].text, /First chapter/)
-    assert.match(selected[1].value, /Third scene prose\./)
-    assert.doesNotMatch(selected.map((item) => item.value).join('\n'), /Second scene prose|<p>/)
+    assert.match(selected[1].value, /Third chapter prose\./)
+    assert.doesNotMatch(selected.map((item) => item.value).join('\n'), /Second chapter prose|<p>/)
+})
+
+test('a chapter is sent as one block, its section breaks as * * * lines', () => {
+    const { items } = fixture()
+    const [selected] = items('chapter', [{ kind: 'chapter', chapterId: 'chapter-1' }])
+
+    assert.equal(selected.text, 'Chapter 1: First chapter')
+    assert.match(selected.value, /^Chapter 1: First chapter\nFirst chapter prose\.\n\* \* \*\n\s*After the break\.$/)
+})
+
+test('a chapter sent as summary is its one summary', () => {
+    const { input, items } = fixture()
+    input.contentSelection.options.chapter.treatAs = 'summary'
+    const [selected] = items('chapter', [{ kind: 'chapter', chapterId: 'chapter-2' }])
+
+    assert.equal(selected.value, 'Chapter 2: Second chapter\nSecond chapter summary.')
 })
 
 test('an act label sends the prose of the associated volume only', () => {
@@ -47,72 +59,57 @@ test('an act label sends the prose of the associated volume only', () => {
     const selected = items('act', [{ kind: 'label', labelId: 'act-label' }])
 
     assert.equal(selected.length, 1)
-    assert.match(selected[0].value, /First scene prose\./)
-    assert.match(selected[0].value, /Second scene prose\./)
-    assert.doesNotMatch(selected[0].value, /Third scene prose|First act summary/)
+    assert.match(selected[0].value, /First chapter prose\./)
+    assert.match(selected[0].value, /Second chapter prose\./)
+    assert.doesNotMatch(selected[0].value, /Third chapter prose|First act summary/)
 })
 
-test('label summary settings are independent of direct act and scene settings', () => {
+test('label summary settings are independent of direct act and chapter settings', () => {
     const { input, items } = fixture()
     input.contentSelection.options.label.actTreatAs = 'summary'
-    input.contentSelection.options.label.sceneTreatAs = 'summary'
+    input.contentSelection.options.label.chapterTreatAs = 'summary'
     input.contentSelection.options.act.treatAs = 'full_text'
-    input.contentSelection.options.scene.treatAs = 'full_text'
+    input.contentSelection.options.chapter.treatAs = 'full_text'
 
     const selections: ContentSelectionTarget[] = [{ kind: 'label', labelId: 'shared-label' }]
-    const text = [...items('act', selections), ...items('scene', selections)].map((item) => item.value).join('\n')
+    const text = [...items('act', selections), ...items('chapter', selections)].map((item) => item.value).join('\n')
     assert.match(text, /First act summary\./)
-    assert.match(text, /First scene summary\./)
-    assert.doesNotMatch(text, /scene prose/)
+    assert.match(text, /First chapter summary\./)
+    assert.doesNotMatch(text, /chapter prose/)
 })
 
 test('overlapping labels and direct selections send each matching resource once', () => {
     const { input, items } = fixture()
-    input.contentSelection.options.label.sceneTreatAs = 'summary'
+    input.contentSelection.options.label.chapterTreatAs = 'summary'
     const selections: ContentSelectionTarget[] = [
-        { kind: 'label', labelId: 'scene-label' },
+        { kind: 'label', labelId: 'chapter-label' },
         { kind: 'label', labelId: 'shared-label' },
         { kind: 'label', labelId: 'act-label' },
-        { kind: 'scene', sceneId: 'scene-1' },
+        { kind: 'chapter', chapterId: 'chapter-1' },
         { kind: 'act', actNumber: 1 },
     ]
 
     assert.equal(items('act', selections).length, 1)
-    const selectedScenes = items('scene', selections)
-    assert.equal(selectedScenes.length, 2)
-    assert.match(selectedScenes[0].value, /First scene prose\./)
-    assert.match(selectedScenes[1].value, /Third scene summary\./)
-    assert.deepEqual(items('scene', [{ kind: 'label', labelId: 'unmatched-label' }]), [])
+    const selectedChapters = items('chapter', selections)
+    assert.equal(selectedChapters.length, 2)
+    assert.match(selectedChapters[0].value, /First chapter prose\./)
+    assert.match(selectedChapters[1].value, /Third chapter summary\./)
+    assert.deepEqual(items('chapter', [{ kind: 'label', labelId: 'unmatched-label' }]), [])
     assert.deepEqual(items('act', [{ kind: 'label', labelId: 'unmatched-label' }]), [])
 })
 
-test('label content is available to both combined and typed prompt inputs', () => {
+test('an outline item starts with its heading line; an empty outline is left out', () => {
     const { items } = fixture()
-    const selections: ContentSelectionTarget[] = [
-        { kind: 'label', labelId: 'act-label' },
-        { kind: 'label', labelId: 'scene-label' },
+    const outlines: ContentSelectionTarget[] = [
+        { kind: 'act_outline', actNumber: 1 },
+        { kind: 'act_outline', actNumber: 2 },
+        { kind: 'chapter_outline', chapterId: 'chapter-2' },
+        { kind: 'chapter_outline', chapterId: 'chapter-3' },
     ]
-    const acts = items('act', selections)
-    const scenes = items('scene', selections)
-    const rendered = renderPromptTemplateMessages({
-        texts: [
-            '{{ inputs["references"].value }}',
-            '{{ inputs["references"].act.value }}\n{{ inputs["references"].scene.value }}',
-        ],
-        context: {},
-        resolvers: {
-            resolveInput: () => [...acts, ...scenes].map((item) => item.value).join('\n\n'),
-            resolveInclude: () => null,
-            resolveInputActs: () => acts,
-            resolveInputScenes: () => scenes,
-        },
-    })
 
-    assert.deepEqual(rendered.warnings, [])
-    for (const text of rendered.texts) {
-        assert.match(text, /First scene prose\./)
-        assert.match(text, /Second scene prose\./)
-        assert.match(text, /Third scene prose\./)
-        assert.doesNotMatch(text, /act-label|scene-label/)
-    }
+    assert.deepEqual(items('actOutline', outlines), [{ text: 'Act 1: First act Outline', value: 'Act 1: First act Outline\n- First act plan' }])
+    assert.deepEqual(items('chapterOutline', outlines), [
+        { text: 'Chapter 2: Second chapter Outline', value: 'Chapter 2: Second chapter Outline\n- [ ] Second chapter plan' },
+    ])
+    assert.equal(items('chapterOutline', outlines, 'zh-CN')[0].value, '第 2 章: Second chapter 细纲\n- [ ] Second chapter plan')
 })

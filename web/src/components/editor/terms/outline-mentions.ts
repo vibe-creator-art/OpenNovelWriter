@@ -1,5 +1,5 @@
 import type { Outline, OutlineType } from '@/lib/api'
-import { htmlToText } from '@/lib/html-to-text'
+import { markdownToPlainText } from '@/lib/markdown/plain-text'
 import { buildMentionRegex, findMentionsInText, getMentionPhrasesFromTitleAndAliases } from '@/components/editor/terms/term-mentions-utils'
 
 export type OutlineMention = {
@@ -39,7 +39,7 @@ export function scanOutlineMentions(
 
     for (const outline of outlines) {
         if (!outline) continue
-        const text = htmlToText(outline.content)
+        const text = markdownToPlainText(outline.content)
         if (!text) continue
 
         const matches = findMentionsInText(text, regex)

@@ -12,7 +12,6 @@ export type PreviewContentSelectionController = {
     fullNovelTreatLabel: string
     actTreatLabel: string
     chapterTreatLabel: string
-    sceneTreatLabel: string
     labelTreatSummary: string
     buttonLabel: string
     addOrRemove: (target: ContentSelectionTarget, shouldSelect: boolean) => void

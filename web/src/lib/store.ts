@@ -53,9 +53,9 @@ function detectBrowserLocale(): Locale {
 
 interface SettingsState {
     locale: Locale
-    // When true, skip the artificial delay before opening a novel from the
-    // bookshelf and navigate immediately. The loading overlay still shows for
-    // as long as the real load takes.
+    // When true, the book animations between the bookshelf and the editor wait
+    // for nothing: an opened novel shows as soon as its editor has loaded, and
+    // going back changes the route at once.
     fastNovelOpen: boolean
     isHydrated: boolean
     setLocale: (locale: Locale) => void

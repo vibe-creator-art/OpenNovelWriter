@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { getCurrentUser } from '@/lib/auth'
-import { syncActiveCodexConnectionSkills } from '@/lib/server/codex-skill-sync'
 import { cloneSkill, getSkillValidationErrorDetail, SkillNotFoundError, toSkillDto } from '@/lib/server/skill-storage'
 
 interface RouteParams {
@@ -17,8 +16,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
         const { id } = await params
         const skill = await cloneSkill({ ownerId: user.userId, skillId: id })
-        await syncActiveCodexConnectionSkills(user.userId)
-
         return NextResponse.json({ skill: toSkillDto(skill) }, { status: 201 })
     } catch (error) {
         console.error('Clone skill error:', error)

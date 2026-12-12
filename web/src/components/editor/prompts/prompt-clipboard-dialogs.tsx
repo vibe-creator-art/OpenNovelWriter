@@ -22,7 +22,7 @@ import type {
     PromptClipboardImportAnalysis,
     PromptTranslateFn,
 } from '@/components/editor/prompts/middle-panel-prompts-shared'
-import type { PromptBundleV1 } from '@/lib/prompt-bundle'
+import type { PromptBundleV2 } from '@/lib/prompt-bundle'
 
 export function PromptClipboardDialogs({
     t,
@@ -65,7 +65,7 @@ export function PromptClipboardDialogs({
     clipboardExportAnalysis: PromptClipboardExportAnalysis
     clipboardImportOpen: boolean
     clipboardImportText: string
-    clipboardImportBundle: PromptBundleV1 | null
+    clipboardImportBundle: PromptBundleV2 | null
     clipboardImportMode: 'entry_only' | 'all'
     clipboardImportBusy: boolean
     clipboardImportError: string | null
@@ -92,6 +92,7 @@ export function PromptClipboardDialogs({
     const flattenUnavailable =
         clipboardExportAnalysis.flattenMissingIncludes.length > 0 ||
         clipboardExportAnalysis.flattenCycles.length > 0 ||
+        clipboardExportAnalysis.flattenImports.length > 0 ||
         clipboardExportAnalysis.flattenDepthExceeded
 
     return (

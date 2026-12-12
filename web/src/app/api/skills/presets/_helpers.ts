@@ -11,6 +11,7 @@ export function toBuiltinSkillPresetPayload(entry: BuiltinSkillPresetRegistryEnt
         exportedAt: entry.summary.exportedAt,
         skillCount: entry.summary.skillCount,
         skillCategories: entry.summary.skillCategories,
+        skillNames: entry.summary.skillNames,
         entrySkillName: entry.summary.entrySkillName,
         entrySkillCategory: entry.summary.entrySkillCategory,
     }

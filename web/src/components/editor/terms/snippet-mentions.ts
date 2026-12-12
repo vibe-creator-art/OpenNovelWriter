@@ -1,5 +1,5 @@
 import type { Snippet } from '@/lib/api'
-import { htmlToText } from '@/lib/html-to-text'
+import { markdownToPlainText } from '@/lib/markdown/plain-text'
 import { buildMentionRegex, findMentionsInText, getMentionPhrasesFromTitleAndAliases } from '@/components/editor/terms/term-mentions-utils'
 
 export type SnippetMention = {
@@ -19,7 +19,7 @@ function getSnippetDisplayTitle(snippet: Snippet) {
     const title = snippet.title?.trim()
     if (title) return title
 
-    const text = htmlToText(snippet.content).trim()
+    const text = markdownToPlainText(snippet.content)
     if (!text) return ''
 
     const firstLine = text.split('\n').find((line) => line.trim()) ?? text
@@ -47,7 +47,7 @@ export function scanSnippetMentions(
 
     for (const snippet of snippets) {
         if (!snippet) continue
-        const text = htmlToText(snippet.content)
+        const text = markdownToPlainText(snippet.content)
         if (!text) continue
 
         const matches = findMentionsInText(text, regex)

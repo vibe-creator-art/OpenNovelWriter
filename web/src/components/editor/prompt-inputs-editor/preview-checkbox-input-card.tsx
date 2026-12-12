@@ -3,6 +3,7 @@
 import type { InputsEditorModel } from '@/components/editor/prompt-inputs-editor/model'
 import type { PromptCheckboxInputDefinition } from '@/lib/prompt-inputs'
 import { PreviewInputCardFrame } from '@/components/editor/prompt-inputs-editor/preview-input-card-frame'
+import { Checkbox } from '@/components/ui/checkbox'
 
 export function PreviewCheckboxInputCard({
     input,
@@ -29,15 +30,14 @@ export function PreviewCheckboxInputCard({
             collapseLabel={t('advanced.inputs.collapse')}
             disabled={model.disabled}
         >
-            <label className="flex items-center gap-2 rounded-md bg-muted/20 px-3 py-2 text-sm">
-                <input
-                    type="checkbox"
-                    className="h-4 w-4"
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <Checkbox
+                    className="accent-ss-accent"
                     checked={checked}
-                    onChange={(e) =>
+                    onCheckedChange={(next) =>
                         setCheckboxPreviewCheckedByInputId((prev) => ({
                             ...prev,
-                            [input.id]: e.target.checked,
+                            [input.id]: next,
                         }))
                     }
                 />

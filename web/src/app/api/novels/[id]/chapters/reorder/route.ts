@@ -13,7 +13,16 @@ interface ReorderItem {
     actNumber?: number
 }
 
+const isReorderItem = (value: unknown): value is ReorderItem => {
+    const item = value as Partial<ReorderItem> | null
+    return typeof item?.id === 'string'
+        && Number.isInteger(item.order)
+        && (item.actNumber === undefined || Number.isInteger(item.actNumber))
+}
+
 // PATCH /api/novels/[id]/chapters/reorder - Batch reorder chapters
+// body { updates: [{ id, order, actNumber? }] }: only the chapters listed move, and every one of them
+// must be a chapter of this novel, or nothing changes.
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
     try {
         const user = await getCurrentUser(request)
@@ -23,11 +32,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
         const { id: novelId } = await params
         const body = await request.json()
-        const { updates } = body as { updates: ReorderItem[] }
+        const { updates } = body as { updates: unknown }
 
-        if (!updates || !Array.isArray(updates)) {
+        if (!Array.isArray(updates) || !updates.every(isReorderItem)) {
             return NextResponse.json(
-                { detail: 'Invalid request: updates array required' },
+                { detail: 'Invalid request: updates array of { id, order, actNumber? } required' },
                 { status: 400 }
             )
         }
@@ -41,11 +50,17 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
             return NextResponse.json({ detail: 'Novel not found' }, { status: 404 })
         }
 
+        const ids = [...new Set(updates.map((item) => item.id))]
+        const found = await prisma.chapter.findMany({ where: { id: { in: ids }, novelId }, select: { id: true } })
+        if (found.length !== ids.length) {
+            return NextResponse.json({ detail: 'Chapter not found' }, { status: 404 })
+        }
+
         // Perform batch update in a transaction
         await prisma.$transaction(
             updates.map((item) =>
                 prisma.chapter.update({
-                    where: { id: item.id },
+                    where: { id: item.id, novelId },
                     data: {
                         order: item.order,
                         ...(item.actNumber !== undefined && { actNumber: item.actNumber }),
@@ -54,14 +69,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
             )
         )
 
-        // Return updated chapters
-        const chapters = await prisma.chapter.findMany({
-            where: { novelId },
-            orderBy: [{ actNumber: 'asc' }, { order: 'asc' }],
-        })
         await syncNovelWorkspaceOutline(user.userId, novelId)
 
-        return NextResponse.json(chapters)
+        return NextResponse.json({ ok: true })
     } catch (error) {
         console.error('Reorder chapters error:', error)
         return NextResponse.json({ detail: 'Internal server error' }, { status: 500 })

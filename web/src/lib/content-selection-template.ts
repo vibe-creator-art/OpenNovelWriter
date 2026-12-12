@@ -1,20 +1,14 @@
 import type { ContentSelectionTarget, ContentSelectionTreatAs, PromptContentSelectionInputDefinition } from '@/lib/prompt-inputs'
 import { htmlToText } from '@/lib/html-to-text'
 
-type TemplateScene = {
-    id: string
-    order: number
-    summary: string | null
-    content: string
-    labelIds: string[]
-}
-
 type TemplateChapter = {
     id: string
     title: string
     order: number
     actNumber: number
-    scenes: TemplateScene[]
+    summary: string | null
+    content: string
+    labelIds: string[]
 }
 
 type TemplateAct = {
@@ -28,16 +22,14 @@ export type ContentSelectionTemplateResources = {
     acts: TemplateAct[]
     chapters: TemplateChapter[]
     chaptersById: Map<string, TemplateChapter>
-    scenesById: Map<string, TemplateScene>
     novelOutlineFull?: string | null
-    /** Resolved detail-outline (细纲) plain text keyed by act number. */
+    /** Detail-outline (细纲) Markdown keyed by act number. */
     outlineTextByActNumber?: Map<number, string>
-    /** Resolved detail-outline (细纲) plain text keyed by chapter id. */
+    /** Detail-outline (细纲) Markdown keyed by chapter id. */
     outlineTextByChapterId?: Map<string, string>
 }
 
 export type ContentSelectionTemplateListItem = {
-    key: string
     text: string
     value: string
 }
@@ -46,7 +38,6 @@ export type ContentSelectionTemplateCollectionKind =
     | 'fullNovel'
     | 'act'
     | 'chapter'
-    | 'scene'
     | 'actOutline'
     | 'chapterOutline'
 
@@ -63,7 +54,7 @@ function formatFullNovelLabel(locale: string | null | undefined) {
 }
 
 function formatActLabel(actNumber: number, title: string | null | undefined, locale: string | null | undefined) {
-    const base = isEnglishLocale(locale) ? `Act ${actNumber}` : `卷 ${actNumber}`
+    const base = isEnglishLocale(locale) ? `Act ${actNumber}` : `第 ${actNumber} 卷`
     const trimmedTitle = title?.trim() ?? ''
     return trimmedTitle ? `${base}: ${trimmedTitle}` : base
 }
@@ -89,19 +80,9 @@ function formatChapterOutlineLabel(
     return isEnglishLocale(locale) ? `${base} Outline` : `${base} 细纲`
 }
 
-function formatSceneLabel(params: {
-    chapterNumber: number
-    chapterTitle: string | null | undefined
-    sceneNumber: number
-    locale: string | null | undefined
-}) {
-    const chapterLabel = formatChapterLabel(params.chapterNumber, params.chapterTitle, params.locale)
-    const sceneLabel = isEnglishLocale(params.locale) ? `Scene ${params.sceneNumber}` : `场 ${params.sceneNumber}`
-    return `${chapterLabel} · ${sceneLabel}`
-}
-
 function getSortedChapters(resources: ContentSelectionTemplateResources) {
     return [...resources.chapters].sort((left, right) => {
+        if (left.actNumber !== right.actNumber) return left.actNumber - right.actNumber
         if (left.order !== right.order) return left.order - right.order
         return left.id.localeCompare(right.id)
     })
@@ -119,41 +100,6 @@ function buildStructuredBlock(heading: string, body?: string | null) {
     return `${normalizedHeading}\n${normalizedBody}`.trim()
 }
 
-function getSceneRenderValue(scene: TemplateScene | null, treatAs: ContentSelectionTreatAs) {
-    if (!scene) return ''
-    if (treatAs === 'summary') return (scene.summary ?? '').trim()
-    return htmlToText(scene.content ?? '', { paragraphSeparator: '\n' }).trim()
-}
-
-function buildSceneSection(params: {
-    scene: TemplateScene | null
-    chapterNumber: number
-    chapterTitle: string | null | undefined
-    sceneNumber: number
-    treatAs: ContentSelectionTreatAs
-    locale?: string | null
-}) {
-    const value = getSceneRenderValue(params.scene, params.treatAs)
-    const heading = formatSceneLabel({
-        chapterNumber: params.chapterNumber,
-        chapterTitle: params.chapterTitle,
-        sceneNumber: params.sceneNumber,
-        locale: params.locale,
-    })
-    return buildStructuredBlock(heading, value)
-}
-
-function getSortedScenes(chapter: TemplateChapter | null) {
-    return chapter
-        ? chapter.scenes
-              .slice()
-              .sort((left, right) => {
-                  if (left.order !== right.order) return left.order - right.order
-                  return left.id.localeCompare(right.id)
-              })
-        : []
-}
-
 function getChapterRenderValue(
     chapter: TemplateChapter | null,
     treatAs: ContentSelectionTreatAs,
@@ -164,21 +110,10 @@ function getChapterRenderValue(
 ) {
     if (!chapter) return ''
     const chapterHeading = formatChapterLabel(params.chapterNumber, chapter.title, params.locale)
-    const sceneSections = getSortedScenes(chapter)
-        .map((scene, index) =>
-            buildSceneSection({
-                scene,
-                chapterNumber: params.chapterNumber,
-                chapterTitle: chapter.title,
-                sceneNumber: index + 1,
-                treatAs,
-                locale: params.locale,
-            })
-        )
-        .filter(Boolean)
-        .join('\n\n')
-        .trim()
-    return buildStructuredBlock(chapterHeading, sceneSections)
+    const body = treatAs === 'summary'
+        ? chapter.summary ?? ''
+        : htmlToText(chapter.content ?? '', { paragraphSeparator: '\n' })
+    return buildStructuredBlock(chapterHeading, body)
 }
 
 function getActRenderValue(
@@ -252,38 +187,11 @@ export function getContentSelectionTemplateItems(params: {
     const selectedLabelIds = new Set(
         params.selections.flatMap((selection) => selection.kind === 'label' ? [selection.labelId] : [])
     )
-    const sceneMetaById = new Map<
-        string,
-        {
-            chapter: TemplateChapter
-            chapterNumber: number
-            sceneNumber: number
-        }
-    >()
-
-    for (const chapter of sortedChapters) {
-        const chapterNumber = chapterNumberById.get(chapter.id) ?? 0
-        const sortedScenes = chapter.scenes
-            .slice()
-            .sort((left, right) => {
-                if (left.order !== right.order) return left.order - right.order
-                return left.id.localeCompare(right.id)
-            })
-        sortedScenes.forEach((scene, index) => {
-            sceneMetaById.set(scene.id, {
-                chapter,
-                chapterNumber,
-                sceneNumber: index + 1,
-            })
-        })
-    }
-
     if (params.kind === 'fullNovel') {
         const treatAs = params.input.contentSelection.options.fullNovel.treatAs
         return params.selections
             .filter((selection): selection is Extract<ContentSelectionTarget, { kind: 'full_novel' }> => selection.kind === 'full_novel')
             .map(() => ({
-                key: `fullNovel:${treatAs}`,
                 text: formatFullNovelLabel(params.locale),
                 value: getFullNovelRenderValue(treatAs, params.resources, {
                     chapterNumberById,
@@ -308,7 +216,6 @@ export function getContentSelectionTemplateItems(params: {
         }
         return [...selectedActs]
             .map(([actNumber, treatAs]) => ({
-                key: `act:${actNumber}:${treatAs}`,
                 text: formatActLabel(actNumber, actByNumber.get(actNumber)?.title ?? null, params.locale),
                 value: getActRenderValue(
                     actByNumber.get(actNumber) ?? { number: actNumber, title: null, labelIds: [] },
@@ -324,14 +231,22 @@ export function getContentSelectionTemplateItems(params: {
     }
 
     if (params.kind === 'chapter') {
-        const treatAs = params.input.contentSelection.options.chapter.treatAs
-        return params.selections
-            .filter((selection): selection is Extract<ContentSelectionTarget, { kind: 'chapter' }> => selection.kind === 'chapter')
-            .map((selection) => {
-                const chapter = params.resources.chaptersById.get(selection.chapterId) ?? null
-                const chapterNumber = chapterNumberById.get(selection.chapterId) ?? 0
+        const selectedChapters = new Map<string, ContentSelectionTreatAs>()
+        for (const selection of params.selections) {
+            if (selection.kind === 'chapter' && !selectedChapters.has(selection.chapterId)) {
+                selectedChapters.set(selection.chapterId, params.input.contentSelection.options.chapter.treatAs)
+            }
+        }
+        for (const chapter of sortedChapters) {
+            if (!selectedChapters.has(chapter.id) && chapter.labelIds.some((id) => selectedLabelIds.has(id))) {
+                selectedChapters.set(chapter.id, params.input.contentSelection.options.label.chapterTreatAs)
+            }
+        }
+        return [...selectedChapters]
+            .map(([chapterId, treatAs]) => {
+                const chapter = params.resources.chaptersById.get(chapterId) ?? null
+                const chapterNumber = chapterNumberById.get(chapterId) ?? 0
                 return {
-                    key: `chapter:${selection.chapterId}:${treatAs}`,
                     text: chapterNumber > 0 ? formatChapterLabel(chapterNumber, chapter?.title ?? null, params.locale) : (chapter?.title?.trim() ?? ''),
                     value: getChapterRenderValue(chapter, treatAs, {
                         chapterNumber,
@@ -347,72 +262,23 @@ export function getContentSelectionTemplateItems(params: {
         const outlineTextByActNumber = params.resources.outlineTextByActNumber ?? new Map<number, string>()
         return params.selections
             .filter((selection): selection is Extract<ContentSelectionTarget, { kind: 'act_outline' }> => selection.kind === 'act_outline')
-            .map((selection) => ({
-                key: `actOutline:${selection.actNumber}`,
-                text: formatActOutlineLabel(selection.actNumber, actByNumber.get(selection.actNumber)?.title ?? null, params.locale),
-                value: normalizeText(outlineTextByActNumber.get(selection.actNumber)),
-            }))
-            .filter((item) => item.value)
-    }
-
-    if (params.kind === 'chapterOutline') {
-        const outlineTextByChapterId = params.resources.outlineTextByChapterId ?? new Map<string, string>()
-        return params.selections
-            .filter(
-                (selection): selection is Extract<ContentSelectionTarget, { kind: 'chapter_outline' }> =>
-                    selection.kind === 'chapter_outline'
-            )
             .map((selection) => {
-                const chapter = params.resources.chaptersById.get(selection.chapterId) ?? null
-                const chapterNumber = chapterNumberById.get(selection.chapterId) ?? 0
-                return {
-                    key: `chapterOutline:${selection.chapterId}`,
-                    text: formatChapterOutlineLabel(chapterNumber, chapter?.title ?? null, params.locale),
-                    value: normalizeText(outlineTextByChapterId.get(selection.chapterId)),
-                }
+                const text = formatActOutlineLabel(selection.actNumber, actByNumber.get(selection.actNumber)?.title ?? null, params.locale)
+                return { text, value: buildStructuredBlock(text, outlineTextByActNumber.get(selection.actNumber)) }
             })
             .filter((item) => item.value)
     }
 
-    const selectedScenes = new Map<string, ContentSelectionTreatAs>()
-    for (const selection of params.selections) {
-        if (selection.kind === 'scene') {
-            selectedScenes.set(selection.sceneId, params.input.contentSelection.options.scene.treatAs)
-        }
-    }
-    for (const chapter of sortedChapters) {
-        for (const scene of getSortedScenes(chapter)) {
-            if (!selectedScenes.has(scene.id) && scene.labelIds.some((id) => selectedLabelIds.has(id))) {
-                selectedScenes.set(scene.id, params.input.contentSelection.options.label.sceneTreatAs)
-            }
-        }
-    }
-    return [...selectedScenes]
-        .map(([sceneId, treatAs]) => {
-            const scene = params.resources.scenesById.get(sceneId) ?? null
-            const sceneMeta = sceneMetaById.get(sceneId) ?? null
-            return {
-                key: `scene:${sceneId}:${treatAs}`,
-                text:
-                    sceneMeta
-                        ? formatSceneLabel({
-                              chapterNumber: sceneMeta.chapterNumber,
-                              chapterTitle: sceneMeta.chapter.title,
-                              sceneNumber: sceneMeta.sceneNumber,
-                              locale: params.locale,
-                          })
-                        : '',
-                value: sceneMeta
-                    ? buildSceneSection({
-                          scene,
-                          chapterNumber: sceneMeta.chapterNumber,
-                          chapterTitle: sceneMeta.chapter.title,
-                          sceneNumber: sceneMeta.sceneNumber,
-                          treatAs,
-                          locale: params.locale,
-                      })
-                    : getSceneRenderValue(scene, treatAs),
-            }
+    const outlineTextByChapterId = params.resources.outlineTextByChapterId ?? new Map<string, string>()
+    return params.selections
+        .filter(
+            (selection): selection is Extract<ContentSelectionTarget, { kind: 'chapter_outline' }> =>
+                selection.kind === 'chapter_outline'
+        )
+        .map((selection) => {
+            const chapter = params.resources.chaptersById.get(selection.chapterId) ?? null
+            const text = formatChapterOutlineLabel(chapterNumberById.get(selection.chapterId) ?? 0, chapter?.title ?? null, params.locale)
+            return { text, value: buildStructuredBlock(text, outlineTextByChapterId.get(selection.chapterId)) }
         })
-        .filter((item) => item.text || item.value)
+        .filter((item) => item.value)
 }

@@ -6,30 +6,17 @@ import { EditorPanel } from '@/components/editor/prompt-inputs-editor/editor-pan
 import { InputsListPanel } from '@/components/editor/prompt-inputs-editor/inputs-list-panel'
 import { PreviewPanel } from '@/components/editor/prompt-inputs-editor/preview-panel'
 
-type InputsEditorViewProps = {
-    model: InputsEditorModel
-    previewMode?: 'full' | 'tweak' | 'preview'
-    hideContextScenePicker?: boolean
-    hideAddMissingButton?: boolean
-}
-
-export function InputsEditorView({
-    model,
-    previewMode = 'full',
-    hideContextScenePicker = false,
-    hideAddMissingButton = false,
-}: InputsEditorViewProps) {
+export function InputsEditorView({ model }: { model: InputsEditorModel }) {
     return (
         <>
-            <div className="grid gap-4 xl:grid-cols-[320px_minmax(460px,1fr)_minmax(360px,1fr)]">
-                <InputsListPanel model={model} />
-                <EditorPanel model={model} />
-                <PreviewPanel
-                    model={model}
-                    mode={previewMode}
-                    hideContextScenePicker={hideContextScenePicker}
-                    hideAddMissingButton={hideAddMissingButton}
-                />
+            {/* The columns follow the room the editor is given, not the window: side by side when
+                all three fit, the preview under the other two when they do not, one column when narrow. */}
+            <div className="@container">
+                <div className="grid gap-x-8 gap-y-8 @[720px]:grid-cols-[260px_minmax(0,1fr)] @[1100px]:grid-cols-[260px_minmax(0,1.2fr)_minmax(0,1fr)]">
+                    <InputsListPanel model={model} />
+                    <EditorPanel model={model} />
+                    <PreviewPanel model={model} className="@[720px]:col-span-2 @[1100px]:col-span-1" />
+                </div>
             </div>
 
             <AdvancedDropdownOptionDialog model={model} />

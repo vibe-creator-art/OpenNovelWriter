@@ -8,15 +8,12 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { ArrowLeftRight, Plus, Repeat2, Trash2 } from 'lucide-react'
 import { getTermEntryColorClasses, getTermEntryColorId } from '@/components/editor/terms/term-entry-colors'
-import type { TermCategoryView, TermEntry, TermEntryRelation, TermEntryRelationDirection } from '@/components/editor/terms/types'
-import { renderIconSpec } from '@/components/editor/terms/utils'
-import { CroppedImage } from '@/components/image/cropped-image'
-import { parseImageCrop } from '@/lib/image-crop'
+import { TermAvatar } from '@/components/editor/terms/term-avatar'
+import type { TermEntry, TermEntryRelation, TermEntryRelationDirection } from '@/components/editor/terms/types'
 
 type TermEntryRelationsTabProps = {
     entry: TermEntry
     entries: TermEntry[]
-    categories: TermCategoryView[]
     onAddRelation: (otherEntryId: string) => void
     onUpdateRelation: (relationId: string, patch: Partial<Pick<TermEntryRelation, 'direction' | 'label'>>) => void
     onDeleteRelation: (relationId: string) => void
@@ -74,37 +71,13 @@ function RelationArrow({ direction }: { direction: TermEntryRelationDirection })
     )
 }
 
-function EntryMini({
-    entry,
-    fallbackCategory,
-}: {
-    entry: TermEntry
-    fallbackCategory: TermCategoryView | null
-}) {
+function EntryMini({ entry }: { entry: TermEntry }) {
     const colorId = getTermEntryColorId(entry.color)
-    const classes = getTermEntryColorClasses(colorId)
-    const titleAccent = colorId !== 'black'
-    const iconAccent = !entry.avatar && titleAccent
-
-    const fallbackIcon = fallbackCategory?.icon ?? { type: 'lucide', name: 'shapes' }
 
     return (
         <div className="flex items-center gap-2 min-w-0">
-            <span
-                className={cn(
-                    'h-7 w-7 shrink-0 rounded-full border overflow-hidden flex items-center justify-center',
-                    entry.avatar ? 'bg-background text-muted-foreground' : iconAccent ? `${classes.subtleBg} ${classes.subtleBorder}` : 'bg-background text-muted-foreground'
-                )}
-            >
-                {entry.avatar ? (
-                    <CroppedImage src={entry.avatar} crop={parseImageCrop(entry.avatarCrop)} aspectRatio={1} className="h-full w-full" />
-                ) : (
-                    <span className="[&_svg]:h-4 [&_svg]:w-4">
-                        {renderIconSpec(fallbackIcon, cn('h-4 w-4', iconAccent ? classes.icon : 'text-muted-foreground'))}
-                    </span>
-                )}
-            </span>
-            <span className={cn('truncate font-medium', titleAccent && classes.text)}>{entry.title}</span>
+            <TermAvatar entry={entry} />
+            <span className={cn('truncate font-medium', colorId !== 'black' && getTermEntryColorClasses(colorId).text)}>{entry.title}</span>
         </div>
     )
 }
@@ -113,8 +86,6 @@ function RelationRow({
     relation,
     leftEntry,
     rightEntry,
-    leftCategory,
-    rightCategory,
     onNavigate,
     onUpdate,
     onDelete,
@@ -122,8 +93,6 @@ function RelationRow({
     relation: TermEntryRelation
     leftEntry: TermEntry
     rightEntry: TermEntry
-    leftCategory: TermCategoryView | null
-    rightCategory: TermCategoryView | null
     onNavigate: () => void
     onUpdate: (patch: Partial<Pick<TermEntryRelation, 'direction' | 'label'>>) => void
     onDelete: () => void
@@ -153,7 +122,7 @@ function RelationRow({
                 if (e.key === 'Enter' || e.key === ' ') onNavigate()
             }}
         >
-            <EntryMini entry={leftEntry} fallbackCategory={leftCategory} />
+            <EntryMini entry={leftEntry} />
 
             <div className="relative flex items-center justify-center h-9">
                 <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 px-1">
@@ -179,7 +148,7 @@ function RelationRow({
                 />
             </div>
 
-            <EntryMini entry={rightEntry} fallbackCategory={rightCategory} />
+            <EntryMini entry={rightEntry} />
 
             <div className="flex items-center gap-1 shrink-0">
                 <Button
@@ -239,19 +208,12 @@ function RelationRow({
 export function TermEntryRelationsTab({
     entry,
     entries,
-    categories,
     onAddRelation,
     onUpdateRelation,
     onDeleteRelation,
     onNavigateToEntry,
 }: TermEntryRelationsTabProps) {
     const t = useTranslations('editor')
-
-    const categoryById = useMemo(() => {
-        const map = new Map<string, TermCategoryView>()
-        for (const c of categories) map.set(c.id, c)
-        return map
-    }, [categories])
 
     const entryById = useMemo(() => {
         const map = new Map<string, TermEntry>()
@@ -285,7 +247,7 @@ export function TermEntryRelationsTab({
     }, [entries, entry.id, existingOtherIdSet, normalizedQuery])
 
     return (
-        <div className="p-4 space-y-4">
+        <div className="px-5 py-4 max-md:px-4 space-y-4">
             <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
                     <div className="text-sm font-semibold">{t('terms.panel.relations.title')}</div>
@@ -310,8 +272,6 @@ export function TermEntryRelationsTab({
                                 relation={rel}
                                 leftEntry={entry}
                                 rightEntry={other}
-                                leftCategory={categoryById.get(entry.categoryId) ?? null}
-                                rightCategory={categoryById.get(other.categoryId) ?? null}
                                 onNavigate={() => onNavigateToEntry(other.id)}
                                 onUpdate={(patch) => onUpdateRelation(rel.id, patch)}
                                 onDelete={() => onDeleteRelation(rel.id)}
@@ -365,10 +325,7 @@ export function TermEntryRelationsTab({
                                                 setQuery('')
                                             }}
                                         >
-                                            <EntryMini
-                                                entry={candidate}
-                                                fallbackCategory={categoryById.get(candidate.categoryId) ?? null}
-                                            />
+                                            <EntryMini entry={candidate} />
                                             {candidate.subtitle && (
                                                 <span className="ml-auto text-xs text-muted-foreground truncate max-w-[40%]">
                                                     {candidate.subtitle}

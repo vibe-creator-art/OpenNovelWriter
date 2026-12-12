@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server'
 
 import { getCurrentUser } from '@/lib/auth'
 import { normalizeSkillCategory } from '@/lib/skills'
-import { syncActiveCodexConnectionSkills } from '@/lib/server/codex-skill-sync'
 import {
     createSkill,
     getSkillValidationErrorDetail,
@@ -57,8 +56,6 @@ export async function POST(request: NextRequest) {
             name,
             category,
         })
-        await syncActiveCodexConnectionSkills(user.userId)
-
         return NextResponse.json({ skill: toSkillDto(skill) }, { status: 201 })
     } catch (error) {
         console.error('Create skill error:', error)

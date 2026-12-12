@@ -5,12 +5,11 @@ import type {
     PromptDropdownOption,
     PromptInputDefinition,
 } from '@/lib/prompt-inputs'
-import type { PromptMessage } from '@/lib/prompts'
-import type { ChapterWithScenes, Snippet } from '@/lib/api'
+import type { Chapter, Snippet } from '@/lib/api'
 import type { DefaultTermCategoryId } from '@/components/editor/terms/types'
 import type { TranslationFn } from '@/components/editor/prompt-inputs-editor/types'
-import { extractStringArgCallsFromMessages } from '@/lib/prompt-template'
 import { htmlToText } from '@/lib/html-to-text'
+import { markdownToPlainText } from '@/lib/markdown/plain-text'
 export {
     OPTION_COLOR_PALETTE,
     getOptionColorCardStyle,
@@ -39,7 +38,7 @@ export function isDefaultTermCategoryId(categoryId: string): categoryId is Defau
 export function getSnippetDisplayTitle(snippet: Snippet, fallback: string) {
     const title = snippet.title?.trim()
     if (title) return title
-    const content = htmlToText(snippet.content).trim()
+    const content = markdownToPlainText(snippet.content)
     if (content) return content.split('\n')[0]?.trim() || fallback
     return fallback
 }
@@ -91,39 +90,24 @@ export function getChapterTitleSeparator(t: TranslationFn) {
     return probe.includes('第') ? '：' : ': '
 }
 
-export function buildPreviewSceneOptions(params: {
-    chapters?: ChapterWithScenes[]
+export function buildPreviewChapterOptions(params: {
+    chapters?: Chapter[]
     t: TranslationFn
 }) {
     const { chapters, t } = params
     const chapterTitleSeparator = getChapterTitleSeparator(t)
-    const sortedChapters = [...(chapters ?? [])]
+    return [...(chapters ?? [])]
         .sort((a, b) => a.actNumber - b.actNumber || a.order - b.order)
         .map((chapter, index) => ({
-            ...chapter,
-            displayNumber: index + 1,
-            scenes: [...(chapter.scenes ?? [])].sort((a, b) => a.order - b.order),
+            id: chapter.id,
+            label: getChapterDisplayLabel({
+                title: chapter.title,
+                displayNumber: index + 1,
+                labelBase: t('advanced.contentSelection.chapterLabel', { number: index + 1 }),
+                chapterWord: t('advanced.contentSelection.chapter'),
+                separator: chapterTitleSeparator,
+            }),
         }))
-
-    const options: Array<{ id: string; label: string }> = []
-
-    sortedChapters.forEach((chapter) => {
-        const base = t('advanced.contentSelection.chapterLabel', { number: chapter.displayNumber })
-        const chapterLabel = getChapterDisplayLabel({
-            title: chapter.title,
-            displayNumber: chapter.displayNumber,
-            labelBase: base,
-            chapterWord: t('advanced.contentSelection.chapter'),
-            separator: chapterTitleSeparator,
-        })
-
-        chapter.scenes.forEach((scene, idx) => {
-            const sceneLabel = t('advanced.contentSelection.sceneLabel', { number: idx + 1 })
-            options.push({ id: scene.id, label: `${chapterLabel} · ${sceneLabel}` })
-        })
-    })
-
-    return options
 }
 
 export function sortOptionsAlpha(options: PromptDropdownOption[]) {
@@ -135,21 +119,6 @@ export function sortOptionsAlpha(options: PromptDropdownOption[]) {
         return byLabel || a.index - b.index
     })
     return normalized.map((item) => item.opt)
-}
-
-export function extractCalledInputNames(messages: PromptMessage[]) {
-    const called = extractStringArgCallsFromMessages(messages, 'input')
-    const seen = new Set<string>()
-    const result: string[] = []
-    for (const name of called) {
-        const trimmed = name.trim()
-        if (!trimmed) continue
-        const key = trimmed.toLowerCase()
-        if (seen.has(key)) continue
-        seen.add(key)
-        result.push(trimmed)
-    }
-    return result
 }
 
 export function buildMultiSelectionLabel(params: { selectedIds: string[]; options: PromptDropdownOption[]; t: TranslationFn }) {

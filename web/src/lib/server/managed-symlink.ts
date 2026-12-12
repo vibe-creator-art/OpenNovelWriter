@@ -27,6 +27,37 @@ export async function ensureManagedFileSymlink(input: {
     await chmodReadonlySymlink(input.destination)
 }
 
+/**
+ * Link a whole folder: one link stands for everything in it, so files that appear in the source
+ * later need no link of their own.
+ */
+export async function ensureManagedDirectorySymlink(input: {
+    source: string
+    destination: string
+    managedSourceRoot: string
+}) {
+    await fs.mkdir(path.dirname(input.destination), { recursive: true })
+
+    const existing = await readExistingSymlink(input.destination)
+    if (existing) {
+        const resolvedTarget = path.resolve(path.dirname(input.destination), existing)
+        if (!isInsideDirectory(resolvedTarget, input.managedSourceRoot)) {
+            throw new Error(`Cannot sync ${path.basename(input.destination)} because the existing symlink is not managed by OpenNovelWriter.`)
+        }
+        if (resolvedTarget === path.resolve(input.source)) return
+        await fs.unlink(input.destination)
+    } else if (await pathExists(input.destination)) {
+        throw new Error(`Cannot sync ${path.basename(input.destination)} because a folder or file that is not a symlink already exists.`)
+    }
+
+    // Windows links a folder without special rights only as a junction, which takes an absolute target.
+    if (process.platform === 'win32') {
+        await fs.symlink(path.resolve(input.source), input.destination, 'junction')
+    } else {
+        await fs.symlink(path.relative(path.dirname(input.destination), input.source), input.destination, 'dir')
+    }
+}
+
 export async function removeManagedSymlink(input: {
     destination: string
     managedSourceRoot: string

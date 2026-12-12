@@ -1,14 +1,14 @@
 import type { Dispatch, SetStateAction } from 'react'
-import { useEditorCodexStore } from '@/components/editor/editor-codex-store'
-import { actApi, chapterApi, outlineApi, Chapter, ChapterWithScenes } from '@/lib/api'
+import { useEditorAgentStore } from '@/components/editor/editor-agent-store'
+import { actApi, chapterApi, outlineApi, type Chapter } from '@/lib/api'
 
 type ActsFromDb = { number: number; title: string | null }
 
 interface ActChapterActionsDeps {
     novelId: string | null
-    chapters: ChapterWithScenes[]
-    sortedChapters: ChapterWithScenes[]
-    chaptersByAct: Record<number, ChapterWithScenes[]>
+    chapters: Chapter[]
+    sortedChapters: Chapter[]
+    chaptersByAct: Record<number, Chapter[]>
     emptyActs: Set<number>
     actsFromDb: ActsFromDb[]
     actTitles: Record<number, string>
@@ -16,8 +16,7 @@ interface ActChapterActionsDeps {
     actLabelIds: Record<number, string[]>
     getDefaultChapterTitle: (chapterNumber: number) => string
     isDefaultChapterTitle: (title: string) => boolean
-    setChapters: Dispatch<SetStateAction<ChapterWithScenes[]>>
-    setChapterContents: Dispatch<SetStateAction<Record<string, string>>>
+    setChapters: Dispatch<SetStateAction<Chapter[]>>
     setEmptyActs: Dispatch<SetStateAction<Set<number>>>
     setActsFromDb: Dispatch<SetStateAction<ActsFromDb[]>>
     setExpandedActs: Dispatch<SetStateAction<Set<number>>>
@@ -42,7 +41,6 @@ export const createActChapterActions = (deps: ActChapterActionsDeps) => {
         getDefaultChapterTitle,
         isDefaultChapterTitle,
         setChapters,
-        setChapterContents,
         setEmptyActs,
         setActsFromDb,
         setExpandedActs,
@@ -53,14 +51,14 @@ export const createActChapterActions = (deps: ActChapterActionsDeps) => {
         setActLabelIds,
     } = deps
 
-    const sortChapters = (list: ChapterWithScenes[]) => {
+    const sortChapters = (list: Chapter[]) => {
         return [...list].sort((a, b) => {
             if (a.actNumber !== b.actNumber) return a.actNumber - b.actNumber
             return a.order - b.order
         })
     }
 
-    const getTitleUpdateMap = (nextChapters: ChapterWithScenes[]) => {
+    const getTitleUpdateMap = (nextChapters: Chapter[]) => {
         const nextSorted = sortChapters(nextChapters)
         const maxIndex = Math.min(sortedChapters.length, nextSorted.length)
         let start = 0
@@ -148,13 +146,11 @@ export const createActChapterActions = (deps: ActChapterActionsDeps) => {
                         const newTitle = titleUpdateMap.get(c.id)
                         return newTitle ? { ...c, title: newTitle } : c
                     }),
-                    { ...newChapter, scenes: (newChapter as ChapterWithScenes).scenes || [] }
+                    newChapter
                 ])
             } else {
-                setChapters(prev => [...prev, { ...newChapter, scenes: (newChapter as ChapterWithScenes).scenes || [] }])
+                setChapters(prev => [...prev, newChapter])
             }
-
-            setChapterContents(prev => ({ ...prev, [newChapter.id]: '' }))
 
             // Remove from empty acts since it now has a chapter
             setEmptyActs(prev => {
@@ -199,61 +195,59 @@ export const createActChapterActions = (deps: ActChapterActionsDeps) => {
         setSelectedActNumber(newActNumber)
     }
 
-    const handleDeleteChapter = async (chapter: Chapter) => {
+    // Resolves to whether the chapter was deleted.
+    const handleDeleteChapter = async (chapter: Chapter): Promise<boolean> => {
+        let result: Awaited<ReturnType<typeof chapterApi.delete>>
         try {
-            const result = await chapterApi.delete(chapter.id)
-            result.deletedCodexSessionIds.forEach((sessionId) => {
-                useEditorCodexStore.getState().removeDeletedSession(chapter.novelId, sessionId)
-            })
-
-            // Find the global index of the deleted chapter
-            const deletedGlobalIndex = sortedChapters.findIndex(c => c.id === chapter.id)
-
-            // Check if this was the last chapter in its act
-            const chaptersInSameAct = chapters.filter(c => c.actNumber === chapter.actNumber && c.id !== chapter.id)
-            if (chaptersInSameAct.length === 0) {
-                // This was the last chapter, add act to emptyActs to preserve it
-                setEmptyActs(prev => new Set([...prev, chapter.actNumber]))
-            }
-
-            // Update placeholder titles for chapters after the deleted one
-            const chaptersNeedingTitleUpdate: { id: string; oldIdx: number }[] = []
-            sortedChapters.forEach((c, idx) => {
-                if (idx > deletedGlobalIndex && isDefaultChapterTitle(c.title)) {
-                    chaptersNeedingTitleUpdate.push({ id: c.id, oldIdx: idx })
-                }
-            })
-
-            // Update placeholder titles in database (only if there are any)
-            if (chaptersNeedingTitleUpdate.length > 0) {
-                for (const { id, oldIdx } of chaptersNeedingTitleUpdate) {
-                    // After deletion, chapter at old index N moves to N-1
-                    const newTitle = getDefaultChapterTitle(oldIdx) // oldIdx is already 0-indexed, so it becomes the 1-indexed new position
-                    await chapterApi.update(id, { title: newTitle })
-                }
-            }
-
-            // Build title update map for local state
-            const titleUpdateMap = new Map<string, string>()
-            chaptersNeedingTitleUpdate.forEach(({ id, oldIdx }) => {
-                titleUpdateMap.set(id, getDefaultChapterTitle(oldIdx))
-            })
-
-            setChapters(prev => prev
-                .filter(c => c.id !== chapter.id)
-                .map(c => {
-                    const newTitle = titleUpdateMap.get(c.id)
-                    return newTitle ? { ...c, title: newTitle } : c
-                })
-            )
-            setChapterContents(prev => {
-                const next = { ...prev }
-                delete next[chapter.id]
-                return next
-            })
+            result = await chapterApi.delete(chapter.id)
         } catch (error) {
             console.error('Failed to delete chapter:', error)
+            return false
         }
+        result.deletedAgentSessionIds.forEach((sessionId) => {
+            useEditorAgentStore.getState().removeDeletedSession(chapter.novelId, sessionId, result.chapters)
+        })
+
+        // Find the global index of the deleted chapter
+        const deletedGlobalIndex = sortedChapters.findIndex(c => c.id === chapter.id)
+
+        // Check if this was the last chapter in its act
+        const chaptersInSameAct = chapters.filter(c => c.actNumber === chapter.actNumber && c.id !== chapter.id)
+        if (chaptersInSameAct.length === 0) {
+            // This was the last chapter, add act to emptyActs to preserve it
+            setEmptyActs(prev => new Set([...prev, chapter.actNumber]))
+        }
+
+        // Update placeholder titles for chapters after the deleted one
+        const chaptersNeedingTitleUpdate: { id: string; oldIdx: number }[] = []
+        sortedChapters.forEach((c, idx) => {
+            if (idx > deletedGlobalIndex && isDefaultChapterTitle(c.title)) {
+                chaptersNeedingTitleUpdate.push({ id: c.id, oldIdx: idx })
+            }
+        })
+
+        // Renumber placeholder titles in the database. The chapter is gone either way: only the
+        // titles that were saved are shown renumbered.
+        const titleUpdateMap = new Map<string, string>()
+        try {
+            for (const { id, oldIdx } of chaptersNeedingTitleUpdate) {
+                // After deletion, chapter at old index N moves to N-1
+                const newTitle = getDefaultChapterTitle(oldIdx) // oldIdx is already 0-indexed, so it becomes the 1-indexed new position
+                await chapterApi.update(id, { title: newTitle })
+                titleUpdateMap.set(id, newTitle)
+            }
+        } catch (error) {
+            console.error('Failed to renumber chapter titles:', error)
+        }
+
+        setChapters(prev => prev
+            .filter(c => c.id !== chapter.id)
+            .map(c => {
+                const newTitle = titleUpdateMap.get(c.id)
+                return newTitle ? { ...c, title: newTitle } : c
+            })
+        )
+        return true
     }
 
     // Delete an entire act and all its chapters
@@ -427,13 +421,6 @@ export const createActChapterActions = (deps: ActChapterActionsDeps) => {
                 .map(a => a.number > actNumber ? { ...a, number: a.number - 1 } : a)
             )
 
-            // Remove chapter contents for deleted chapters
-            setChapterContents(prev => {
-                const newContents = { ...prev }
-                chaptersToDelete.forEach(c => delete newContents[c.id])
-                return newContents
-            })
-
             // Update emptyActs - shift numbers down
             setEmptyActs(prev => {
                 const newSet = new Set<number>()
@@ -527,10 +514,8 @@ export const createActChapterActions = (deps: ActChapterActionsDeps) => {
                     }
                     return updated
                 }),
-                { ...newChapter, scenes: (newChapter as ChapterWithScenes).scenes || [] },
+                newChapter,
             ])
-            setChapterContents(prev => ({ ...prev, [newChapter.id]: '' }))
-
             // Remove from empty acts since it now has a chapter
             setEmptyActs(prev => {
                 const next = new Set(prev)
@@ -695,44 +680,110 @@ export const createActChapterActions = (deps: ActChapterActionsDeps) => {
         }
     }
 
-    const handleReorderActs = async (activeActNumber: number, overActNumber: number) => {
-        if (!novelId) return
-        if (activeActNumber === overActNumber) return
+    type ChapterPlacement = { id: string; order: number; actNumber: number }
+
+    // Put chapters in their new places in local state, renumbering default titles to match.
+    // Returns the title changes still to be saved and the way back if the save fails.
+    const placeChapters = (updates: ChapterPlacement[]) => {
+        const updateMap = new Map(updates.map(u => [u.id, u]))
+        const titles = getTitleUpdateMap(chapters.map(chapter => {
+            const update = updateMap.get(chapter.id)
+            return update ? { ...chapter, order: update.order, actNumber: update.actNumber } : chapter
+        }))
+        const before = new Map(
+            chapters
+                .filter(c => updateMap.has(c.id) || titles.has(c.id))
+                .map(c => [c.id, { order: c.order, actNumber: c.actNumber, title: c.title }])
+        )
+
+        setChapters(prev => prev.map(chapter => {
+            const update = updateMap.get(chapter.id)
+            const newTitle = titles.get(chapter.id)
+            if (!update && !newTitle) return chapter
+            return {
+                ...chapter,
+                order: update ? update.order : chapter.order,
+                actNumber: update ? update.actNumber : chapter.actNumber,
+                title: newTitle || chapter.title,
+            }
+        }))
+
+        const undo = () => setChapters(prev => prev.map(chapter => {
+            const old = before.get(chapter.id)
+            return old ? { ...chapter, ...old } : chapter
+        }))
+        return { titles, undo }
+    }
+
+    // Carry everything that is keyed by act number over to the new numbers.
+    const renumberActs = (actNumberMap: Map<number, number>) => {
+        const renumber = (actNumber: number) => actNumberMap.get(actNumber) || actNumber
+        const rekey = <T>(prev: Record<number, T>) => {
+            const next: Record<number, T> = {}
+            Object.entries(prev).forEach(([numStr, value]) => {
+                next[renumber(Number(numStr))] = value
+            })
+            return next
+        }
+        const renumberAll = (prev: Set<number>) => new Set([...prev].map(renumber))
+
+        setActTitles(rekey)
+        setActSummaries(rekey)
+        setActLabelIds(rekey)
+        setActsFromDb(prev => prev.map(act => {
+            const newNumber = renumber(act.number)
+            return newNumber === act.number ? act : { ...act, number: newNumber }
+        }))
+        setEmptyActs(renumberAll)
+        setExpandedActs(renumberAll)
+        setSelectedActNumber(prev => (prev === null ? prev : renumber(prev)))
+    }
+
+    // Resolves to whether the new order was saved.
+    const handleReorderActs = async (activeActNumber: number, overActNumber: number): Promise<boolean> => {
+        if (!novelId) return false
+        if (activeActNumber === overActNumber) return false
+
+        const actNumbers = [...new Set([
+            ...chapters.map(c => c.actNumber),
+            ...Array.from(emptyActs),
+            ...actsFromDb.map(a => a.number)
+        ])].sort((a, b) => a - b)
+        const activeIndex = actNumbers.indexOf(activeActNumber)
+        const overIndex = actNumbers.indexOf(overActNumber)
+        if (activeIndex === -1 || overIndex === -1) return false
+
+        const nextActNumbers = [...actNumbers]
+        const [movedAct] = nextActNumbers.splice(activeIndex, 1)
+        nextActNumbers.splice(overIndex, 0, movedAct)
+
+        const actNumberMap = new Map<number, number>()
+        nextActNumbers.forEach((oldNumber, index) => {
+            actNumberMap.set(oldNumber, index + 1)
+        })
+
+        const changedActs = new Set<number>()
+        actNumberMap.forEach((newNumber, oldNumber) => {
+            if (newNumber !== oldNumber) {
+                changedActs.add(oldNumber)
+            }
+        })
+        if (changedActs.size === 0) return false
+
+        const chapterUpdates = chapters
+            .filter(c => changedActs.has(c.actNumber))
+            .map(c => ({
+                id: c.id,
+                order: c.order,
+                actNumber: actNumberMap.get(c.actNumber) || c.actNumber,
+            }))
+
+        // The board drops the act where it was let go, so local state has to move before
+        // the requests rather than after them.
+        const { titles, undo } = placeChapters(chapterUpdates)
+        renumberActs(actNumberMap)
+
         try {
-            const actNumbers = [...new Set([
-                ...chapters.map(c => c.actNumber),
-                ...Array.from(emptyActs),
-                ...actsFromDb.map(a => a.number)
-            ])].sort((a, b) => a - b)
-            const activeIndex = actNumbers.indexOf(activeActNumber)
-            const overIndex = actNumbers.indexOf(overActNumber)
-            if (activeIndex === -1 || overIndex === -1) return
-
-            const nextActNumbers = [...actNumbers]
-            const [movedAct] = nextActNumbers.splice(activeIndex, 1)
-            nextActNumbers.splice(overIndex, 0, movedAct)
-
-            const actNumberMap = new Map<number, number>()
-            nextActNumbers.forEach((oldNumber, index) => {
-                actNumberMap.set(oldNumber, index + 1)
-            })
-
-            const changedActs = new Set<number>()
-            actNumberMap.forEach((newNumber, oldNumber) => {
-                if (newNumber !== oldNumber) {
-                    changedActs.add(oldNumber)
-                }
-            })
-            if (changedActs.size === 0) return
-
-            const chapterUpdates = chapters
-                .filter(c => changedActs.has(c.actNumber))
-                .map(c => ({
-                    id: c.id,
-                    order: c.order,
-                    actNumber: actNumberMap.get(c.actNumber) || c.actNumber,
-                }))
-
             if (chapterUpdates.length > 0) {
                 await chapterApi.reorder(novelId, chapterUpdates)
             }
@@ -783,132 +834,31 @@ export const createActChapterActions = (deps: ActChapterActionsDeps) => {
                 }
             }
 
-            let titleUpdateMap = new Map<string, string>()
-            if (chapterUpdates.length > 0) {
-                const updateMap = new Map(chapterUpdates.map(u => [u.id, u]))
-                const nextChapters = chapters.map(chapter => {
-                    const update = updateMap.get(chapter.id)
-                    if (!update) return chapter
-                    return { ...chapter, order: update.order, actNumber: update.actNumber }
-                })
-                titleUpdateMap = getTitleUpdateMap(nextChapters)
-                if (titleUpdateMap.size > 0) {
-                    for (const [id, title] of titleUpdateMap) {
-                        await chapterApi.update(id, { title })
-                    }
-                }
+            for (const [id, title] of titles) {
+                await chapterApi.update(id, { title })
             }
-
-            setChapters(prev => {
-                if (chapterUpdates.length === 0 && titleUpdateMap.size === 0) return prev
-                const updateMap = new Map(chapterUpdates.map(u => [u.id, u]))
-                return prev.map(chapter => {
-                    const update = updateMap.get(chapter.id)
-                    const newTitle = titleUpdateMap.get(chapter.id)
-                    if (!update && !newTitle) return chapter
-                    return {
-                        ...chapter,
-                        order: update ? update.order : chapter.order,
-                        actNumber: update ? update.actNumber : chapter.actNumber,
-                        title: newTitle || chapter.title,
-                    }
-                })
-            })
-
-            setActTitles(prev => {
-                const next: Record<number, string> = {}
-                Object.entries(prev).forEach(([numStr, title]) => {
-                    const oldNumber = Number(numStr)
-                    const newNumber = actNumberMap.get(oldNumber) || oldNumber
-                    next[newNumber] = title
-                })
-                return next
-            })
-
-            setActSummaries(prev => {
-                const next: Record<number, string> = {}
-                Object.entries(prev).forEach(([numStr, summary]) => {
-                    const oldNumber = Number(numStr)
-                    const newNumber = actNumberMap.get(oldNumber) || oldNumber
-                    next[newNumber] = summary
-                })
-                return next
-            })
-
-            setActLabelIds(prev => {
-                const next: Record<number, string[]> = {}
-                Object.entries(prev).forEach(([numStr, ids]) => {
-                    const oldNumber = Number(numStr)
-                    const newNumber = actNumberMap.get(oldNumber) || oldNumber
-                    next[newNumber] = ids
-                })
-                return next
-            })
-
-            setActsFromDb(prev => prev.map(act => {
-                const newNumber = actNumberMap.get(act.number) || act.number
-                return newNumber === act.number ? act : { ...act, number: newNumber }
-            }))
-
-            setEmptyActs(prev => {
-                const next = new Set<number>()
-                prev.forEach(actNumber => {
-                    next.add(actNumberMap.get(actNumber) || actNumber)
-                })
-                return next
-            })
-
-            setExpandedActs(prev => {
-                const next = new Set<number>()
-                prev.forEach(actNumber => {
-                    next.add(actNumberMap.get(actNumber) || actNumber)
-                })
-                return next
-            })
-
-            setSelectedActNumber(prev => {
-                if (prev === null) return prev
-                return actNumberMap.get(prev) || prev
-            })
+            return true
         } catch (error) {
             console.error('Failed to reorder acts:', error)
+            undo()
+            renumberActs(new Map([...actNumberMap].map(([oldNumber, newNumber]) => [newNumber, oldNumber])))
+            return false
         }
     }
 
     // Handle reordering chapters from Menu view drag-and-drop
-    const handleReorderChapters = async (updates: { id: string; order: number; actNumber: number }[]) => {
+    const handleReorderChapters = async (updates: ChapterPlacement[]) => {
         if (!novelId) return
+        // Shown first and saved after, for the same reason as acts.
+        const { titles, undo } = placeChapters(updates)
         try {
-            // Call the batch reorder API
             await chapterApi.reorder(novelId, updates)
-
-            const updateMap = new Map(updates.map(u => [u.id, u]))
-            const nextChapters = chapters.map(chapter => {
-                const update = updateMap.get(chapter.id)
-                if (!update) return chapter
-                return { ...chapter, order: update.order, actNumber: update.actNumber }
-            })
-            const titleUpdateMap = getTitleUpdateMap(nextChapters)
-            if (titleUpdateMap.size > 0) {
-                for (const [id, title] of titleUpdateMap) {
-                    await chapterApi.update(id, { title })
-                }
+            for (const [id, title] of titles) {
+                await chapterApi.update(id, { title })
             }
-
-            // Update local state
-            setChapters(prev => prev.map(chapter => {
-                const update = updateMap.get(chapter.id)
-                const newTitle = titleUpdateMap.get(chapter.id)
-                if (!update && !newTitle) return chapter
-                return {
-                    ...chapter,
-                    order: update ? update.order : chapter.order,
-                    actNumber: update ? update.actNumber : chapter.actNumber,
-                    title: newTitle || chapter.title,
-                }
-            }))
         } catch (error) {
             console.error('Failed to reorder chapters:', error)
+            undo()
         }
     }
 

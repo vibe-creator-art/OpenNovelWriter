@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { Check, ChevronDown } from 'lucide-react'
+import { Blocks, Check, ChevronDown, RotateCcw } from 'lucide-react'
 import { DragEndEvent, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 
@@ -15,16 +15,32 @@ import {
     presetApi,
     type BuiltinPromptPreset,
     type DefaultPromptSelectionCategory,
+    type ModelSet,
     type Prompt,
     type PromptDefaultSelection,
 } from '@/lib/api'
-import type { ModelGroup, ModelSet } from '@/lib/ai-store'
-import { getLlmBindableModelGroups } from '@/lib/model-bindings'
+import { findLibraryCleanupItems } from '@/lib/library-cleanup'
+import { loadModelOptions } from '@/lib/model-catalog'
+import { MODELS_CHANGED_EVENT } from '@/lib/model-events'
+import type { ModelOption } from '@/lib/model-refs'
 import { MODEL_SETS_CHANGED_EVENT } from '@/lib/model-set-events'
-import { MODEL_GROUPS_CHANGED_EVENT } from '@/lib/model-group-events'
+import { extractIncludeNamesFromMessages } from '@/lib/prompt-bundle'
 import { dispatchPromptsChangedEvent } from '@/lib/prompt-events'
 import type { PromptCategory } from '@/lib/prompts'
+import { NO_PROMPT_LIBRARY_ISSUES } from '@/lib/prompt-validation'
 import { cn } from '@/lib/utils'
+import {
+    LIBRARY_CATEGORY_TONE,
+    LibraryBody,
+    LibraryDetail,
+    LibraryHeader,
+    LibraryLayout,
+    LibraryMark,
+    LibraryNotice,
+    LibrarySkeleton,
+    LibraryTitle,
+} from '@/components/editor/library/library-frame'
+import { LibraryCleanup, type LibraryCleanupEntry } from '@/components/editor/library/library-cleanup'
 import { PromptClipboardDialogs } from '@/components/editor/prompts/prompt-clipboard-dialogs'
 import { PromptEditorPanel } from '@/components/editor/prompts/prompt-editor-panel'
 import { PromptLibrarySidebar } from '@/components/editor/prompts/prompt-library-sidebar'
@@ -42,7 +58,7 @@ import {
     buildComponentPromptByNameKey,
     buildIncludeCallCounts,
     buildIncludeUsages,
-    buildIncludeWarningsByPromptId,
+    buildTemplateIssuesByPromptId,
     buildPromptCategories,
     buildPromptsByCategory,
     filterPromptsByQuery,
@@ -55,6 +71,7 @@ import {
 import { usePromptClipboard } from '@/components/editor/prompts/use-prompt-clipboard'
 import { usePromptDraftManager } from '@/components/editor/prompts/use-prompt-draft-manager'
 import { usePromptViewState } from '@/components/editor/prompts/use-prompt-view-state'
+import { SettingGroup } from '@/components/settings/settings-shell'
 
 type MiddlePanelPromptsProps = {
     novelId?: string
@@ -69,11 +86,11 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
     const [defaultSelectionsLoading, setDefaultSelectionsLoading] = useState(true)
     const [defaultSelectionsError, setDefaultSelectionsError] = useState<string | null>(null)
     const [defaultSelectionsSaving, setDefaultSelectionsSaving] = useState<DefaultPromptSelectionCategory | null>(null)
-    const [modelGroups, setModelGroups] = useState<ModelGroup[]>([])
+    const [modelOptions, setModelOptions] = useState<ModelOption[] | null>(null)
     const [modelSets, setModelSets] = useState<ModelSet[]>([])
-    const [modelGroupsLoading, setModelGroupsLoading] = useState(true)
+    const [modelOptionsLoading, setModelOptionsLoading] = useState(true)
     const [modelSetsLoading, setModelSetsLoading] = useState(true)
-    const [modelGroupsError, setModelGroupsError] = useState<string | null>(null)
+    const [modelOptionsError, setModelOptionsError] = useState<string | null>(null)
     const [modelSetsError, setModelSetsError] = useState<string | null>(null)
     const [builtinPresets, setBuiltinPresets] = useState<BuiltinPromptPreset[]>([])
     const [builtinPresetsLoading, setBuiltinPresetsLoading] = useState(true)
@@ -179,52 +196,58 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
 
     useEffect(() => {
         let cancelled = false
+        let requestId = 0
 
-        const loadModelGroups = async () => {
-            setModelGroupsLoading(true)
-            setModelGroupsError(null)
+        // model-catalog drops its cache on MODELS_CHANGED_EVENT before this listener runs (it
+        // subscribed when first imported), so a reload after the event gets fresh options.
+        const loadModels = async () => {
+            const currentRequest = ++requestId
+            setModelOptionsLoading(true)
+            setModelOptionsError(null)
             try {
-                const { groups } = await aiApi.listGroups()
-                if (cancelled) return
-                setModelGroups(getLlmBindableModelGroups(groups ?? []))
+                const options = await loadModelOptions()
+                if (cancelled || currentRequest !== requestId) return
+                setModelOptions(options)
             } catch (err) {
-                if (cancelled) return
-                const message = err instanceof Error ? err.message : 'Failed to load model groups'
-                setModelGroupsError(message)
+                if (cancelled || currentRequest !== requestId) return
+                const message = err instanceof Error ? err.message : 'Failed to load models'
+                setModelOptionsError(message)
             } finally {
-                if (!cancelled) setModelGroupsLoading(false)
+                if (!cancelled && currentRequest === requestId) setModelOptionsLoading(false)
             }
         }
 
-        void loadModelGroups()
+        void loadModels()
 
-        const handleModelGroupsChanged = () => {
-            void loadModelGroups()
+        const handleModelsChanged = () => {
+            void loadModels()
         }
 
-        window.addEventListener(MODEL_GROUPS_CHANGED_EVENT, handleModelGroupsChanged)
+        window.addEventListener(MODELS_CHANGED_EVENT, handleModelsChanged)
         return () => {
             cancelled = true
-            window.removeEventListener(MODEL_GROUPS_CHANGED_EVENT, handleModelGroupsChanged)
+            window.removeEventListener(MODELS_CHANGED_EVENT, handleModelsChanged)
         }
     }, [])
 
     useEffect(() => {
         let cancelled = false
+        let requestId = 0
 
         const loadModelSets = async () => {
+            const currentRequest = ++requestId
             setModelSetsLoading(true)
             setModelSetsError(null)
             try {
                 const { sets } = await aiApi.listModelSets()
-                if (cancelled) return
+                if (cancelled || currentRequest !== requestId) return
                 setModelSets(sets ?? [])
             } catch (err) {
-                if (cancelled) return
+                if (cancelled || currentRequest !== requestId) return
                 const message = err instanceof Error ? err.message : 'Failed to load model sets'
                 setModelSetsError(message)
             } finally {
-                if (!cancelled) setModelSetsLoading(false)
+                if (!cancelled && currentRequest === requestId) setModelSetsLoading(false)
             }
         }
 
@@ -234,10 +257,13 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
             void loadModelSets()
         }
 
+        // Removing a model from a connection also takes it out of the sets.
         window.addEventListener(MODEL_SETS_CHANGED_EVENT, handleModelSetsChanged)
+        window.addEventListener(MODELS_CHANGED_EVENT, handleModelSetsChanged)
         return () => {
             cancelled = true
             window.removeEventListener(MODEL_SETS_CHANGED_EVENT, handleModelSetsChanged)
+            window.removeEventListener(MODELS_CHANGED_EVENT, handleModelSetsChanged)
         }
     }, [])
 
@@ -260,15 +286,14 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
         handleEndDraftNameEditing,
         handleUpdateDraftName,
         handleUpdateDraftDescription,
-        handleUpdateDraftCategory,
         handleUpdateDraftNsfw,
         handleUpdateDraftAgentCallMode,
         handleUpdateDraftInputs,
-        handleAttachModelGroup,
+        handleAttachModelRefs,
+        handleDetachModelRefs,
+        handleSetPrimaryModelRef,
         handleAttachModelSet,
         handleDetachModelSet,
-        handleDetachModelGroup,
-        handleSetPrimaryModelGroup,
         handleUpdateSystemMessage,
         handleUpdateComponentMessage,
         handleAddMessage,
@@ -278,9 +303,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
         handleDragEnd,
     } = usePromptDraftManager({
         prompts,
-        modelGroups,
         modelSets,
-        modelGroupsLoading,
         modelSetsLoading,
         selectedPromptId,
         setPrompts,
@@ -297,14 +320,14 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
         [prompts, selectedPromptId]
     )
 
-    // For a preset-sourced prompt: the cloned revision and whether the official preset is now newer.
+    // For a preset-sourced prompt: the cloned revision, and the official preset's revision when that is now newer.
     const presetUpdate = useMemo(() => {
         const sourceId = selectedPrompt?.sourcePresetId ?? null
         const clonedRevision = selectedPrompt?.sourcePresetRevision ?? null
-        if (!sourceId) return { sourceId: null as string | null, clonedRevision: null as number | null, updateAvailable: false }
+        if (!sourceId) return { sourceId: null as string | null, clonedRevision: null as number | null, newerRevision: null as number | null }
         const current = builtinPresets.find((preset) => preset.presetId === sourceId) ?? null
-        const updateAvailable = current != null && clonedRevision != null && current.revision > clonedRevision
-        return { sourceId, clonedRevision, updateAvailable }
+        const newerRevision = current != null && clonedRevision != null && current.revision > clonedRevision ? current.revision : null
+        return { sourceId, clonedRevision, newerRevision }
     }, [builtinPresets, selectedPrompt?.sourcePresetId, selectedPrompt?.sourcePresetRevision])
 
     useEffect(() => {
@@ -354,9 +377,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
     const promptsByCategory = useMemo(() => buildPromptsByCategory(filteredPrompts), [filteredPrompts])
     const defaultPromptsByCategory = useMemo(() => {
         const result: Record<DefaultPromptSelectionCategory, Prompt[]> = {
-            scene_continuation: [],
-            scene_action: [],
-            ai_chat: [],
+            chapter_continuation: [],
         }
 
         for (const prompt of prompts) {
@@ -378,9 +399,9 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
     const includeCallCountsByComponentName = useMemo(() => buildIncludeCallCounts(prompts), [prompts])
     const componentContentByNameKey = useMemo(() => buildComponentContentByNameKey(prompts, draft), [draft, prompts])
     const componentPromptByNameKey = useMemo(() => buildComponentPromptByNameKey(prompts, draft), [draft, prompts])
-    const includeWarningsByPromptId = useMemo(
-        () => buildIncludeWarningsByPromptId(prompts, draft, componentContentByNameKey),
-        [componentContentByNameKey, draft, prompts]
+    const templateIssuesByPromptId = useMemo(
+        () => buildTemplateIssuesByPromptId(prompts, draft, componentPromptByNameKey),
+        [componentPromptByNameKey, draft, prompts]
     )
 
     const draftId = draft?.id ?? null
@@ -439,7 +460,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
     })
 
     const handleCreate = useCallback(async (category?: PromptCategory) => {
-        const nextCategory = category ?? activeCategory ?? 'scene_continuation'
+        const nextCategory = category ?? activeCategory ?? 'chapter_continuation'
         try {
             setError(null)
             const { prompt } = await promptApi.create({
@@ -654,9 +675,9 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
         }
     }, [t])
 
-    const includeWarnings = useMemo(
-        () => (draft ? includeWarningsByPromptId.get(draft.id) ?? [] : []),
-        [draft, includeWarningsByPromptId]
+    const templateIssues = useMemo(
+        () => (draft ? templateIssuesByPromptId.get(draft.id) : undefined) ?? NO_PROMPT_LIBRARY_ISSUES,
+        [draft, templateIssuesByPromptId]
     )
 
     const handleCopyText = useCallback(async (value: string) => {
@@ -718,17 +739,51 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
         ]
     }, [draft, includeUsages.totalCalls, inputsCount, isComponent, t])
 
-    if (loading) {
-        return (
-            <div className="h-full flex items-center justify-center text-muted-foreground">
-                {t('status.loading')}
-            </div>
-        )
-    }
+    // What the clean-up would delete: every prompt that is not a clone of what the official presets ship now.
+    const cleanupEntries = useMemo<LibraryCleanupEntry[]>(() => {
+        const found = findLibraryCleanupItems(prompts, builtinPresets.flatMap((preset) => preset.promptNames))
+        const leavingIds = new Set(found.map(({ item }) => item.id))
+        // The components the prompts that stay read: deleting one of those leaves a gap in a prompt.
+        const includedKeys = new Set<string>()
+        for (const prompt of prompts) {
+            if (leavingIds.has(prompt.id)) continue
+            for (const name of extractIncludeNamesFromMessages(prompt.messages ?? [])) includedKeys.add(normalizeKey(name))
+        }
+        const defaultIds = new Set(Object.values(defaultSelections).map((selection) => selection.promptId))
+
+        return found.map(({ item, reason }) => {
+            const category = categories.find((entry) => entry.id === item.category)
+            return {
+                id: item.id,
+                name: item.name?.trim() ? item.name : t('library.untitled'),
+                reason,
+                icon: category?.Icon ?? Blocks,
+                tone: LIBRARY_CATEGORY_TONE[item.category],
+                detail: item.description,
+                note: defaultIds.has(item.id)
+                    ? 'default'
+                    : item.category === 'component' && includedKeys.has(normalizeKey(item.name ?? ''))
+                        ? 'included'
+                        : undefined,
+            }
+        })
+    }, [builtinPresets, categories, defaultSelections, prompts, t])
+
+    const handleCleaned = useCallback((deletedIds: string[]) => {
+        const deleted = new Set(deletedIds)
+        const remaining = prompts.filter((prompt) => !deleted.has(prompt.id))
+        setPrompts(remaining)
+        setSelectedPromptId((prevSelected) => (prevSelected && !deleted.has(prevSelected) ? prevSelected : remaining[0]?.id ?? null))
+        dispatchPromptsChangedEvent()
+        // A deleted prompt takes the default it was chosen for with it.
+        void loadDefaultSelections()
+    }, [loadDefaultSelections, prompts, setSelectedPromptId])
+
+    if (loading) return <LibrarySkeleton label={t('status.loading')} width="wide" />
 
     return (
         <>
-            <div className="h-full flex">
+            <LibraryLayout>
                 <PromptLibrarySidebar
                     t={t}
                     error={error}
@@ -740,8 +795,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
                     activeCategory={activeCategory}
                     selectedPromptId={selectedPromptId}
                     includeCallCountsByComponentName={includeCallCountsByComponentName}
-                    includeWarningsByPromptId={includeWarningsByPromptId}
-                    categoryIconById={categoryIconById}
+                    templateIssuesByPromptId={templateIssuesByPromptId}
                     onSetActiveCategory={setActiveCategory}
                     onToggleCategory={toggleCategory}
                     onSelectPrompt={setSelectedPromptId}
@@ -759,126 +813,115 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
                     onCloneAllPresets={() => void handleCloneAllPresets()}
                     onCloneOverwriteConfirmOpenChange={setCloneOverwriteConfirmOpen}
                     onConfirmCloneOverwrite={() => void handleConfirmCloneOverwrite()}
+                    cleanup={
+                        builtinPresets.length > 0 && (
+                            <LibraryCleanup
+                                kind="prompts"
+                                entries={cleanupEntries}
+                                keptCount={prompts.length - cleanupEntries.length}
+                                onCleaned={handleCleaned}
+                            />
+                        )
+                    }
                 />
 
                 {activeCategory === 'default' ? (
-                    <section className="flex-1 min-w-0 overflow-auto p-5">
-                        <div className="mb-4">
-                            <div className="text-lg font-semibold">{t('defaults.title')}</div>
-                            <div className="mt-1 text-sm text-muted-foreground">{t('defaults.hint')}</div>
-                        </div>
+                    <LibraryDetail>
+                        <LibraryHeader
+                            width="wide"
+                            title={<LibraryTitle>{t('defaults.title')}</LibraryTitle>}
+                            description={<p className="mt-0.5 text-sm text-muted-foreground">{t('defaults.hint')}</p>}
+                        />
+                        <LibraryBody width="wide">
+                            <div className="max-w-[720px] space-y-4">
+                                {defaultSelectionsError && <LibraryNotice tone="danger">{defaultSelectionsError}</LibraryNotice>}
 
-                        {defaultSelectionsError && (
-                            <div className="mb-4 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-                                {defaultSelectionsError}
-                            </div>
-                        )}
+                                <SettingGroup>
+                                    {defaultSelectionRows.map((row) => {
+                                        const selection = defaultSelections[row.id] ?? null
+                                        const options = defaultPromptsByCategory[row.id] ?? []
+                                        const selectedPromptId = typeof selection?.promptId === 'string' ? selection.promptId : null
+                                        const selectedPrompt = options.find((prompt) => prompt.id === selectedPromptId) ?? null
+                                        const isSaving = defaultSelectionsSaving === row.id
 
-                        <div className="overflow-hidden rounded-lg border">
-                            <div className="grid grid-cols-[200px_minmax(0,1fr)_80px] gap-3 border-b bg-muted/30 px-4 py-2 text-xs font-medium text-muted-foreground">
-                                <div>{t('defaults.type')}</div>
-                                <div>{t('defaults.prompt')}</div>
-                                <div className="text-right">{t('defaults.reset')}</div>
-                            </div>
+                                        return (
+                                            <div key={row.id} className="flex items-center gap-3 py-2.5 pl-3 pr-2">
+                                                <LibraryMark icon={row.Icon} tone={LIBRARY_CATEGORY_TONE[row.id]} size="md" />
+                                                <div className="min-w-0 flex-1 truncate text-sm font-medium">{row.label}</div>
 
-                            <div className="divide-y">
-                                {defaultSelectionRows.map((row) => {
-                                    const selection = defaultSelections[row.id] ?? null
-                                    const options = defaultPromptsByCategory[row.id] ?? []
-                                    const selectedPromptId = typeof selection?.promptId === 'string' ? selection.promptId : null
-                                    const selectedPrompt = options.find((prompt) => prompt.id === selectedPromptId) ?? null
-                                    const isSaving = defaultSelectionsSaving === row.id
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
+                                                        <button
+                                                            type="button"
+                                                            disabled={defaultSelectionsLoading || isSaving}
+                                                            aria-label={row.label}
+                                                            className="flex h-8 w-[min(320px,50%)] shrink-0 items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30"
+                                                        >
+                                                            <span className={cn('min-w-0 flex-1 truncate text-left', !selectedPrompt && 'text-muted-foreground')}>
+                                                                {selectedPrompt?.name ?? t('defaults.none')}
+                                                            </span>
+                                                            <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
+                                                        </button>
+                                                    </DropdownMenuTrigger>
 
-                                    return (
-                                        <div
-                                            key={row.id}
-                                            className="grid grid-cols-[200px_minmax(0,1fr)_80px] items-center gap-3 px-4 py-3"
-                                        >
-                                            <div className="flex min-w-0 items-center gap-2">
-                                                <row.Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                                <div className="truncate text-sm font-medium">{row.label}</div>
-                                            </div>
+                                                    <DropdownMenuContent align="end" className="min-w-[280px]">
+                                                        <DropdownMenuItem onSelect={() => void handleSetDefaultSelection(row.id, null)}>
+                                                            <span className="min-w-0 flex-1 truncate">{t('defaults.none')}</span>
+                                                            {!selectedPrompt && <Check className="h-4 w-4 shrink-0 text-ss-accent" />}
+                                                        </DropdownMenuItem>
 
-                                            <DropdownMenu>
-                                                <DropdownMenuTrigger asChild>
-                                                    <button
-                                                        type="button"
-                                                        disabled={defaultSelectionsLoading || isSaving}
-                                                        className={cn(
-                                                            'border-input focus-visible:border-ring focus-visible:ring-ring/50 flex w-full items-center justify-between gap-2 rounded-md border bg-transparent px-3 py-2 text-sm shadow-xs transition-[color,box-shadow] outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50'
-                                                        )}
-                                                    >
-                                                        <span className="min-w-0 flex-1 truncate text-left">
-                                                            {selectedPrompt?.name ?? t('defaults.none')}
-                                                        </span>
-                                                        <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
-                                                    </button>
-                                                </DropdownMenuTrigger>
+                                                        {options.length > 0 && <DropdownMenuSeparator />}
 
-                                                <DropdownMenuContent align="start" className="min-w-[280px]">
-                                                    <DropdownMenuItem onSelect={() => void handleSetDefaultSelection(row.id, null)}>
-                                                        <div className="flex w-full items-center justify-between gap-2">
-                                                            <span className="min-w-0 truncate">{t('defaults.none')}</span>
-                                                            {!selectedPrompt && <Check className="h-4 w-4 opacity-70" />}
-                                                        </div>
-                                                    </DropdownMenuItem>
-
-                                                    {options.length > 0 && <DropdownMenuSeparator />}
-
-                                                    {options.map((option) => {
-                                                        const isSelected = selectedPrompt?.id === option.id
-                                                        return (
+                                                        {options.map((option) => (
                                                             <DropdownMenuItem
                                                                 key={option.id}
                                                                 onSelect={() => void handleSetDefaultSelection(row.id, { promptId: option.id })}
                                                             >
-                                                                <div className="flex w-full items-center justify-between gap-3">
-                                                                    <span className="min-w-0 truncate">{option.name}</span>
-                                                                    {isSelected && <Check className="h-4 w-4 shrink-0 opacity-70" />}
-                                                                </div>
+                                                                <span className="min-w-0 flex-1 truncate">{option.name}</span>
+                                                                {selectedPrompt?.id === option.id && <Check className="h-4 w-4 shrink-0 text-ss-accent" />}
                                                             </DropdownMenuItem>
-                                                        )
-                                                    })}
-                                                </DropdownMenuContent>
-                                            </DropdownMenu>
+                                                        ))}
+                                                    </DropdownMenuContent>
+                                                </DropdownMenu>
 
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                className="justify-self-end"
-                                                disabled={defaultSelectionsLoading || isSaving || !selectedPrompt}
-                                                onClick={() => void handleSetDefaultSelection(row.id, null)}
-                                            >
-                                                {t('defaults.reset')}
-                                            </Button>
-                                        </div>
-                                    )
-                                })}
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-8 w-8 shrink-0 text-muted-foreground"
+                                                    title={t('defaults.reset')}
+                                                    aria-label={t('defaults.reset')}
+                                                    disabled={defaultSelectionsLoading || isSaving || !selectedPrompt}
+                                                    onClick={() => void handleSetDefaultSelection(row.id, null)}
+                                                >
+                                                    <RotateCcw className="h-4 w-4" />
+                                                </Button>
+                                            </div>
+                                        )
+                                    })}
+                                </SettingGroup>
                             </div>
-                        </div>
-                    </section>
+                        </LibraryBody>
+                    </LibraryDetail>
                 ) : (
                     <PromptEditorPanel
                         t={t}
                         draft={draft}
-                        error={error}
                         editorTab={editorTab}
                         tabs={tabs}
                         saveLabel={saveLabel}
                         saveState={saveState}
-                        categories={categories}
                         isComponent={isComponent}
-                        includeWarnings={includeWarnings}
+                        templateIssues={templateIssues}
                         includeUsages={includeUsages}
                         categoryLabelById={categoryLabelById}
                         categoryIconById={categoryIconById}
                         novelId={novelId}
                         allPrompts={prompts}
-                        modelGroups={modelGroups}
+                        modelOptions={modelOptions}
                         modelSets={modelSets}
-                        modelGroupsLoading={modelGroupsLoading}
+                        modelOptionsLoading={modelOptionsLoading}
                         modelSetsLoading={modelSetsLoading}
-                        modelGroupsError={modelGroupsError}
+                        modelOptionsError={modelOptionsError}
                         modelSetsError={modelSetsError}
                         systemMessage={systemMessage}
                         additionalMessages={additionalMessages}
@@ -897,7 +940,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
                         onOpenPublishDialog={(mode) => void handleOpenPublishDialog(mode)}
                         readOnly={editorReadOnly}
                         presetSourceRevision={presetUpdate.clonedRevision}
-                        presetUpdateAvailable={presetUpdate.updateAvailable}
+                        presetNewerRevision={presetUpdate.newerRevision}
                         onClonePresetUpdate={() => {
                             if (presetUpdate.sourceId) void handleClonePreset(presetUpdate.sourceId, true)
                         }}
@@ -905,18 +948,14 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
                         onEndDraftNameEditing={handleEndDraftNameEditing}
                         onUpdateDraftName={handleUpdateDraftName}
                         onUpdateDraftDescription={handleUpdateDraftDescription}
-                        onUpdateDraftCategory={(category) => {
-                            setExpandedCategories((prev) => ({ ...prev, [category]: true }))
-                            handleUpdateDraftCategory(category)
-                        }}
                         onUpdateDraftNsfw={handleUpdateDraftNsfw}
                         onUpdateDraftAgentCallMode={handleUpdateDraftAgentCallMode}
                         onUpdateDraftInputs={handleUpdateDraftInputs}
-                        onAttachModelGroup={handleAttachModelGroup}
+                        onAttachModelRefs={handleAttachModelRefs}
+                        onDetachModelRefs={handleDetachModelRefs}
+                        onSetPrimaryModelRef={handleSetPrimaryModelRef}
                         onAttachModelSet={handleAttachModelSet}
                         onDetachModelSet={handleDetachModelSet}
-                        onDetachModelGroup={handleDetachModelGroup}
-                        onSetPrimaryModelGroup={handleSetPrimaryModelGroup}
                         onUpdateSystemMessage={handleUpdateSystemMessage}
                         onCopySystemMessage={() => void handleCopySystemMessage()}
                         onUpdateComponentMessage={handleUpdateComponentMessage}
@@ -937,7 +976,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
                         onDragEnd={handleDragEnd as (event: DragEndEvent) => void}
                     />
                 )}
-            </div>
+            </LibraryLayout>
 
             <PromptClipboardDialogs
                 t={t}

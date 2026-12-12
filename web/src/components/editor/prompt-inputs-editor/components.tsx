@@ -1,15 +1,156 @@
 'use client'
 
-import { useRef, useState } from 'react'
-import type { ContentSelectionTreatAs, PromptDropdownOption } from '@/lib/prompt-inputs'
+import { useRef, useState, type ReactNode } from 'react'
+import { ChevronRight, GripVertical, Pencil, Trash2, type LucideIcon } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+
+import type { PromptDropdownOption } from '@/lib/prompt-inputs'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { LibrarySwitch } from '@/components/editor/library/library-frame'
+import { PanelRowAction } from '@/components/editor/panel-list'
 import { Input } from '@/components/ui/input'
-import { GripVertical, MessageSquare, Trash2 } from 'lucide-react'
 import type { TranslationFn } from '@/components/editor/prompt-inputs-editor/types'
 import { getOptionColorDotStyle } from '@/components/editor/prompt-inputs-editor/utils'
+
+// The pieces the three columns of the inputs editor are built from. Settings sit as lines of one
+// bordered list (a SettingGroup); what is on carries the accent.
+
+/** The line a column starts with: its name, and what can be done there. */
+export function ColumnHead({ title, actions }: { title: string; actions?: ReactNode }) {
+    return (
+        <div className="flex h-7 items-center justify-between gap-2">
+            <h3 className="truncate text-sm font-semibold">{title}</h3>
+            {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
+        </div>
+    )
+}
+
+/** A small label on a list row or a card: required, unused, collapsed. */
+export function InputTag({ tone = 'neutral', children }: { tone?: 'neutral' | 'warning'; children: ReactNode }) {
+    return (
+        <span
+            className={cn(
+                'inline-flex h-5 shrink-0 items-center rounded px-1.5 text-[11px]',
+                tone === 'warning' ? 'bg-ss-episodes/14 text-ss-episodes-text' : 'bg-foreground/[0.06] text-muted-foreground'
+            )}
+        >
+            {children}
+        </span>
+    )
+}
+
+const LINE = 'flex min-h-11 items-center gap-2.5 px-3 py-2'
+// Lines up what hangs under a line with the line's name, past its icon.
+const UNDER_LINE = 'pb-3 pl-[2.375rem] pr-3'
+
+function LineIcon({ icon: Icon, on }: { icon: LucideIcon; on: boolean }) {
+    return <Icon aria-hidden className={cn('h-4 w-4 shrink-0', on ? 'text-foreground/70' : 'text-muted-foreground/50')} />
+}
+
+/** A setting that is on or off: its name on the left, its switch on the right. */
+export function SwitchLine({ id, icon, label, hint, checked, disabled, onCheckedChange, control, children }: {
+    id: string
+    icon?: LucideIcon
+    label: string
+    hint?: string
+    checked: boolean
+    disabled?: boolean
+    onCheckedChange: (checked: boolean) => void
+    /** Before the switch: a choice the setting offers while it is on. */
+    control?: ReactNode
+    /** Under the line: what else belongs to the setting while it is on. */
+    children?: ReactNode
+}) {
+    return (
+        <div>
+            <div className={LINE}>
+                {icon && <LineIcon icon={icon} on={checked} />}
+                <label htmlFor={id} className={cn('min-w-0 flex-1', disabled ? 'opacity-60' : 'cursor-pointer')}>
+                    <span className={cn('block truncate text-sm', icon && !checked && 'text-muted-foreground')}>{label}</span>
+                    {hint && <span className="block text-xs leading-5 text-muted-foreground">{hint}</span>}
+                </label>
+                {control}
+                <LibrarySwitch id={id} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />
+            </div>
+            {children && <div className={UNDER_LINE}>{children}</div>}
+        </div>
+    )
+}
+
+/** A setting that is on or off and, while on, folds its own settings open under its line. */
+export function FoldLine({ icon, label, hint, meta, enabled, open, disabled, switchDisabled, onEnabledChange, onOpenChange, children }: {
+    icon: LucideIcon
+    label: string
+    hint: string
+    /** At the end of the name: a count of what is inside. */
+    meta?: ReactNode
+    enabled: boolean
+    open: boolean
+    disabled: boolean
+    /** The switch alone is held: the setting cannot be turned off right now. */
+    switchDisabled: boolean
+    onEnabledChange: (enabled: boolean) => void
+    onOpenChange: () => void
+    children: ReactNode
+}) {
+    const unfolded = enabled && open
+    return (
+        <div>
+            <div className={LINE}>
+                <button
+                    type="button"
+                    disabled={disabled || !enabled}
+                    aria-expanded={unfolded}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                    onClick={onOpenChange}
+                >
+                    <LineIcon icon={icon} on={enabled} />
+                    <span className="min-w-0 flex-1">
+                        <span className={cn('block truncate text-sm', !enabled && 'text-muted-foreground')}>{label}</span>
+                        <span className="block text-xs leading-5 text-muted-foreground">{hint}</span>
+                    </span>
+                    {meta && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{meta}</span>}
+                    <ChevronRight
+                        aria-hidden
+                        className={cn(
+                            'h-4 w-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
+                            unfolded && 'rotate-90',
+                            !enabled && 'opacity-40'
+                        )}
+                    />
+                </button>
+                <LibrarySwitch aria-label={label} checked={enabled} disabled={switchDisabled} onCheckedChange={onEnabledChange} />
+            </div>
+            {unfolded && <div className={cn(UNDER_LINE, 'space-y-2.5')}>{children}</div>}
+        </div>
+    )
+}
+
+/** A small label that is on or off: one of the kinds a setting lets through. */
+export function ToggleChip({ icon: Icon, label, pressed, disabled, onPressedChange }: {
+    icon?: LucideIcon
+    label: string
+    pressed: boolean
+    disabled?: boolean
+    onPressedChange: (pressed: boolean) => void
+}) {
+    return (
+        <button
+            type="button"
+            disabled={disabled}
+            aria-pressed={pressed}
+            className={cn(
+                'inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60',
+                pressed ? 'bg-ss-accent-soft text-ss-accent-text' : 'bg-foreground/[0.06] text-muted-foreground enabled:hover:text-foreground'
+            )}
+            onClick={() => onPressedChange(!pressed)}
+        >
+            {Icon && <Icon aria-hidden className="h-3 w-3 shrink-0" />}
+            {label}
+        </button>
+    )
+}
 
 export function SortableOptionRow({
     option,
@@ -35,112 +176,54 @@ export function SortableOptionRow({
     }
 
     const hasDetails = Boolean((option.description ?? '').trim() || (option.content ?? '').trim() || option.color)
-    const selectedColorStyle = getOptionColorDotStyle(option.color)
+    const colorStyle = getOptionColorDotStyle(option.color)
 
     return (
         <div
             ref={setNodeRef}
             style={style}
             className={cn(
-                'flex items-center gap-2 rounded-md border bg-card px-2 py-2',
-                isDragging && 'opacity-70 ring-2 ring-primary/30'
+                'flex h-9 items-center gap-1 rounded-md pr-1 transition-colors hover:bg-foreground/[0.04]',
+                isDragging && 'relative z-10 bg-card opacity-80 shadow-sm ring-2 ring-ss-accent/30'
             )}
         >
             <button
                 type="button"
-                className={cn('p-1 rounded hover:bg-muted', disabled && 'cursor-not-allowed opacity-60')}
+                className="flex h-7 w-6 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground/60 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-50"
                 aria-label={t('advanced.dropdown.reorder')}
+                title={t('advanced.dropdown.reorder')}
                 disabled={disabled}
                 {...attributes}
                 {...listeners}
             >
-                <GripVertical className="h-4 w-4 text-muted-foreground" />
+                <GripVertical className="h-4 w-4" />
             </button>
-
-            {selectedColorStyle && (
-                <span className="h-4 w-4 rounded-full border shrink-0" style={selectedColorStyle} aria-hidden="true" />
-            )}
 
             <button
                 type="button"
-                className={cn(
-                    'flex-1 min-w-0 text-left rounded-md px-2 py-1 hover:bg-muted/50',
-                    disabled && 'cursor-not-allowed opacity-60'
-                )}
+                className="flex h-full min-w-0 flex-1 items-center gap-2 rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={disabled}
-                onClick={onEdit}
                 title={t('advanced.dropdown.editAdvanced')}
+                onClick={onEdit}
             >
-                <div className="truncate text-sm">{option.label.trim() || t('advanced.dropdown.untitledOption')}</div>
+                {colorStyle && <span className="h-3 w-3 shrink-0 rounded-full border" style={colorStyle} aria-hidden="true" />}
+                <span className="truncate text-sm">{option.label.trim() || t('advanced.dropdown.untitledOption')}</span>
             </button>
 
-            <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                className={cn('shrink-0', hasDetails && 'border-primary/40')}
-                title={t('advanced.dropdown.editAdvanced')}
-                disabled={disabled}
-                onClick={onEdit}
-            >
-                <MessageSquare className="h-4 w-4" />
-            </Button>
-
-            <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                className="shrink-0"
-                title={t('advanced.dropdown.deleteOption')}
-                disabled={disabled}
-                onClick={onDelete}
-            >
-                <Trash2 className="h-4 w-4" />
-            </Button>
+            <PanelRowAction label={t('advanced.dropdown.editAdvanced')} disabled={disabled} onClick={onEdit}>
+                {/* In the accent once the option says more than its label. */}
+                <Pencil className={cn(hasDetails && 'text-ss-accent')} />
+            </PanelRowAction>
+            <PanelRowAction label={t('advanced.dropdown.deleteOption')} danger disabled={disabled} onClick={onDelete}>
+                <Trash2 />
+            </PanelRowAction>
         </div>
     )
 }
 
-export function TreatAsSegment({
-    value,
-    disabled,
-    onChange,
-    fullTextLabel,
-    summaryLabel,
-}: {
-    value: ContentSelectionTreatAs
-    disabled: boolean
-    onChange: (value: ContentSelectionTreatAs) => void
-    fullTextLabel: string
-    summaryLabel: string
-}) {
-    return (
-        <div className={cn('inline-flex rounded-md border overflow-hidden', disabled && 'opacity-60')}>
-            <button
-                type="button"
-                disabled={disabled}
-                className={cn(
-                    'px-3 py-1 text-xs font-medium transition-colors',
-                    value === 'full_text' ? 'bg-foreground text-background' : 'bg-background text-foreground hover:bg-muted'
-                )}
-                onClick={() => onChange('full_text')}
-            >
-                {fullTextLabel}
-            </button>
-            <button
-                type="button"
-                disabled={disabled}
-                className={cn(
-                    'px-3 py-1 text-xs font-medium transition-colors border-l',
-                    value === 'summary' ? 'bg-foreground text-background' : 'bg-background text-foreground hover:bg-muted'
-                )}
-                onClick={() => onChange('summary')}
-            >
-                {summaryLabel}
-            </button>
-        </div>
-    )
-}
+// Reads as a text field: the same box as an Input, holding the name in use.
+const FIELD_BUTTON =
+    'flex h-9 w-full min-w-0 items-center rounded-md border border-input bg-transparent px-3 text-left text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30'
 
 export function DisplayNameEditor({
     id,
@@ -178,11 +261,7 @@ export function DisplayNameEditor({
                 type="button"
                 id={id}
                 disabled={disabled}
-                className={cn(
-                    'w-full rounded-md bg-muted/30 px-3 py-2 text-left text-sm border border-transparent',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-                    disabled && 'opacity-60 cursor-not-allowed'
-                )}
+                className={FIELD_BUTTON}
                 onClick={() => {
                     if (disabled) return
                     setDraft(isDefault ? '' : storedDisplayName)
@@ -218,7 +297,6 @@ export function DisplayNameEditor({
                 commitAndClose(draft)
             }}
             autoFocus
-            className="bg-muted/30 border-transparent shadow-none focus-visible:ring-0 focus-visible:border-ring/40"
         />
     )
 }

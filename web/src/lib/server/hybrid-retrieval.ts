@@ -1,4 +1,6 @@
 import type { PrismaClient } from '@/generated/prisma/client'
+import { syncNovelChapterRetrievalIndexes } from '@/lib/server/chapter-retrieval-index'
+import { getModelPurposeKey } from '@/lib/server/model-purposes'
 import {
     getRetrievalCandidateLimit,
     rankBm25,
@@ -7,11 +9,10 @@ import {
     type RankedItem,
 } from '@/lib/server/retrieval-algorithms'
 import {
-    createEmbeddingsWithGroup,
-    loadRetrievalGroup,
-    rerankDocumentsWithGroup,
+    createEmbeddings,
+    loadRetrievalModel,
+    rerankDocuments,
 } from '@/lib/server/retrieval-models'
-import { syncNovelSceneRetrievalIndexes } from '@/lib/server/scene-retrieval-index'
 import {
     syncNovelStoryRetrievalIndexes,
     type StoryRetrievalSourceKind,
@@ -21,28 +22,25 @@ const DEFAULT_TOP_K = 10
 const MIN_TOP_K = 1
 const MAX_TOP_K = 50
 const EMBEDDING_BATCH_SIZE = 32
-const MAX_EMBEDDING_CHARACTERS = 32_000
-const MAX_RERANK_CHARACTERS = 32_000
-const EXCERPT_CHARACTERS = 1_200
+/** How much of a chapter a search result quotes. Ten results stay near 6,000 characters. */
+export const CHAPTER_EXCERPT_CHARACTERS = 600
 
-export type SceneEmbeddingStatus = 'fresh' | 'stale' | 'missing' | 'error'
+export type ChapterEmbeddingStatus = 'fresh' | 'stale' | 'missing' | 'error'
 
-export type SceneRetrievalStatus = {
-    sceneId: string
-    status: SceneEmbeddingStatus
+export type ChapterRetrievalStatus = {
+    chapterId: string
+    status: ChapterEmbeddingStatus
     embeddedAt: string | null
     error: string | null
 }
 
-export type HybridSceneSearchResult = {
-    sceneId: string
+export type HybridChapterSearchResult = {
     chapterId: string
     chapterTitle: string
     chapterOrder: number
     actNumber: number
-    sceneOrder: number
     excerpt: string
-    embeddingStatus: SceneEmbeddingStatus
+    embeddingStatus: ChapterEmbeddingStatus
     scores: {
         bm25: number | null
         vector: number | null
@@ -69,37 +67,46 @@ function parseVector(value: string | null) {
     }
 }
 
-function getEmbeddingStatus(
+/**
+ * State of an index row's vector. `expectedModelKey` is the embedding model's key when the novel uses
+ * embedding, else null. A vector made by another model, or from older text, is stale. The last
+ * update's error shows until an update succeeds. `embeddingHash` is written together with the vector
+ * and never without it, so it tells whether there is one without reading the vector itself.
+ */
+export function getEmbeddingStatus(
     index: {
         contentHash: string
         embeddingHash: string | null
-        embeddingJson: string | null
-        embeddingGroupId: string | null
+        embeddingModelKey: string | null
         embeddingError: string | null
     },
-    expectedGroupId: string | null
-): SceneEmbeddingStatus {
-    if (
-        expectedGroupId
-        && index.embeddingError
-        && index.embeddingGroupId === expectedGroupId
-    ) return 'error'
-    if (
-        !expectedGroupId
-        || !index.embeddingJson
-        || index.embeddingGroupId !== expectedGroupId
-    ) {
-        return 'missing'
-    }
-    return index.embeddingHash === index.contentHash ? 'fresh' : 'stale'
+    expectedModelKey: string | null
+): ChapterEmbeddingStatus {
+    if (!expectedModelKey) return 'missing'
+    if (index.embeddingError) return 'error'
+    if (!index.embeddingHash) return 'missing'
+    return index.embeddingModelKey === expectedModelKey && index.embeddingHash === index.contentHash ? 'fresh' : 'stale'
 }
 
-function prepareModelText(text: string, maxCharacters: number) {
-    return text.length <= maxCharacters ? text : text.slice(0, maxCharacters)
+/** What getEmbeddingStatus reads of an index row: everything but the vector. */
+export const EMBEDDING_STATUS_SELECT = {
+    contentHash: true,
+    embeddingHash: true,
+    embeddingModelKey: true,
+    embeddingError: true,
+} as const
+
+/** The embedding model's key when the novel uses embedding: what its index rows should have been made with. */
+export async function getExpectedEmbeddingModelKey(
+    prisma: PrismaClient,
+    ownerId: string,
+    novel: { retrievalEmbeddingEnabled: boolean }
+) {
+    return novel.retrievalEmbeddingEnabled ? getModelPurposeKey(prisma, ownerId, 'embedding') : null
 }
 
 function buildExcerpt(text: string, query: string) {
-    if (text.length <= EXCERPT_CHARACTERS) return text
+    if (text.length <= CHAPTER_EXCERPT_CHARACTERS) return text
     const normalizedText = text.toLocaleLowerCase()
     const normalizedQuery = query.trim().toLocaleLowerCase()
     let matchIndex = normalizedQuery ? normalizedText.indexOf(normalizedQuery) : -1
@@ -111,9 +118,9 @@ function buildExcerpt(text: string, query: string) {
         }
     }
     if (matchIndex < 0) matchIndex = 0
-    const start = Math.max(0, Math.min(text.length - EXCERPT_CHARACTERS, matchIndex - 240))
-    const excerpt = text.slice(start, start + EXCERPT_CHARACTERS)
-    return `${start > 0 ? '…' : ''}${excerpt}${start + EXCERPT_CHARACTERS < text.length ? '…' : ''}`
+    const start = Math.max(0, Math.min(text.length - CHAPTER_EXCERPT_CHARACTERS, matchIndex - 150))
+    const excerpt = text.slice(start, start + CHAPTER_EXCERPT_CHARACTERS)
+    return `${start > 0 ? '…' : ''}${excerpt}${start + CHAPTER_EXCERPT_CHARACTERS < text.length ? '…' : ''}`
 }
 
 export async function getNovelRetrievalStatus(
@@ -125,54 +132,38 @@ export async function getNovelRetrievalStatus(
         select: {
             id: true,
             retrievalEmbeddingEnabled: true,
-            retrievalEmbeddingGroupId: true,
         },
     })
     if (!novel) throw new Error('Novel not found.')
 
     await Promise.all([
-        syncNovelSceneRetrievalIndexes(prisma, novel.id),
+        syncNovelChapterRetrievalIndexes(prisma, novel.id),
         syncNovelStoryRetrievalIndexes(prisma, novel.id),
     ])
     const [indexes, storyIndexes] = await Promise.all([
-        prisma.sceneRetrievalIndex.findMany({
+        prisma.chapterRetrievalIndex.findMany({
             where: { novelId: novel.id },
-            select: {
-                sceneId: true,
-                contentHash: true,
-                embeddingHash: true,
-                embeddingJson: true,
-                embeddingGroupId: true,
-                embeddingError: true,
-                embeddingUpdatedAt: true,
-            },
+            select: { chapterId: true, embeddingUpdatedAt: true, ...EMBEDDING_STATUS_SELECT },
         }),
         prisma.storyRetrievalIndex.findMany({
             where: { novelId: novel.id },
-            select: {
-                sourceKind: true,
-                contentHash: true,
-                embeddingHash: true,
-                embeddingJson: true,
-                embeddingGroupId: true,
-                embeddingError: true,
-            },
+            select: { sourceKind: true, ...EMBEDDING_STATUS_SELECT },
         }),
     ])
-    const expectedGroupId = novel.retrievalEmbeddingEnabled ? novel.retrievalEmbeddingGroupId : null
-    const statuses: SceneRetrievalStatus[] = indexes.map((index) => {
-        const status = getEmbeddingStatus(index, expectedGroupId)
+    const expectedModelKey = await getExpectedEmbeddingModelKey(prisma, input.ownerId, novel)
+    const statuses: ChapterRetrievalStatus[] = indexes.map((index) => {
+        const status = getEmbeddingStatus(index, expectedModelKey)
         return {
-            sceneId: index.sceneId,
+            chapterId: index.chapterId,
             status,
             embeddedAt: index.embeddingUpdatedAt?.toISOString() ?? null,
             error: status === 'error' ? index.embeddingError ?? null : null,
         }
     })
-    const counts: Record<SceneEmbeddingStatus, number> = { fresh: 0, stale: 0, missing: 0, error: 0 }
+    const counts: Record<ChapterEmbeddingStatus, number> = { fresh: 0, stale: 0, missing: 0, error: 0 }
     statuses.forEach((item) => { counts[item.status] += 1 })
-    const emptyCounts = (): Record<SceneEmbeddingStatus, number> => ({ fresh: 0, stale: 0, missing: 0, error: 0 })
-    const storyStateCounts: Record<StoryRetrievalSourceKind, Record<SceneEmbeddingStatus, number>> = {
+    const emptyCounts = (): Record<ChapterEmbeddingStatus, number> => ({ fresh: 0, stale: 0, missing: 0, error: 0 })
+    const storyStateCounts: Record<StoryRetrievalSourceKind, Record<ChapterEmbeddingStatus, number>> = {
         ENTITY: emptyCounts(),
         FACT: emptyCounts(),
         EPISODE: emptyCounts(),
@@ -180,99 +171,112 @@ export async function getNovelRetrievalStatus(
     storyIndexes.forEach((index) => {
         const sourceCounts = storyStateCounts[index.sourceKind as StoryRetrievalSourceKind]
         if (!sourceCounts) return
-        sourceCounts[getEmbeddingStatus(index, expectedGroupId)] += 1
+        sourceCounts[getEmbeddingStatus(index, expectedModelKey)] += 1
     })
 
     return {
         embeddingEnabled: novel.retrievalEmbeddingEnabled,
-        cachedCount: indexes.filter((index) => Boolean(index.embeddingJson)).length,
+        cachedCount: indexes.filter((index) => Boolean(index.embeddingHash)).length,
         statuses,
         counts,
         storyStateCounts,
     }
 }
 
-export async function updateNovelSceneEmbeddings(
+/**
+ * Story State records and chapters that cannot be found by meaning: `missing` have no vector, `failed`
+ * had their last attempt fail. Rows with a vector of older text or another model are not counted: the
+ * search still uses them or the next update replaces them. Null when the novel does not use embedding.
+ */
+export async function countNovelEmbeddingGaps(
     prisma: PrismaClient,
-    input: { ownerId: string; novelId: string; sceneId?: string | null; signal?: AbortSignal }
+    input: { ownerId: string; novelId: string }
+): Promise<{ missing: number; failed: number } | null> {
+    const novel = await prisma.novel.findFirst({
+        where: { id: input.novelId, ownerId: input.ownerId },
+        select: { retrievalEmbeddingEnabled: true },
+    })
+    if (!novel?.retrievalEmbeddingEnabled) return null
+    const missing = { novelId: input.novelId, embeddingHash: null, embeddingError: null }
+    const failed = { novelId: input.novelId, embeddingError: { not: null } }
+    const [storyMissing, chapterMissing, storyFailed, chapterFailed] = await Promise.all([
+        prisma.storyRetrievalIndex.count({ where: missing }),
+        prisma.chapterRetrievalIndex.count({ where: missing }),
+        prisma.storyRetrievalIndex.count({ where: failed }),
+        prisma.chapterRetrievalIndex.count({ where: failed }),
+    ])
+    return { missing: storyMissing + chapterMissing, failed: storyFailed + chapterFailed }
+}
+
+export async function updateNovelChapterEmbeddings(
+    prisma: PrismaClient,
+    input: {
+        ownerId: string
+        novelId: string
+        /** This chapter only, even when its vector is fresh: the write page's button for one chapter. */
+        chapterId?: string | null
+        /** These chapters only, and of them only those whose vector is not fresh. */
+        chapterIds?: string[]
+        signal?: AbortSignal
+    }
 ) {
     const novel = await prisma.novel.findFirst({
         where: { id: input.novelId, ownerId: input.ownerId },
         select: {
             id: true,
             retrievalEmbeddingEnabled: true,
-            retrievalEmbeddingGroupId: true,
         },
     })
     if (!novel) throw new Error('Novel not found.')
-    if (!novel.retrievalEmbeddingEnabled || !novel.retrievalEmbeddingGroupId) {
+    if (!novel.retrievalEmbeddingEnabled) {
         throw new Error('Embedding retrieval is not enabled for this novel.')
     }
 
-    const group = await loadRetrievalGroup(prisma, {
-        ownerId: input.ownerId,
-        groupId: novel.retrievalEmbeddingGroupId,
-        capability: 'embedding',
-    })
-    await syncNovelSceneRetrievalIndexes(prisma, novel.id)
+    const model = await loadRetrievalModel(prisma, input.ownerId, 'embedding')
+    const usedModel = { connectionId: model.connectionId, modelId: model.modelId }
+    await syncNovelChapterRetrievalIndexes(prisma, novel.id)
 
-    const indexes = await prisma.sceneRetrievalIndex.findMany({
+    const indexes = await prisma.chapterRetrievalIndex.findMany({
         where: {
             novelId: novel.id,
-            ...(input.sceneId ? { sceneId: input.sceneId } : {}),
+            ...(input.chapterId
+                ? { chapterId: input.chapterId }
+                : input.chapterIds ? { chapterId: { in: input.chapterIds } } : {}),
         },
-        select: {
-            sceneId: true,
-            searchText: true,
-            contentHash: true,
-            embeddingJson: true,
-            embeddingHash: true,
-            embeddingGroupId: true,
-            embeddingError: true,
-        },
-        orderBy: { sceneId: 'asc' },
+        select: { chapterId: true, searchText: true, ...EMBEDDING_STATUS_SELECT },
+        orderBy: { chapterId: 'asc' },
     })
-    if (input.sceneId && indexes.length === 0) {
-        const scene = await prisma.scene.findFirst({
-            where: { id: input.sceneId, chapter: { novelId: novel.id } },
+    if (input.chapterId && indexes.length === 0) {
+        const chapter = await prisma.chapter.findFirst({
+            where: { id: input.chapterId, novelId: novel.id },
             select: { id: true },
         })
-        if (!scene) throw new Error('Scene not found.')
-        return { updated: 0, skipped: 1, groupId: group.groupId, assignmentId: null, modelId: null }
+        if (!chapter) throw new Error('Chapter not found.')
+        return { updated: 0, skipped: 1, ...usedModel }
     }
 
-    const indexesToUpdate = input.sceneId
+    const indexesToUpdate = input.chapterId
         ? indexes
-        : indexes.filter((index) =>
-            !index.embeddingJson
-            || index.embeddingHash !== index.contentHash
-            || index.embeddingGroupId !== group.groupId
-            || Boolean(index.embeddingError)
-        )
+        : indexes.filter((index) => getEmbeddingStatus(index, model.modelKey) !== 'fresh')
 
     let updated = 0
-    let lastAssignment: { assignmentId: string; modelId: string } | null = null
     for (let offset = 0; offset < indexesToUpdate.length; offset += EMBEDDING_BATCH_SIZE) {
         const batch = indexesToUpdate.slice(offset, offset + EMBEDDING_BATCH_SIZE)
         try {
-            const { vectors, assignment } = await createEmbeddingsWithGroup(
-                prisma,
-                group,
-                batch.map((index) => prepareModelText(index.searchText, MAX_EMBEDDING_CHARACTERS)),
+            const vectors = await createEmbeddings(
+                model,
+                batch.map((index) => index.searchText),
                 input.signal
             )
-            lastAssignment = assignment
             await prisma.$transaction(
                 batch.map((index, batchIndex) => {
                     const vector = vectors[batchIndex]
-                    return prisma.sceneRetrievalIndex.update({
-                        where: { sceneId: index.sceneId },
+                    return prisma.chapterRetrievalIndex.update({
+                        where: { chapterId: index.chapterId },
                         data: {
                             embeddingJson: JSON.stringify(vector),
                             embeddingHash: index.contentHash,
-                            embeddingGroupId: group.groupId,
-                            embeddingAssignmentId: assignment.assignmentId,
-                            embeddingModelId: assignment.modelId,
+                            embeddingModelKey: model.modelKey,
                             embeddingDimensions: vector.length,
                             embeddingError: null,
                             embeddingUpdatedAt: new Date(),
@@ -283,8 +287,8 @@ export async function updateNovelSceneEmbeddings(
             updated += batch.length
         } catch (error) {
             const message = error instanceof Error ? error.message : 'Embedding update failed.'
-            await prisma.sceneRetrievalIndex.updateMany({
-                where: { sceneId: { in: batch.map((index) => index.sceneId) } },
+            await prisma.chapterRetrievalIndex.updateMany({
+                where: { chapterId: { in: batch.map((index) => index.chapterId) } },
                 data: { embeddingError: message },
             })
             throw error
@@ -294,9 +298,7 @@ export async function updateNovelSceneEmbeddings(
     return {
         updated,
         skipped: indexes.length - indexesToUpdate.length,
-        groupId: group.groupId,
-        assignmentId: lastAssignment?.assignmentId ?? null,
-        modelId: lastAssignment?.modelId ?? null,
+        ...usedModel,
     }
 }
 
@@ -304,7 +306,7 @@ function scoreById(ranking: RankedItem[]) {
     return new Map(ranking.map((item) => [item.id, item.score]))
 }
 
-export async function searchNovelScenes(
+export async function searchNovelChapters(
     prisma: PrismaClient,
     input: { ownerId: string; novelId: string; query: string; topK?: number; signal?: AbortSignal }
 ) {
@@ -317,60 +319,43 @@ export async function searchNovelScenes(
             id: true,
             retrievalTopK: true,
             retrievalEmbeddingEnabled: true,
-            retrievalEmbeddingGroupId: true,
             retrievalRerankerEnabled: true,
-            retrievalRerankerGroupId: true,
         },
     })
     if (!novel) throw new Error('Novel not found.')
 
     const topK = normalizeRetrievalTopK(input.topK, novel.retrievalTopK)
     const candidateLimit = getRetrievalCandidateLimit(topK)
-    await syncNovelSceneRetrievalIndexes(prisma, novel.id)
+    await syncNovelChapterRetrievalIndexes(prisma, novel.id)
 
-    const indexes = await prisma.sceneRetrievalIndex.findMany({
+    const indexes = await prisma.chapterRetrievalIndex.findMany({
         where: { novelId: novel.id, searchText: { not: '' } },
         include: {
-            scene: {
-                select: {
-                    id: true,
-                    order: true,
-                    chapter: {
-                        select: { id: true, title: true, order: true, actNumber: true },
-                    },
-                },
+            chapter: {
+                select: { id: true, title: true, order: true, actNumber: true },
             },
         },
     })
 
     const bm25Ranking = rankBm25(
         query,
-        indexes.map((index) => ({ id: index.sceneId, text: index.searchText })),
+        indexes.map((index) => ({ id: index.chapterId, text: index.searchText })),
         candidateLimit
     )
     let vectorRanking: RankedItem[] = []
     const warnings: string[] = []
 
-    if (novel.retrievalEmbeddingEnabled && novel.retrievalEmbeddingGroupId) {
+    if (novel.retrievalEmbeddingEnabled) {
         try {
-            const group = await loadRetrievalGroup(prisma, {
-                ownerId: input.ownerId,
-                groupId: novel.retrievalEmbeddingGroupId,
-                capability: 'embedding',
-            })
+            const model = await loadRetrievalModel(prisma, input.ownerId, 'embedding')
+            // Vectors of older text still help; vectors of another model are not comparable.
             const vectorDocuments = indexes.flatMap((index) => {
-                if (index.embeddingGroupId !== group.groupId) return []
+                if (index.embeddingModelKey !== model.modelKey) return []
                 const vector = parseVector(index.embeddingJson)
-                return vector ? [{ id: index.sceneId, vector }] : []
+                return vector ? [{ id: index.chapterId, vector }] : []
             })
             if (vectorDocuments.length > 0) {
-                const { vectors } = await createEmbeddingsWithGroup(
-                    prisma,
-                    group,
-                    [prepareModelText(query, MAX_EMBEDDING_CHARACTERS)],
-                    input.signal
-                )
-                const [queryVector] = vectors
+                const [queryVector] = await createEmbeddings(model, [query], input.signal)
                 vectorRanking = rankVectors(queryVector, vectorDocuments, candidateLimit)
             }
         } catch (error) {
@@ -381,34 +366,26 @@ export async function searchNovelScenes(
     const fusedRanking = vectorRanking.length > 0
         ? reciprocalRankFusion([bm25Ranking, vectorRanking], candidateLimit)
         : bm25Ranking.slice(0, candidateLimit)
-    const indexesBySceneId = new Map(indexes.map((index) => [index.sceneId, index]))
+    const indexesByChapterId = new Map(indexes.map((index) => [index.chapterId, index]))
     let finalRanking = fusedRanking
     const rerankerScores = new Map<string, number>()
     let rerankerUsed = false
 
-    if (
-        novel.retrievalRerankerEnabled
-        && novel.retrievalRerankerGroupId
-        && fusedRanking.length > 0
-    ) {
+    if (novel.retrievalRerankerEnabled && fusedRanking.length > 0) {
         try {
-            const group = await loadRetrievalGroup(prisma, {
-                ownerId: input.ownerId,
-                groupId: novel.retrievalRerankerGroupId,
-                capability: 'reranker',
-            })
+            const model = await loadRetrievalModel(prisma, input.ownerId, 'reranker')
             const candidates = fusedRanking
-                .map((item) => indexesBySceneId.get(item.id))
+                .map((item) => indexesByChapterId.get(item.id))
                 .filter((index): index is NonNullable<typeof index> => Boolean(index))
-            const { results: reranked } = await rerankDocumentsWithGroup(prisma, group, {
+            const reranked = await rerankDocuments(model, {
                 query,
-                documents: candidates.map((index) => prepareModelText(index.searchText, MAX_RERANK_CHARACTERS)),
+                documents: candidates.map((index) => index.searchText),
                 topN: candidates.length,
             }, input.signal)
-            const rerankedIds = reranked.map((item) => candidates[item.index]?.sceneId).filter(Boolean) as string[]
+            const rerankedIds = reranked.map((item) => candidates[item.index]?.chapterId).filter(Boolean) as string[]
             reranked.forEach((item) => {
-                const sceneId = candidates[item.index]?.sceneId
-                if (sceneId) rerankerScores.set(sceneId, item.score)
+                const chapterId = candidates[item.index]?.chapterId
+                if (chapterId) rerankerScores.set(chapterId, item.score)
             })
             const returned = new Set(rerankedIds)
             const remainingIds = fusedRanking.map((item) => item.id).filter((id) => !returned.has(id))
@@ -427,24 +404,22 @@ export async function searchNovelScenes(
     const bm25Scores = scoreById(bm25Ranking)
     const vectorScores = scoreById(vectorRanking)
     const fusionScores = scoreById(fusedRanking)
-    const expectedGroupId = novel.retrievalEmbeddingEnabled ? novel.retrievalEmbeddingGroupId : null
-    const results: HybridSceneSearchResult[] = finalRanking.slice(0, topK).flatMap((item) => {
-        const index = indexesBySceneId.get(item.id)
+    const expectedModelKey = await getExpectedEmbeddingModelKey(prisma, input.ownerId, novel)
+    const results: HybridChapterSearchResult[] = finalRanking.slice(0, topK).flatMap((item) => {
+        const index = indexesByChapterId.get(item.id)
         if (!index) return []
         return [{
-            sceneId: index.sceneId,
-            chapterId: index.scene.chapter.id,
-            chapterTitle: index.scene.chapter.title,
-            chapterOrder: index.scene.chapter.order,
-            actNumber: index.scene.chapter.actNumber,
-            sceneOrder: index.scene.order,
+            chapterId: index.chapterId,
+            chapterTitle: index.chapter.title,
+            chapterOrder: index.chapter.order,
+            actNumber: index.chapter.actNumber,
             excerpt: buildExcerpt(index.searchText, query),
-            embeddingStatus: getEmbeddingStatus(index, expectedGroupId),
+            embeddingStatus: getEmbeddingStatus(index, expectedModelKey),
             scores: {
-                bm25: bm25Scores.get(index.sceneId) ?? null,
-                vector: vectorScores.get(index.sceneId) ?? null,
-                fusion: fusionScores.get(index.sceneId) ?? null,
-                reranker: rerankerScores.get(index.sceneId) ?? null,
+                bm25: bm25Scores.get(index.chapterId) ?? null,
+                vector: vectorScores.get(index.chapterId) ?? null,
+                fusion: fusionScores.get(index.chapterId) ?? null,
+                reranker: rerankerScores.get(index.chapterId) ?? null,
             },
         }]
     })
