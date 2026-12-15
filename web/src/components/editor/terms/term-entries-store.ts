@@ -1,7 +1,6 @@
 import { create } from 'zustand'
 import type {
     CustomTermCategory,
-    PresetTermCategoryId,
     TermEntry,
     TermEntryGalleryItem,
 } from '@/components/editor/terms/types'
@@ -10,7 +9,6 @@ export type TermEntriesLoadStatus = 'idle' | 'loading' | 'loaded' | 'error'
 
 export type TermEntriesMeta = {
     customCategories: CustomTermCategory[]
-    enabledPresetCategoryIds: PresetTermCategoryId[]
 }
 
 type TermEntriesStoreState = {

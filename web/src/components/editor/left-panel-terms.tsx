@@ -39,9 +39,9 @@ import {
     PanelSectionHeader,
     PanelToolbar,
 } from '@/components/editor/panel-list'
-import { Archive, Filter, FoldVertical, ImagePlus, List, Monitor, Plus, Settings, Shapes, Trash2, UnfoldVertical } from 'lucide-react'
-import { DynamicIcon } from 'lucide-react/dynamic.mjs'
+import { Archive, ChevronsDownUp, ChevronsUpDown, Filter, Plus, Settings, Shapes, Trash2 } from 'lucide-react'
 import { FloatingPanel } from '@/components/editor/floating-panel'
+import { TermCategoriesDialog } from '@/components/editor/terms/term-categories-dialog'
 import { TermEntryPanel } from '@/components/editor/terms/term-entry-panel'
 import { TermEntryItem } from '@/components/editor/terms/term-entry-item'
 import { getTermCategoryInk } from '@/components/editor/terms/term-avatar'
@@ -90,8 +90,8 @@ export function LeftPanelTerms({
         loadStatus,
         sortBy,
         setSortBy,
-        collapseAllCategories,
-        expandAllCategories,
+        anyCategoryExpanded,
+        toggleAllCategories,
         filters,
         setFilters,
         clearFilters,
@@ -111,24 +111,10 @@ export function LeftPanelTerms({
         setCreateError,
         customCategoriesOpen,
         setCustomCategoriesOpen,
-        presetCategoriesOpen,
-        setPresetCategoriesOpen,
-        customCategoryName,
-        setCustomCategoryName,
-        customCategoryError,
-        setCustomCategoryError,
-        newCustomCategoryIcon,
-        iconPickerOpen,
-        setIconPickerOpen,
-        iconPickerQuery,
-        setIconPickerQuery,
-        setIconPickerTarget,
         deleteDialogOpen,
         setDeleteDialogOpen,
         deleteTargetEntryId,
         setDeleteTargetEntryId,
-        iconUploadRef,
-        allPresetCategories,
         categories,
         entriesByCategory,
         toggleCategory,
@@ -146,14 +132,11 @@ export function LeftPanelTerms({
         updateRelation,
         deleteRelation,
         entryCountsByCategoryId,
-        handleAddCustomCategory,
-        handleDeleteCustomCategory,
-        togglePresetCategory,
+        addCustomCategory,
+        renameCustomCategory,
+        setCustomCategoryIcon,
+        deleteCustomCategory,
         deleteEntry,
-        iconPickerPresets,
-        openIconPicker,
-        applyPickedIcon,
-        handleUploadIcon,
     } = useTermController({
         novelId,
         locale,
@@ -162,15 +145,6 @@ export function LeftPanelTerms({
             locations: t('terms.categories.locations'),
             items: t('terms.categories.items'),
             lore: t('terms.categories.lore'),
-        },
-        presetCategoryLabels: {
-            skills: t('terms.presetCategories.items.skills'),
-            talents: t('terms.presetCategories.items.talents'),
-            realms: t('terms.presetCategories.items.realms'),
-        },
-        customCategoryErrorLabels: {
-            reservedNameHint: t('terms.customCategories.reservedNameHint'),
-            alreadyExists: t('terms.customCategories.alreadyExists'),
         },
         createErrorLabels: {
             duplicateTitle: t('terms.createErrors.duplicateTitle'),
@@ -202,6 +176,7 @@ export function LeftPanelTerms({
     }, [termState.entries])
 
     const isSearchOrFiltered = isSearching || isFiltering
+    const foldAllLabel = t(anyCategoryExpanded ? 'terms.collapseAll' : 'terms.expandAll')
 
     // A term the manuscript never names steps back, but only once the manuscript names any term at all.
     const mentionTotals = useTermMentionTotals(termState.entries, chapters, active)
@@ -365,6 +340,17 @@ export function LeftPanelTerms({
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8 shrink-0"
+                    title={foldAllLabel}
+                    aria-label={foldAllLabel}
+                    disabled={isSearchOrFiltered}
+                    onClick={toggleAllCategories}
+                >
+                    {anyCategoryExpanded ? <ChevronsDownUp className="h-4 w-4" /> : <ChevronsUpDown className="h-4 w-4" />}
+                </Button>
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 shrink-0"
                     title={t('terms.add')}
                     aria-label={t('terms.add')}
                     onClick={() => setCreateOpen(true)}
@@ -384,10 +370,6 @@ export function LeftPanelTerms({
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                        <DropdownMenuItem onSelect={() => setPresetCategoriesOpen(true)}>
-                            <List className="h-4 w-4" />
-                            <span>{t('terms.menuItems.presetCategories')}</span>
-                        </DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => setCustomCategoriesOpen(true)}>
                             <Shapes className="h-4 w-4" />
                             <span>{t('terms.menuItems.customCategories')}</span>
@@ -399,37 +381,11 @@ export function LeftPanelTerms({
 
                         <DropdownMenuSeparator />
 
-                        <DropdownMenuSub>
-                            <DropdownMenuSubTrigger>
-                                <Monitor className="h-4 w-4" />
-                                <span>{t('terms.menuItems.displaySettings')}</span>
-                            </DropdownMenuSubTrigger>
-                            <DropdownMenuSubContent>
-                                <DropdownMenuItem onSelect={collapseAllCategories}>
-                                    <FoldVertical className="h-4 w-4" />
-                                    <span>{t('terms.displaySettings.collapseAll')}</span>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onSelect={expandAllCategories}>
-                                    <UnfoldVertical className="h-4 w-4" />
-                                    <span>{t('terms.displaySettings.expandAll')}</span>
-                                </DropdownMenuItem>
-
-                                <DropdownMenuSeparator />
-
-                                <DropdownMenuLabel>{t('terms.displaySettings.sortBy')}</DropdownMenuLabel>
-                                <DropdownMenuRadioGroup
-                                    value={sortBy}
-                                    onValueChange={(value) => setSortBy(value as TermEntrySortBy)}
-                                >
-                                    <DropdownMenuRadioItem value="name">
-                                        {t('terms.displaySettings.sort.name')}
-                                    </DropdownMenuRadioItem>
-                                    <DropdownMenuRadioItem value="priority">
-                                        {t('terms.displaySettings.sort.priority')}
-                                    </DropdownMenuRadioItem>
-                                </DropdownMenuRadioGroup>
-                            </DropdownMenuSubContent>
-                        </DropdownMenuSub>
+                        <DropdownMenuLabel>{t('terms.sortBy')}</DropdownMenuLabel>
+                        <DropdownMenuRadioGroup value={sortBy} onValueChange={(value) => setSortBy(value as TermEntrySortBy)}>
+                            <DropdownMenuRadioItem value="name">{t('terms.sort.name')}</DropdownMenuRadioItem>
+                            <DropdownMenuRadioItem value="priority">{t('terms.sort.priority')}</DropdownMenuRadioItem>
+                        </DropdownMenuRadioGroup>
                     </DropdownMenuContent>
                 </DropdownMenu>
             </PanelToolbar>
@@ -565,7 +521,7 @@ export function LeftPanelTerms({
                     if (!open) setArchivedRestoreSelection(new Set())
                 }}
             >
-                <DialogContent className="max-w-2xl">
+                <DialogContent className="sm:max-w-2xl">
                     <DialogHeader>
                         <DialogTitle>{t('terms.archived.title')}</DialogTitle>
                     </DialogHeader>
@@ -671,195 +627,16 @@ export function LeftPanelTerms({
                 </DialogContent>
             </Dialog>
 
-            <Dialog
+            <TermCategoriesDialog
                 open={customCategoriesOpen}
-                onOpenChange={(open) => {
-                    setCustomCategoriesOpen(open)
-                    if (!open) setCustomCategoryError(null)
-                }}
-            >
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>{t('terms.customCategories.title')}</DialogTitle>
-                    </DialogHeader>
-
-                    <div className="space-y-4">
-                        <div className="flex gap-2">
-                            <Button
-                                variant="outline"
-                                size="icon-sm"
-                                onClick={() => openIconPicker({ kind: 'new' })}
-                                title={t('terms.iconPicker.title')}
-                                aria-label={t('terms.iconPicker.title')}
-                            >
-                                {renderIconSpec(newCustomCategoryIcon, 'h-4 w-4 text-muted-foreground')}
-                            </Button>
-                            <Input
-                                value={customCategoryName}
-                                onChange={(e) => {
-                                    setCustomCategoryName(e.target.value)
-                                    if (customCategoryError) setCustomCategoryError(null)
-                                }}
-                                placeholder={t('terms.customCategories.namePlaceholder')}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter') handleAddCustomCategory()
-                                }}
-                            />
-                            <Button onClick={handleAddCustomCategory}>{tCommon('create')}</Button>
-                        </div>
-                        {customCategoryError && <div className="text-sm text-destructive">{customCategoryError}</div>}
-
-                        <div className="space-y-2">
-                            {termState.customCategories.length === 0 ? (
-                                <div className="text-sm text-muted-foreground">{t('terms.customCategories.empty')}</div>
-                            ) : (
-                                termState.customCategories.map((c) => {
-                                    const count = entryCountsByCategoryId.get(c.id as TermCategoryId) ?? 0
-                                    const canDelete = count === 0
-                                    return (
-                                        <div key={c.id} className="flex items-center gap-2 rounded-md border px-3 py-2">
-                                            <Button
-                                                variant="outline"
-                                                size="icon-sm"
-                                                onClick={() => openIconPicker({ kind: 'existing', id: c.id })}
-                                                title={t('terms.iconPicker.title')}
-                                                aria-label={t('terms.iconPicker.title')}
-                                            >
-                                                {renderIconSpec(c.icon, 'h-4 w-4 text-muted-foreground')}
-                                            </Button>
-                                            <div className="flex-1 min-w-0">
-                                                <div className="font-medium truncate">{c.label}</div>
-                                                <div className="text-xs text-muted-foreground">
-                                                    {t('terms.entryCount', { count })}
-                                                </div>
-                                            </div>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className={cn('h-8 w-8', !canDelete && 'opacity-50')}
-                                                disabled={!canDelete}
-                                                onClick={() => handleDeleteCustomCategory(c.id as TermCategoryId)}
-                                                title={
-                                                    canDelete
-                                                        ? t('terms.customCategories.delete')
-                                                        : t('terms.customCategories.cannotDeleteNonEmpty')
-                                                }
-                                                aria-label={t('terms.customCategories.delete')}
-                                            >
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
-                                        </div>
-                                    )
-                                })
-                            )}
-                        </div>
-                    </div>
-                </DialogContent>
-            </Dialog>
-
-            <Dialog open={presetCategoriesOpen} onOpenChange={setPresetCategoriesOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>{t('terms.presetCategories.title')}</DialogTitle>
-                    </DialogHeader>
-
-                    <div className="space-y-2">
-                        {allPresetCategories.map((category) => {
-                            const isEnabled = termState.enabledPresetCategoryIds.includes(category.id)
-                            const count = entryCountsByCategoryId.get(category.id as TermCategoryId) ?? 0
-                            const canDisable = count === 0
-                            return (
-                                <label
-                                    key={category.id}
-                                    className="flex items-center gap-3 rounded-md border px-3 py-2 cursor-pointer"
-                                >
-                                    <input
-                                        type="checkbox"
-                                        checked={isEnabled}
-                                        disabled={isEnabled && !canDisable}
-                                        onChange={(e) => togglePresetCategory(category.id, e.target.checked)}
-                                    />
-                                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border bg-background text-muted-foreground">
-                                        {renderIconSpec(category.icon, 'h-4 w-4 text-muted-foreground')}
-                                    </span>
-                                    <div className="min-w-0 flex-1">
-                                        <div className="font-medium truncate">{category.label}</div>
-                                        <div className="text-xs text-muted-foreground">
-                                            {t('terms.entryCount', { count })}
-                                        </div>
-                                    </div>
-                                    {isEnabled && !canDisable && (
-                                        <div className="text-xs text-muted-foreground">
-                                            {t('terms.presetCategories.cannotDisableNonEmpty')}
-                                        </div>
-                                    )}
-                                </label>
-                            )
-                        })}
-                    </div>
-                </DialogContent>
-            </Dialog>
-
-            <Dialog
-                open={iconPickerOpen}
-                onOpenChange={(open) => {
-                    setIconPickerOpen(open)
-                    if (!open) setIconPickerTarget(null)
-                }}
-            >
-                <DialogContent className="max-w-3xl">
-                    <DialogHeader>
-                        <DialogTitle>{t('terms.iconPicker.title')}</DialogTitle>
-                    </DialogHeader>
-
-                    <div className="space-y-3">
-                        <Input
-                            value={iconPickerQuery}
-                            onChange={(e) => setIconPickerQuery(e.target.value)}
-                            placeholder={t('terms.iconPicker.searchPlaceholder')}
-                        />
-
-                        <ScrollArea className="h-80 rounded-md border">
-                            <div className="p-3 grid grid-cols-8 sm:grid-cols-10 md:grid-cols-12 gap-2">
-                                {iconPickerPresets.map((name) => (
-                                    <button
-                                        key={name}
-                                        type="button"
-                                        className="h-10 w-10 rounded-md border bg-background hover:bg-muted transition-colors flex items-center justify-center"
-                                        onClick={() => applyPickedIcon({ type: 'lucide', name })}
-                                        title={name}
-                                    >
-                                        <DynamicIcon name={name} className="h-5 w-5 text-muted-foreground" />
-                                    </button>
-                                ))}
-                            </div>
-                        </ScrollArea>
-
-                        <div className="flex items-center justify-between gap-3">
-                            <div className="text-xs text-muted-foreground">{t('terms.iconPicker.uploadHelp')}</div>
-                            <input
-                                ref={iconUploadRef}
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={async (e) => {
-                                    const file = e.target.files?.[0] ?? null
-                                    e.target.value = ''
-                                    try {
-                                        await handleUploadIcon(file)
-                                    } catch {
-                                        // Ignore
-                                    }
-                                }}
-                            />
-                            <Button variant="outline" onClick={() => iconUploadRef.current?.click()} className="gap-2">
-                                <ImagePlus className="h-4 w-4" />
-                                {t('terms.iconPicker.upload')}
-                            </Button>
-                        </div>
-                    </div>
-                </DialogContent>
-            </Dialog>
+                onOpenChange={setCustomCategoriesOpen}
+                categories={termState.customCategories}
+                entryCounts={entryCountsByCategoryId}
+                onAdd={addCustomCategory}
+                onRename={renameCustomCategory}
+                onIconChange={setCustomCategoryIcon}
+                onDelete={deleteCustomCategory}
+            />
 
             {active && anchorRect && selectedEntry && selectedCategory && (
                 <FloatingPanel

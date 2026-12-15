@@ -3,7 +3,6 @@ import type {
     AnchorRect,
     CustomCategoryIcon,
     CustomTermCategory,
-    PresetTermCategoryId,
     StoredTerms,
     TermCategory,
     TermCategoryId,
@@ -12,7 +11,7 @@ import type {
     TermEntryRelation,
     TermEntryRelationDirection,
 } from '@/components/editor/terms/types'
-import { PRESET_TERM_CATEGORY_ID_SET } from '@/components/editor/terms/types'
+import type { CategoryNameError } from '@/components/editor/terms/term-categories-dialog'
 import { getTermEntryColorId } from '@/components/editor/terms/term-entry-colors'
 import {
     TERM_GALLERY_UPDATED_EVENT,
@@ -20,9 +19,7 @@ import {
     type TermGalleryUpdatedDetail,
 } from '@/components/editor/terms/term-entries-store'
 import {
-    TERM_ICON_PRESETS,
     createId,
-    cropImageFileToSquareDataUrl,
     getAnchorRect,
     normalizeCategoryName,
     normalizeTagKey,
@@ -47,28 +44,16 @@ type UseTermControllerParams = {
         items: string
         lore: string
     }
-    presetCategoryLabels: {
-        skills: string
-        talents: string
-        realms: string
-    }
-    customCategoryErrorLabels: {
-        reservedNameHint: string
-        alreadyExists: string
-    }
     createErrorLabels: {
         duplicateTitle: string
     }
 }
-
-type IconPickerTarget = { kind: 'new' } | { kind: 'existing'; id: string }
 
 type TermState = {
     entries: TermEntry[]
     expandedCategoryIds: Set<TermCategoryId>
     selectedEntryId: string | null
     customCategories: CustomTermCategory[]
-    enabledPresetCategoryIds: PresetTermCategoryId[]
     sortBy: TermEntrySortBy
 }
 
@@ -100,8 +85,6 @@ export function useTermController({
     novelId,
     locale,
     defaultCategoryLabels,
-    presetCategoryLabels,
-    customCategoryErrorLabels,
     createErrorLabels,
 }: UseTermControllerParams) {
     const token = useAuthStore((s) => s.token)
@@ -121,10 +104,9 @@ export function useTermController({
     const [termState, setTermState] = useState<TermState>(() => {
         return {
             entries: [] as TermEntry[],
-            expandedCategoryIds: new Set<TermCategoryId>(['characters']),
+            expandedCategoryIds: new Set<TermCategoryId>(),
             selectedEntryId: null,
             customCategories: [] as CustomTermCategory[],
-            enabledPresetCategoryIds: [] as PresetTermCategoryId[],
             sortBy: 'name',
         }
     })
@@ -156,20 +138,8 @@ export function useTermController({
     const [createError, setCreateError] = useState<string | null>(null)
 
     const [customCategoriesOpen, setCustomCategoriesOpen] = useState(false)
-    const [presetCategoriesOpen, setPresetCategoriesOpen] = useState(false)
-    const [customCategoryName, setCustomCategoryName] = useState('')
-    const [customCategoryError, setCustomCategoryError] = useState<string | null>(null)
-    const [newCustomCategoryIcon, setNewCustomCategoryIcon] = useState<CustomCategoryIcon>({
-        type: 'lucide',
-        name: 'shapes',
-    })
-
-    const [iconPickerOpen, setIconPickerOpen] = useState(false)
-    const [iconPickerQuery, setIconPickerQuery] = useState('')
-    const [iconPickerTarget, setIconPickerTarget] = useState<IconPickerTarget | null>(null)
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
     const [deleteTargetEntryId, setDeleteTargetEntryId] = useState<string | null>(null)
-    const iconUploadRef = useRef<HTMLInputElement | null>(null)
 
     const [panelInitialTab, setPanelInitialTab] = useState<TermEntryPanelTab>('details')
 
@@ -211,38 +181,7 @@ export function useTermController({
         [defaultCategoryLabels.characters, defaultCategoryLabels.items, defaultCategoryLabels.locations, defaultCategoryLabels.lore]
     )
 
-    const allPresetCategories = useMemo(
-        () =>
-            [
-                {
-                    id: 'preset_skills' as const,
-                    label: presetCategoryLabels.skills,
-                    icon: { type: 'lucide' as const, name: 'sword' },
-                },
-                {
-                    id: 'preset_talents' as const,
-                    label: presetCategoryLabels.talents,
-                    icon: { type: 'lucide' as const, name: 'sparkles' },
-                },
-                {
-                    id: 'preset_realms' as const,
-                    label: presetCategoryLabels.realms,
-                    icon: { type: 'lucide' as const, name: 'milestone' },
-                },
-            ] as const,
-        [presetCategoryLabels.realms, presetCategoryLabels.skills, presetCategoryLabels.talents]
-    )
-
     const categories = useMemo(() => {
-        const preset = allPresetCategories
-            .filter((c) => termState.enabledPresetCategoryIds.includes(c.id))
-            .map((c) => ({
-                id: c.id as TermCategoryId,
-                label: c.label,
-                icon: c.icon as CustomCategoryIcon,
-                isCustom: false as const,
-            }))
-
         const custom = (termState.customCategories as CustomTermCategory[]).map((c) => ({
             id: c.id as TermCategoryId,
             label: c.label,
@@ -250,13 +189,8 @@ export function useTermController({
             isCustom: true as const,
         }))
 
-        return [...defaultCategories.map((c) => ({ ...c, isCustom: false as const })), ...preset, ...custom]
-    }, [allPresetCategories, defaultCategories, termState.customCategories, termState.enabledPresetCategoryIds])
-
-    const reservedCategoryNameSet = useMemo(() => {
-        const names = [...defaultCategories.map((c) => c.label), ...allPresetCategories.map((c) => c.label)]
-        return new Set(names.map((name) => normalizeCategoryName(name)))
-    }, [allPresetCategories, defaultCategories])
+        return [...defaultCategories.map((c) => ({ ...c, isCustom: false as const })), ...custom]
+    }, [defaultCategories, termState.customCategories])
 
     const categoryById = useMemo(() => {
         const map = new Map<TermCategoryId, TermCategory>()
@@ -302,10 +236,7 @@ export function useTermController({
 
                 const loadedEntries = parsed.entries ?? ([] as TermEntry[])
                 const loadedExpandedCategoryIds = new Set<TermCategoryId>(
-                    parsed.expandedCategoryIds?.length ? parsed.expandedCategoryIds : (['characters'] as TermCategoryId[])
-                )
-                const loadedEnabledPresetCategoryIds = (parsed.enabledPresetCategoryIds ?? []).filter((id): id is PresetTermCategoryId =>
-                    PRESET_TERM_CATEGORY_ID_SET.has(id)
+                    parsed.expandedCategoryIds ?? (['characters'] as TermCategoryId[])
                 )
 
                 setTermState((prev) => ({
@@ -314,7 +245,6 @@ export function useTermController({
                     expandedCategoryIds: new Set<TermCategoryId>([...loadedExpandedCategoryIds, ...prev.expandedCategoryIds]),
                     selectedEntryId: prev.selectedEntryId,
                     customCategories: (parsed.customCategories ?? []) as CustomTermCategory[],
-                    enabledPresetCategoryIds: loadedEnabledPresetCategoryIds,
                     sortBy: parsed.sortBy ?? prev.sortBy ?? 'name',
                 }))
 
@@ -378,7 +308,6 @@ export function useTermController({
             entries: termState.entries,
             expandedCategoryIds: Array.from(termState.expandedCategoryIds),
             customCategories: termState.customCategories,
-            enabledPresetCategoryIds: termState.enabledPresetCategoryIds,
             sortBy: termState.sortBy,
         }
 
@@ -404,7 +333,6 @@ export function useTermController({
         novelId,
         token,
         termState.customCategories,
-        termState.enabledPresetCategoryIds,
         termState.entries,
         termState.expandedCategoryIds,
         termState.sortBy,
@@ -418,11 +346,8 @@ export function useTermController({
 
     useEffect(() => {
         if (!novelId) return
-        setMentionMeta(novelId, {
-            customCategories: termState.customCategories,
-            enabledPresetCategoryIds: termState.enabledPresetCategoryIds,
-        })
-    }, [novelId, setMentionMeta, termState.customCategories, termState.enabledPresetCategoryIds])
+        setMentionMeta(novelId, { customCategories: termState.customCategories })
+    }, [novelId, setMentionMeta, termState.customCategories])
 
     const entriesByCategory = useMemo(() => {
         const byCategory: Record<string, TermEntry[]> = {}
@@ -535,12 +460,14 @@ export function useTermController({
         })
     }
 
-    const collapseAllCategories = () => {
-        setTermState((prev) => ({ ...prev, expandedCategoryIds: new Set() }))
-    }
+    const anyCategoryExpanded = categories.some((c) => termState.expandedCategoryIds.has(c.id))
 
-    const expandAllCategories = () => {
-        setTermState((prev) => ({ ...prev, expandedCategoryIds: new Set(categories.map((c) => c.id)) }))
+    /** Folds every category while any is open, and opens them all once none is. */
+    const toggleAllCategories = () => {
+        setTermState((prev) => ({
+            ...prev,
+            expandedCategoryIds: new Set(anyCategoryExpanded ? [] : categories.map((c) => c.id)),
+        }))
     }
 
     const setSortBy = (sortBy: TermEntrySortBy) => {
@@ -792,34 +719,35 @@ export function useTermController({
         }))
     }
 
-    const handleAddCustomCategory = () => {
-        const label = customCategoryName.trim()
-        if (!label) return
+    /** Why a category may not take `label`; `ownId` is the one being renamed. */
+    const getCategoryNameError = (label: string, ownId?: string): CategoryNameError | null => {
+        const wanted = normalizeCategoryName(label)
+        if (defaultCategories.some((c) => normalizeCategoryName(c.label) === wanted)) return 'reserved'
+        if (termState.customCategories.some((c) => c.id !== ownId && normalizeCategoryName(c.label) === wanted)) return 'taken'
+        return null
+    }
 
-        const normalizedLabel = normalizeCategoryName(label)
-        if (reservedCategoryNameSet.has(normalizedLabel)) {
-            setCustomCategoryError(customCategoryErrorLabels.reservedNameHint)
-            return
-        }
-
-        const exists = termState.customCategories.some((c) => normalizeCategoryName(c.label) === normalizedLabel)
-        if (exists) {
-            setCustomCategoryError(customCategoryErrorLabels.alreadyExists)
-            return
-        }
-
+    const addCustomCategory = (label: string, icon: CustomCategoryIcon) => {
+        const error = getCategoryNameError(label)
+        if (error) return error
         const id = createId()
         setTermState((prev) => ({
             ...prev,
-            customCategories: [...prev.customCategories, { id, label, icon: newCustomCategoryIcon }],
+            customCategories: [...prev.customCategories, { id, label, icon }],
             expandedCategoryIds: new Set(prev.expandedCategoryIds).add(id),
         }))
-        setCustomCategoryName('')
-        setCustomCategoryError(null)
-        setNewCustomCategoryIcon({ type: 'lucide', name: 'shapes' })
+        return null
     }
 
-    const handleDeleteCustomCategory = (categoryId: TermCategoryId) => {
+    const renameCustomCategory = (id: string, label: string) => {
+        const error = getCategoryNameError(label, id)
+        if (!error) updateCustomCategory(id, { label })
+        return error
+    }
+
+    const setCustomCategoryIcon = (id: string, icon: CustomCategoryIcon) => updateCustomCategory(id, { icon })
+
+    const deleteCustomCategory = (categoryId: TermCategoryId) => {
         const count = entryCountsByCategoryId.get(categoryId) ?? 0
         if (count > 0) return
         setTermState((prev) => ({
@@ -828,37 +756,6 @@ export function useTermController({
             expandedCategoryIds: new Set(Array.from(prev.expandedCategoryIds).filter((id) => id !== categoryId)),
         }))
         setCreateCategoryId((prev) => (prev === categoryId ? 'characters' : prev))
-    }
-
-    const togglePresetCategory = (categoryId: PresetTermCategoryId, enabled: boolean) => {
-        const count = entryCountsByCategoryId.get(categoryId as TermCategoryId) ?? 0
-        if (!enabled && count > 0) return
-
-        setTermState((prev) => {
-            const has = prev.enabledPresetCategoryIds.includes(categoryId)
-            if (enabled === has) return prev
-
-            const nextPresetIds = enabled
-                ? [...prev.enabledPresetCategoryIds, categoryId]
-                : prev.enabledPresetCategoryIds.filter((id) => id !== categoryId)
-            const nextExpandedCategoryIds = new Set(prev.expandedCategoryIds)
-
-            if (enabled) {
-                nextExpandedCategoryIds.add(categoryId)
-            } else {
-                nextExpandedCategoryIds.delete(categoryId)
-            }
-
-            return {
-                ...prev,
-                enabledPresetCategoryIds: nextPresetIds,
-                expandedCategoryIds: nextExpandedCategoryIds,
-            }
-        })
-
-        if (!enabled) {
-            setCreateCategoryId((prev) => (prev === categoryId ? 'characters' : prev))
-        }
     }
 
     const deleteEntry = (entryId: string) => {
@@ -882,36 +779,6 @@ export function useTermController({
         })
     }
 
-    const iconPickerPresets = useMemo(() => {
-        const q = iconPickerQuery.trim().toLowerCase()
-        if (!q) return TERM_ICON_PRESETS
-        return TERM_ICON_PRESETS.filter((name) => name.includes(q))
-    }, [iconPickerQuery])
-
-    const openIconPicker = (target: IconPickerTarget) => {
-        setIconPickerTarget(target)
-        setIconPickerQuery('')
-        setIconPickerOpen(true)
-    }
-
-    const applyPickedIcon = (icon: CustomCategoryIcon) => {
-        if (!iconPickerTarget) return
-        if (iconPickerTarget.kind === 'new') {
-            setNewCustomCategoryIcon(icon)
-        } else {
-            updateCustomCategory(iconPickerTarget.id, { icon })
-        }
-        setIconPickerOpen(false)
-        setIconPickerTarget(null)
-    }
-
-    const handleUploadIcon = async (file: File | null) => {
-        if (!file) return
-        if (!file.type.startsWith('image/')) return
-        const dataUrl = await cropImageFileToSquareDataUrl(file, 64)
-        applyPickedIcon({ type: 'image', dataUrl })
-    }
-
     useEffect(() => {
         if (!termState.selectedEntryId) return
 
@@ -920,6 +787,7 @@ export function useTermController({
             if (!target) return
             if (target.closest('[data-slot="dialog-content"]')) return
             if (target.closest('[data-slot="dialog-overlay"]')) return
+            if (target.closest('[data-slot="popover-content"]')) return
             if (target.closest('[data-slot="alert-dialog-content"]')) return
             if (target.closest('[data-slot="alert-dialog-overlay"]')) return
             if (target.closest('[data-term-floating-panel="true"]')) return
@@ -1050,8 +918,8 @@ export function useTermController({
         setTermState,
         sortBy: termState.sortBy,
         setSortBy,
-        collapseAllCategories,
-        expandAllCategories,
+        anyCategoryExpanded,
+        toggleAllCategories,
         filters,
         setFilters,
         clearFilters,
@@ -1072,26 +940,10 @@ export function useTermController({
         setCreateError,
         customCategoriesOpen,
         setCustomCategoriesOpen,
-        presetCategoriesOpen,
-        setPresetCategoriesOpen,
-        customCategoryName,
-        setCustomCategoryName,
-        customCategoryError,
-        setCustomCategoryError,
-        newCustomCategoryIcon,
-        setNewCustomCategoryIcon,
-        iconPickerOpen,
-        setIconPickerOpen,
-        iconPickerQuery,
-        setIconPickerQuery,
-        iconPickerTarget,
-        setIconPickerTarget,
         deleteDialogOpen,
         setDeleteDialogOpen,
         deleteTargetEntryId,
         setDeleteTargetEntryId,
-        iconUploadRef,
-        allPresetCategories,
         categories,
         entriesByCategory,
         toggleCategory,
@@ -1109,13 +961,10 @@ export function useTermController({
         updateRelation,
         deleteRelation,
         entryCountsByCategoryId,
-        handleAddCustomCategory,
-        handleDeleteCustomCategory,
-        togglePresetCategory,
+        addCustomCategory,
+        renameCustomCategory,
+        setCustomCategoryIcon,
+        deleteCustomCategory,
         deleteEntry,
-        iconPickerPresets,
-        openIconPicker,
-        applyPickedIcon,
-        handleUploadIcon,
     }
 }

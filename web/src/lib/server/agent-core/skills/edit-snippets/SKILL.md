@@ -5,7 +5,7 @@ description: 创建、修改、删除小说片段（snippet，作者的笔记/�
 
 # 片段的创建、修改与删除
 
-片段是作者的笔记、设定碎片和分析存档。`novel/snippet.md` 是索引，`novel/snippets/<id>.md` 是只读投影，**不要直接编辑投影文件**。
+片段是作者的笔记、设定碎片和分析存档。`novel/snippets.md` 是索引，`novel/snippets/<id>.md` 是只读投影，**不要直接编辑投影文件**。
 
 ## create_snippet — 新建片段
 

@@ -7,24 +7,18 @@ import type {
 
 type SupportedLocale = 'zh' | 'en'
 
-const PRESET_CATEGORY_LABELS: Record<SupportedLocale, Record<string, string>> = {
+const DEFAULT_CATEGORY_LABELS: Record<SupportedLocale, Record<string, string>> = {
     zh: {
         characters: '角色',
         locations: '地点',
         items: '物品',
         lore: '设定',
-        preset_skills: '技能',
-        preset_talents: '天赋',
-        preset_realms: '境界',
     },
     en: {
         characters: 'Character',
         locations: 'Location',
         items: 'Item',
         lore: 'Lore',
-        preset_skills: 'Skills',
-        preset_talents: 'Talents',
-        preset_realms: 'Realms',
     },
 }
 
@@ -68,7 +62,7 @@ export function getTermCategoryLabel(params: {
     if (custom?.label?.trim()) return custom.label.trim()
 
     const locale = normalizeLocale(params.locale)
-    return PRESET_CATEGORY_LABELS[locale][params.categoryId] ?? String(params.categoryId)
+    return DEFAULT_CATEGORY_LABELS[locale][params.categoryId] ?? String(params.categoryId)
 }
 
 export function renderTermTemplateValue(params: {

@@ -1,11 +1,15 @@
 import fs from 'fs/promises'
 import path from 'path'
 
+import { writeAgentWorkspaceIndex } from '@/lib/server/agent-workspace-index'
 import { getOpenNovelWriterDataDir } from '@/lib/server/data-dir'
 import { NOVEL_WORKSPACE_MATERIALS_DIR, ensureNovelWorkspace, getNovelWorkspacePath } from '@/lib/server/novel-workspace'
 import { ensureManagedDirectorySymlink, ensureManagedFileSymlink } from '@/lib/server/managed-symlink'
 
 const NOVEL_CONTEXT_DIR_NAME = 'novel'
+
+/** The generated map of a session's workspace, at the root of the session folder. */
+export const AGENT_WORKSPACE_INDEX_FILE_NAME = 'index.md'
 
 /**
  * Folders of the novel workspace that a session links whole instead of file by file. The materials
@@ -36,6 +40,7 @@ export async function ensureAgentSessionWorkspace(input: {
     await fs.mkdir(novelContextPath, { recursive: true })
 
     await linkNovelMarkdownContext(novelWorkspacePath, novelContextPath)
+    await writeSessionIndex(input, sessionPath)
 
     return sessionPath
 }
@@ -44,17 +49,37 @@ export async function ensureAgentSessionWorkspace(input: {
  * Bring the session's novel/ links in line with the novel workspace without rebuilding it:
  * link files that appeared (a new chapter) and drop links whose file is gone (a deleted term).
  * A folder linked whole needs neither: what is in it is always what the novel workspace holds.
+ * Runs at the start of every turn and after every ONW write tool, so index.md is written again
+ * here: its numbers are current whenever the model can read them.
  */
 export async function refreshAgentSessionNovelContext(input: {
     ownerId: string
     novelId: string
     sessionId: string
 }) {
+    const sessionPath = getAgentSessionWorkspacePath(input.ownerId, input.sessionId)
     const novelWorkspacePath = getNovelWorkspacePath(input.ownerId, input.novelId)
-    const novelContextPath = path.join(getAgentSessionWorkspacePath(input.ownerId, input.sessionId), NOVEL_CONTEXT_DIR_NAME)
+    const novelContextPath = path.join(sessionPath, NOVEL_CONTEXT_DIR_NAME)
     await fs.mkdir(novelContextPath, { recursive: true })
     await linkNovelMarkdownContext(novelWorkspacePath, novelContextPath)
     await pruneDanglingLinks(novelContextPath)
+    await writeSessionIndex(input, sessionPath)
+}
+
+/**
+ * index.md is an aid, so a failure to write it fails nothing: not the turn, and not a tool call that
+ * has already changed the novel, which the model would answer by making the change again. A file that
+ * could not be brought up to date is removed, so the model never works from old numbers.
+ */
+async function writeSessionIndex(input: { ownerId: string; novelId: string }, sessionPath: string) {
+    const filePath = path.join(sessionPath, AGENT_WORKSPACE_INDEX_FILE_NAME)
+    try {
+        await writeAgentWorkspaceIndex({ ownerId: input.ownerId, novelId: input.novelId, filePath })
+    } catch (error) {
+        console.error('Writing the Agent workspace index failed:', error)
+        await fs.chmod(filePath, 0o644).catch(() => {})
+        await fs.rm(filePath, { force: true }).catch(() => {})
+    }
 }
 
 async function pruneDanglingLinks(directory: string) {

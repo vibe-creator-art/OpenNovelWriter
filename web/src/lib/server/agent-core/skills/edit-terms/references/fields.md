@@ -16,7 +16,7 @@
 
 ## 分类 id
 
-`characters`、`locations`、`items`、`lore` 总是可用。预设分类（`preset_skills`、`preset_talents`、`preset_realms`）和自定义分类只有小说已经启用才有效：从同一分类里已有词条文件的 `category_id` 注释里抄。不传时是 `characters`。
+`characters`、`locations`、`items`、`lore` 总是可用。自定义分类由作者在 App 里创建，id 从同一分类里已有词条文件的 `category_id` 注释里抄。不传时是 `characters`。
 
 ## 清空一个字段
 

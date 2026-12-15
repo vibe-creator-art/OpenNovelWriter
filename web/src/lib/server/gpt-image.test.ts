@@ -10,8 +10,8 @@ import {
     createApiImageBackend,
     generateImageArtifacts,
     type ImageBackend,
-    normalizeGptImageBatch,
-    normalizeGptImageDirect,
+    normalizeImageBatch,
+    normalizeImageDirect,
     validateGptImageSize,
 } from './gpt-image'
 
@@ -21,7 +21,7 @@ test('validates GPT Image 2.5 sizes and normalizes direct requests', () => {
     assert.throws(() => validateGptImageSize('1025x1024'), /multiples of 16/)
     assert.throws(() => validateGptImageSize('256x256'), /total pixels/)
 
-    const batch = normalizeGptImageDirect({
+    const batch = normalizeImageDirect({
         prompt: 'Paint a moonlit mountain village.',
         title: 'Village concept',
         id: 'Village Concept',
@@ -47,7 +47,7 @@ test('validates GPT Image 2.5 sizes and normalizes direct requests', () => {
 })
 
 test('supports GPT Image 2.5 quality, transparency, fidelity, and image sources', () => {
-    const batch = normalizeGptImageBatch({
+    const batch = normalizeImageBatch({
         quality: 'xhigh',
         background: 'transparent',
         inputFidelity: 'high',
@@ -62,16 +62,16 @@ test('supports GPT Image 2.5 quality, transparency, fidelity, and image sources'
     assert.equal(batch.items[1].inputFidelity, 'low')
     assert.equal(batch.items[1].background, 'transparent')
     assert.deepEqual(batch.items[1].mask, { fileId: 'file-mask' })
-    assert.throws(() => normalizeGptImageDirect({ prompt: 'test', background: 'transparent', outputFormat: 'jpeg' }), /require png or webp/)
-    assert.throws(() => normalizeGptImageDirect({ prompt: 'test', inputFidelity: 'auto' }), /inputFidelity/)
+    assert.throws(() => normalizeImageDirect({ prompt: 'test', background: 'transparent', outputFormat: 'jpeg' }), /require png or webp/)
+    assert.throws(() => normalizeImageDirect({ prompt: 'test', inputFidelity: 'auto' }), /inputFidelity/)
     for (const image of [{}, { path: 'a.png', fileId: 'file-a' }, { imageUrl: 'https://example.com/a.png', fileId: 'file-a' }]) {
-        assert.throws(() => normalizeGptImageDirect({ prompt: 'test', images: [image] }), /exactly one/)
+        assert.throws(() => normalizeImageDirect({ prompt: 'test', images: [image] }), /exactly one/)
     }
-    assert.throws(() => normalizeGptImageDirect({ prompt: 'test', images: [{ imageUrl: 'file:///tmp/a.png' }] }), /HTTP\(S\)/)
+    assert.throws(() => normalizeImageDirect({ prompt: 'test', images: [{ imageUrl: 'file:///tmp/a.png' }] }), /HTTP\(S\)/)
 })
 
 test('applies batch defaults, item overrides, and image count limits', () => {
-    const batch = normalizeGptImageBatch({
+    const batch = normalizeImageBatch({
         title: 'NPC portraits',
         size: '1024x1024',
         quality: 'medium',
@@ -89,7 +89,7 @@ test('applies batch defaults, item overrides, and image count limits', () => {
     assert.equal(batch.items[1].quality, 'high')
     assert.equal(batch.items[1].n, 2)
     assert.throws(
-        () => normalizeGptImageBatch({
+        () => normalizeImageBatch({
             items: Array.from({ length: 7 }, (_, index) => ({
                 id: `npc-${index}`,
                 prompt: `NPC ${index}`,
@@ -130,7 +130,7 @@ test('calls generation and edit endpoints and writes reusable image artifacts', 
         const backend = createApiImageBackend({
             apiKey: 'test-image-key',
             baseUrl: `http://127.0.0.1:${address.port}`,
-            modelId: 'upstream-image-model',
+            modelId: 'gpt-image-2.5-sunburst',
         })
         const generate = async (input: Parameters<typeof generateImageArtifacts>[0]) => (await generateImageArtifacts(input, backend)).result
 
@@ -142,7 +142,7 @@ test('calls generation and edit endpoints and writes reusable image artifacts', 
             ownerId: 'owner-1',
             sessionId: 'session-1',
             directoryPath: path.join(artifactsRoot, 'images', 'cover'),
-            batch: normalizeGptImageDirect({
+            batch: normalizeImageDirect({
                 title: 'Cover [draft]',
                 id: 'cover',
                 label: 'Cover',
@@ -153,7 +153,7 @@ test('calls generation and edit endpoints and writes reusable image artifacts', 
             ownerId: 'owner-1',
             sessionId: 'session-1',
             directoryPath: path.join(artifactsRoot, 'images', 'cover-edit'),
-            batch: normalizeGptImageDirect({
+            batch: normalizeImageDirect({
                 title: 'Cover edit',
                 id: 'cover-edit',
                 label: 'Cover edit',
@@ -174,7 +174,7 @@ test('calls generation and edit endpoints and writes reusable image artifacts', 
             path.join(artifactsRoot, 'images', 'cover-edit', 'manifest.json'),
             'utf8'
         )) as { model: string; items: Array<{ mode: string; references: Array<{ file: string; role: string }> }> }
-        assert.equal(manifest.model, 'upstream-image-model')
+        assert.equal(manifest.model, 'gpt-image-2.5-sunburst')
         assert.equal(manifest.items[0].mode, 'edit')
         assert.deepEqual(manifest.items[0].references, [{ file: 'image-inputs/source.png', role: 'edit target' }])
 
@@ -183,7 +183,7 @@ test('calls generation and edit endpoints and writes reusable image artifacts', 
         assert.equal(requests[0].authorization, 'Bearer test-image-key')
         assert.match(requests[0].contentType, /^application\/json/)
         assert.deepEqual(JSON.parse(requests[0].body.toString('utf8')), {
-            model: 'upstream-image-model',
+            model: 'gpt-image-2.5-sunburst',
             prompt: 'A storm over an ancient city.',
             size: 'auto',
             quality: 'auto',
@@ -195,7 +195,7 @@ test('calls generation and edit endpoints and writes reusable image artifacts', 
         assert.match(requests[1].contentType, /^multipart\/form-data; boundary=/)
         const multipart = requests[1].body.toString('utf8')
         assert.match(multipart, /name="image\[\]"/)
-        assert.match(multipart, /upstream-image-model/)
+        assert.match(multipart, /gpt-image-2.5-sunburst/)
         assert.match(multipart, /Input image roles:/)
         assert.match(multipart, /Image 1: edit target/)
         assert.match(multipart, /name="quality"\r\n\r\nmax/)
@@ -211,7 +211,7 @@ test('calls generation and edit endpoints and writes reusable image artifacts', 
                 ownerId: 'owner-1',
                 sessionId: 'session-1',
                 directoryPath: path.join(artifactsRoot, 'images', `remote-${index}`),
-                batch: normalizeGptImageDirect({
+                batch: normalizeImageDirect({
                     prompt: 'Edit the scene.',
                     images: sources,
                     mask: index === 0 ? { fileId: 'file-mask' } : { imageUrl: dataUrl },
@@ -227,7 +227,7 @@ test('calls generation and edit endpoints and writes reusable image artifacts', 
             assert.equal(request.authorization, 'Bearer test-image-key')
             assert.match(request.contentType, /^application\/json/)
             assert.deepEqual(JSON.parse(request.body.toString('utf8')), {
-                model: 'upstream-image-model',
+                model: 'gpt-image-2.5-sunburst',
                 prompt: 'Edit the scene.',
                 size: 'auto',
                 quality: 'xhigh',
@@ -272,7 +272,7 @@ test('a batch keeps the images that worked when some items fail', async () => {
     try {
         const artifactsRoot = path.join(dataDir, 'agent', 'sessions', 'owner-1', 'session-1', 'artifacts')
         await fs.mkdir(artifactsRoot, { recursive: true })
-        const batch = (ids: string[]) => normalizeGptImageBatch({ title: 'Rows', items: ids.map((id) => ({ id, prompt: `row ${id}` })) })
+        const batch = (ids: string[]) => normalizeImageBatch({ title: 'Rows', items: ids.map((id) => ({ id, prompt: `row ${id}` })) })
 
         const { result } = await generateImageArtifacts({
             ownerId: 'owner-1',
@@ -299,7 +299,7 @@ test('a batch keeps the images that worked when some items fail', async () => {
             ownerId: 'owner-1',
             sessionId: 'session-1',
             directoryPath: path.join(artifactsRoot, 'pet', 'missing-input'),
-            batch: normalizeGptImageBatch({ items: [{ id: 'one', prompt: 'a' }, { id: 'two', prompt: 'b', images: ['nowhere.png'] }] }),
+            batch: normalizeImageBatch({ items: [{ id: 'one', prompt: 'a' }, { id: 'two', prompt: 'b', images: ['nowhere.png'] }] }),
         }, backend))
         assert.deepEqual(requested, [], 'inputs are checked before anything is generated')
         assert.deepEqual((await fs.readdir(path.join(artifactsRoot, 'pet'))).sort(), ['rows'])

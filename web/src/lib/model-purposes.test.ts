@@ -31,6 +31,10 @@ describe('model purposes', () => {
         assert.equal(purposeOfModelId('BAAI/bge-reranker-v2-m3'), 'reranker', 'a reranker of an embedding family is a reranker')
         assert.equal(purposeOfModelId('gpt-image-2.5-sunburst'), 'image')
         assert.equal(purposeOfModelId('openai/gpt-image-2.5-sunburst'), 'image')
+        for (const id of ['agnes-image-2.5-flash', 'agnes-image-2.1-flash', 'qwen-image-3.0', 'google/gemini-3-pro-image', 'gemini-nano-banana-2.1', 'doubao-seedream-5-5-261028', 'flux-2-pro']) {
+            assert.equal(purposeOfModelId(id), 'image', id)
+        }
+        assert.equal(purposeOfModelId('agnes-3.0-flash'), null)
         assert.equal(purposeOfModelId('deepseek-v4.1-flash'), null)
         assert.equal(purposeOfModelId('gpt-6.2-sol'), null)
         assert.equal(purposeOfModelId('forge-5-mini'), null, 'a family name inside another word does not count')
@@ -41,11 +45,11 @@ describe('model purposes', () => {
             MODEL_PURPOSES.filter((purpose) => canConnectionServePurpose(purpose, { providerType, api }))
         assert.deepEqual(serves('custom', 'openai-completions'), ['embedding', 'reranker', 'image'])
         assert.deepEqual(serves('custom', 'openai-responses'), ['embedding', 'reranker', 'image'])
-        assert.deepEqual(serves('custom', 'google-generative-ai'), ['embedding'])
+        assert.deepEqual(serves('custom', 'google-generative-ai'), ['embedding', 'image'])
         assert.deepEqual(serves('custom', 'anthropic-messages'), [])
         assert.deepEqual(serves('custom', null), [])
         assert.deepEqual(serves('openai'), ['embedding', 'image'])
-        assert.deepEqual(serves('google'), ['embedding'])
+        assert.deepEqual(serves('google'), ['embedding', 'image'])
         for (const type of ['chatgpt', 'deepseek', 'opencode-go', 'opencode-zen', 'anthropic']) {
             assert.deepEqual(serves(type), [], type)
         }

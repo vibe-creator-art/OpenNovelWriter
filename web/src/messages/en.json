@@ -325,8 +325,6 @@
                 "deleteConfirm": "Delete the pet “{name}”?"
             },
             "userInputLabel": "Allow clarification questions",
-            "showReasoningLabel": "Show model reasoning",
-            "showReasoningDescription": "Display reasoning text or summaries returned by supported models. This only changes visibility, not reasoning effort.",
             "userInputDescription": "Let the agent ask you clarification questions. When disabled, it continues with reasonable assumptions, and pending questions are skipped."
         },
         "export": {
@@ -1079,7 +1077,7 @@
             }
         },
         "terms": {
-            "search": "Search all entries...",
+            "search": "Search",
             "filter": "Filter",
             "settings": "Settings",
             "menu": "Menu",
@@ -1089,20 +1087,15 @@
                 "duplicateTitle": "An entry with this name already exists."
             },
             "menuItems": {
-                "presetCategories": "Preset Categories",
                 "customCategories": "Custom Categories",
-                "archivedEntries": "Archived Entries",
-                "displaySettings": "Display Settings",
-                "comingSoon": "More options coming soon"
+                "archivedEntries": "Archived Entries"
             },
-            "displaySettings": {
-                "collapseAll": "Collapse all",
-                "expandAll": "Expand all",
-                "sortBy": "Sort by",
-                "sort": {
-                    "name": "Name",
-                    "priority": "Priority"
-                }
+            "collapseAll": "Collapse all",
+            "expandAll": "Expand all",
+            "sortBy": "Sort by",
+            "sort": {
+                "name": "Name",
+                "priority": "Priority"
             },
             "filters": {
                 "hasRelations": "Has relations",
@@ -1128,25 +1121,26 @@
                 "title": "Custom Categories",
                 "namePlaceholder": "Category name...",
                 "empty": "No custom categories yet",
+                "rename": "Rename",
                 "delete": "Delete",
                 "cannotDeleteNonEmpty": "Can't delete non-empty category",
                 "alreadyExists": "Category name already exists",
-                "reservedNameHint": "This name is reserved by a built-in or preset category. If it is a preset, enable it from Preset Categories."
-            },
-            "presetCategories": {
-                "title": "Preset Categories",
-                "cannotDisableNonEmpty": "This category has entries and cannot be disabled",
-                "items": {
-                    "skills": "Skills",
-                    "talents": "Talents",
-                    "realms": "Realms"
-                }
+                "reservedNameHint": "This name belongs to a built-in category."
             },
             "iconPicker": {
                 "title": "Choose Icon",
                 "searchPlaceholder": "Search icons...",
+                "empty": "No matching icon. You can upload an image.",
                 "upload": "Upload image",
-                "uploadHelp": "Image will be cropped to a square icon."
+                "uploadHelp": "Cropped to a square icon.",
+                "groups": {
+                    "people": "People",
+                    "places": "Places",
+                    "items": "Items",
+                    "powers": "Powers",
+                    "nature": "Nature",
+                    "other": "Other"
+                }
             },
             "fields": {
                 "title": "Title",
@@ -1882,10 +1876,6 @@
                 "answer": "Answer",
                 "justNow": "Just now",
                 "hint": "Drag to move. Click to hide or show sessions."
-            },
-            "reasoningBlock": {
-                "thinking": "Thinking…",
-                "label": "Reasoning"
             },
             "startTitle": "Let Agent help write your novel",
             "starters": {

@@ -80,7 +80,6 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
             agentSessionAutoCleanup,
             agentSessionRetentionLimit,
             agentUserInputEnabled,
-            agentShowReasoning,
             agentPetEnabled,
             agentPetId,
         } = body
@@ -102,7 +101,6 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
         const shouldUpdateAgentSessionRetentionLimit = Object.prototype.hasOwnProperty.call(body, 'agentSessionRetentionLimit')
         const shouldUpdateAgentPetEnabled = Object.prototype.hasOwnProperty.call(body, 'agentPetEnabled')
         const shouldUpdateAgentUserInputEnabled = Object.prototype.hasOwnProperty.call(body, 'agentUserInputEnabled')
-        const shouldUpdateAgentShowReasoning = Object.prototype.hasOwnProperty.call(body, 'agentShowReasoning')
         const shouldUpdateAgentPetId = Object.prototype.hasOwnProperty.call(body, 'agentPetId')
 
         // Check ownership
@@ -143,9 +141,6 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
         }
         if (shouldUpdateAgentUserInputEnabled && typeof agentUserInputEnabled !== 'boolean') {
             return NextResponse.json({ detail: 'Invalid Agent clarification setting' }, { status: 400 })
-        }
-        if (shouldUpdateAgentShowReasoning && typeof agentShowReasoning !== 'boolean') {
-            return NextResponse.json({ detail: 'Invalid Agent reasoning display setting' }, { status: 400 })
         }
         if (
             shouldUpdateAgentPetId
@@ -221,7 +216,6 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
                     : existing.agentSessionAutoCleanup,
                 agentSessionRetentionLimit: parsedAgentSessionRetentionLimit,
                 agentUserInputEnabled: shouldUpdateAgentUserInputEnabled ? agentUserInputEnabled : existing.agentUserInputEnabled,
-                agentShowReasoning: shouldUpdateAgentShowReasoning ? agentShowReasoning : existing.agentShowReasoning,
                 agentPetEnabled: shouldUpdateAgentPetEnabled ? agentPetEnabled : existing.agentPetEnabled,
                 agentPetId: shouldUpdateAgentPetId ? agentPetId : existing.agentPetId,
                 },

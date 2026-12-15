@@ -34,7 +34,6 @@ const termHelpers = cjsRequire('../../novel-workspace-terms.cjs') as {
     normalizeTermTitleKey: (value: unknown) => string
     getTermStateEntries: (state: unknown) => TermEntry[]
     getCustomCategories: (state: unknown) => Array<{ id: string }>
-    getEnabledPresetCategoryIds: (state: unknown) => string[]
     assignUniqueTermFileNames: (terms: Array<{ id: string; title: string }>) => Map<string, string>
 }
 
@@ -58,7 +57,7 @@ export function createTermTools(context: OnwToolContext): OnwToolSpec[] {
     return [
         {
             name: 'create_term',
-            description: 'Create a new OpenNovelWriter term (a glossary entry: character, location, item, lore, etc.). Use it when the author asks you to invent or record a new NPC, place, item, skill, or other setting entry. `title` must not duplicate an existing active term. `categoryId` must be one of the novel\'s available category ids: characters / locations / items / lore always work; preset ids (preset_skills / preset_talents / preset_realms) and custom category ids only if the novel already uses them — read the `category_id` metadata of an existing term file in that category to find the id. `description` is Markdown; for a long description write it to a file under this session\'s artifacts/ first and pass `descriptionMdPath` instead. `experiences` is the term\'s chronological timeline: one short plain-text line per event, in story order.',
+            description: 'Create a new OpenNovelWriter term (a glossary entry: character, location, item, lore, etc.). Use it when the author asks you to invent or record a new NPC, place, item, skill, or other setting entry. `title` must not duplicate an existing active term. `categoryId` must be one of the novel\'s available category ids: characters / locations / items / lore always work; for a category the author made, read the `category_id` metadata of an existing term file in that category to find the id. `description` is Markdown; for a long description write it to a file under this session\'s artifacts/ first and pass `descriptionMdPath` instead. `experiences` is the term\'s chronological timeline: one short plain-text line per event, in story order.',
             keywords: '词条、新建词条、人物、角色、地点、物品、设定',
             parameters: {
                 type: 'object',
@@ -397,7 +396,6 @@ function requireCategoryId(state: TermState, raw: unknown) {
     const categoryId = requireNonEmptyString(raw, 'categoryId')
     const validIds = [
         ...termHelpers.DEFAULT_TERM_CATEGORY_IDS,
-        ...termHelpers.getEnabledPresetCategoryIds(state),
         ...termHelpers.getCustomCategories(state).map((category) => category.id),
     ]
     if (!validIds.includes(categoryId)) {

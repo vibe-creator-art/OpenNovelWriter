@@ -39,16 +39,13 @@ export function useStoredTermEntries(novelId?: string) {
 
                 if (canceled) return
                 setEntries(novelId, parsed.entries ?? [])
-                setMeta(novelId, {
-                    customCategories: parsed.customCategories ?? [],
-                    enabledPresetCategoryIds: parsed.enabledPresetCategoryIds ?? [],
-                })
+                setMeta(novelId, { customCategories: parsed.customCategories ?? [] })
                 setStatus(novelId, 'loaded')
             } catch (e) {
                 console.error('Failed to load terms:', e)
                 if (canceled) return
                 setEntries(novelId, [])
-                setMeta(novelId, { customCategories: [], enabledPresetCategoryIds: [] })
+                setMeta(novelId, { customCategories: [] })
                 setStatus(novelId, 'error')
             }
         }

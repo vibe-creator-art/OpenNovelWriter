@@ -152,7 +152,19 @@ test('files of chapters and terms that are gone are removed, anything that is no
 
     assert.deepEqual(names(chaptersFolder()), ['c1.md', 'c2.md', 'c3.md', 'c4.md', 'notes.txt'])
     assert.deepEqual(names(termsFolder()), ['洛海瑶.md', '锈剑.md'])
-    assert.doesNotMatch(fs.readFileSync(path.join(workspace.getNovelWorkspacePath(OWNER, NOVEL), 'index.md'), 'utf8'), /c5/)
+    assert.doesNotMatch(fs.readFileSync(path.join(workspace.getNovelWorkspacePath(OWNER, NOVEL), 'chapters.md'), 'utf8'), /c5/)
+})
+
+test('the top level holds the outline, the chapter list and the snippet index, and no other Markdown file', async () => {
+    const root = workspace.getNovelWorkspacePath(OWNER, NOVEL)
+    plant(path.join(root, 'left-over.md'))
+    fs.writeFileSync(path.join(root, 'notes.txt'), 'mine')
+
+    await workspace.ensureNovelWorkspace(OWNER, NOVEL)
+
+    const files = fs.readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()
+    assert.deepEqual(files, ['chapters.md', 'notes.txt', 'outline.md', 'snippets.md'])
+    assert.match(fs.readFileSync(path.join(root, 'chapters.md'), 'utf8'), /<!-- chapter_id: c1 -->/)
 })
 
 test('a long novel gets every chapter file, whatever is missing', async () => {

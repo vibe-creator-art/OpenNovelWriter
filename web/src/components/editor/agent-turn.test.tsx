@@ -17,7 +17,7 @@ const reply: AgentSessionMessage = { id: 'reply', role: 'assistant', content: 'T
 function render(messages: AgentSessionMessage[], running: boolean, live?: AgentTurnLive) {
     return renderToStaticMarkup(
         <NextIntlClientProvider locale="en" messages={translations} timeZone="UTC">
-            <AgentTurnGroup messages={messages} running={running} showReasoning={false} live={live} />
+            <AgentTurnGroup messages={messages} running={running} live={live} />
         </NextIntlClientProvider>
     )
 }
@@ -66,19 +66,16 @@ test('the top thinking level colours the status', () => {
     assert.match(html, /onw-thinking-max-label/)
 })
 
-function renderWithReasoning(messages: AgentSessionMessage[]) {
-    return renderToStaticMarkup(
-        <NextIntlClientProvider locale="en" messages={translations} timeZone="UTC">
-            <AgentTurnGroup messages={messages} running={false} showReasoning />
-        </NextIntlClientProvider>
-    )
-}
-
-test('a finished turn stays folded even when it shows reasoning', () => {
-    const thought: AgentSessionMessage = { id: 'thought', role: 'event', kind: 'reasoning', workStatus: 'completed', content: 'Weighing the last image.', createdAt: at(1) }
-    const html = renderWithReasoning([user, thought, read, reply])
-    assert.match(html, /data-agent-turn-summary[^>]*|aria-expanded="false"/)
-    assert.match(html, /aria-expanded="false"[^>]*title="Show the work"/)
+test('the model\'s thoughts are never shown, only that it is thinking', () => {
+    const thought: AgentSessionMessage = { id: 'thought', role: 'event', kind: 'reasoning', workStatus: 'running', content: 'Weighing the last image.', createdAt: at(5) }
+    const live = render([user, read, thought], true)
+    assert.match(live, /data-agent-status="thinking"/)
+    assert.match(live, /data-work-group="read"/)
+    assert.doesNotMatch(live, /Weighing the last image/)
+    const done = render([user, { ...thought, workStatus: 'completed' }, read, reply], false)
+    assert.match(done, /aria-expanded="false"[^>]*title="Show the work"/)
+    assert.match(done, /1 step\b/)
+    assert.doesNotMatch(done, /Weighing the last image/)
 })
 
 test('a turn that ended on tool calls alone says it has no reply', () => {

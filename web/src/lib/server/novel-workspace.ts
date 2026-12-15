@@ -15,14 +15,14 @@ const prisma = getPrismaClient({ ensureModel: 'novel' })
 const require = createRequire(import.meta.url)
 const {
     buildNovelWorkspaceOutlineMarkdown,
-    buildNovelWorkspaceIndexMarkdown,
+    buildNovelWorkspaceChapterListMarkdown,
     buildNovelWorkspaceChapterMarkdown,
     buildNovelWorkspaceSnippetIndexMarkdown,
     buildNovelWorkspaceSnippetMarkdown,
     buildNovelWorkspaceDetailedOutlineMarkdown,
 } = require('./novel-workspace-projection.cjs') as {
     buildNovelWorkspaceOutlineMarkdown: (novel: NovelWorkspaceOutlineInput) => string
-    buildNovelWorkspaceIndexMarkdown: (novel: NovelWorkspaceIndexInput) => string
+    buildNovelWorkspaceChapterListMarkdown: (novel: NovelWorkspaceIndexInput) => string
     buildNovelWorkspaceChapterMarkdown: (chapter: NovelWorkspaceChapterInput) => string
     buildNovelWorkspaceSnippetIndexMarkdown: (novel: NovelWorkspaceSnippetIndexInput) => string
     buildNovelWorkspaceSnippetMarkdown: (snippet: NovelWorkspaceSnippetProjectionInput) => string
@@ -50,8 +50,8 @@ type TermProjectionSnapshot = {
 export { getNovelWorkspaceTermFileName, assignUniqueTermFileNames }
 
 const OUTLINE_FILE_NAME = 'outline.md'
-const INDEX_FILE_NAME = 'index.md'
-const SNIPPET_INDEX_FILE_NAME = 'snippet.md'
+const CHAPTER_LIST_FILE_NAME = 'chapters.md'
+const SNIPPET_INDEX_FILE_NAME = 'snippets.md'
 const CHAPTERS_DIR_NAME = 'chapters'
 const TERMS_DIR_NAME = 'terms'
 const SNIPPETS_DIR_NAME = 'snippets'
@@ -244,6 +244,9 @@ async function ensureNovelWorkspaceUnlocked(ownerId: string, novelId: string) {
         completeNovelWorkspaceChaptersUnlocked(ownerId, novelId),
         completeNovelWorkspaceTermsUnlocked(ownerId, novelId),
     ])
+    // Every Markdown file at the top level is linked into each session's novel/, so the top level
+    // holds these three and nothing else.
+    await removeUnexpectedMarkdownFiles(workspacePath, [OUTLINE_FILE_NAME, CHAPTER_LIST_FILE_NAME, SNIPPET_INDEX_FILE_NAME])
 
     return workspacePath
 }
@@ -337,16 +340,16 @@ async function syncNovelWorkspaceOutlineUnlocked(ownerId: string, novelId: strin
 
     const outlinePath = path.join(workspacePath, OUTLINE_FILE_NAME)
     await writeReadonlyProjectionFile(outlinePath, buildNovelWorkspaceOutlineMarkdown(novel))
-    await syncNovelWorkspaceIndexUnlocked(ownerId, novelId)
+    await syncNovelWorkspaceChapterListUnlocked(ownerId, novelId)
 
     return outlinePath
 }
 
 /**
- * index.md lists every chapter with its word count, so it is rewritten with the outline and
+ * chapters.md lists every chapter with its word count, so it is rewritten with the outline and
  * with every chapter file.
  */
-async function syncNovelWorkspaceIndexUnlocked(ownerId: string, novelId: string) {
+async function syncNovelWorkspaceChapterListUnlocked(ownerId: string, novelId: string) {
     const workspacePath = await ensureNovelWorkspaceDirectory(ownerId, novelId)
     const novel = await prisma.novel.findFirst({
         where: { id: novelId, ownerId },
@@ -366,7 +369,7 @@ async function syncNovelWorkspaceIndexUnlocked(ownerId: string, novelId: string)
         },
     })
     if (!novel) return
-    await writeReadonlyProjectionFile(path.join(workspacePath, INDEX_FILE_NAME), buildNovelWorkspaceIndexMarkdown(novel))
+    await writeReadonlyProjectionFile(path.join(workspacePath, CHAPTER_LIST_FILE_NAME), buildNovelWorkspaceChapterListMarkdown(novel))
 }
 
 /**
@@ -462,7 +465,7 @@ async function syncNovelWorkspaceChapterUnlocked(ownerId: string, novelId: strin
     if (!chapter) return null
 
     const chapterPath = await writeNovelWorkspaceChapterFile(workspacePath, novel.language, chapter)
-    await syncNovelWorkspaceIndexUnlocked(ownerId, novelId)
+    await syncNovelWorkspaceChapterListUnlocked(ownerId, novelId)
 
     return chapterPath
 }
@@ -489,7 +492,7 @@ async function writeNovelWorkspaceChapterFile(
  * repairs a folder that lost files: one a data step removed and a single save then created again, or one
  * whose first full write was cut short. A file that is there is taken as current. A step that changes
  * what every file says removes the folder (or the files), and they are written again here.
- * index.md is not written: it comes from the database, with the outline, in the same workspace sync.
+ * chapters.md is not written: it comes from the database, with the outline, in the same workspace sync.
  */
 async function completeNovelWorkspaceChaptersUnlocked(ownerId: string, novelId: string) {
     const workspacePath = await ensureNovelWorkspaceDirectory(ownerId, novelId)
@@ -772,7 +775,7 @@ async function removeNovelWorkspaceChapterUnlocked(ownerId: string, novelId: str
     await fs.rm(chapterPath, {
         force: true,
     })
-    await syncNovelWorkspaceIndexUnlocked(ownerId, novelId)
+    await syncNovelWorkspaceChapterListUnlocked(ownerId, novelId)
     return chapterPath
 }
 

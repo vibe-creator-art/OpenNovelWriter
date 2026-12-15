@@ -121,7 +121,6 @@ type NovelForm = {
     agentSessionRetentionLimit: string
     agentPetEnabled: boolean
     agentUserInputEnabled: boolean
-    agentShowReasoning: boolean
     agentPetId: string
 }
 
@@ -146,7 +145,6 @@ function formOf(novel: Novel, fallbackLanguage: string): NovelForm {
         agentSessionRetentionLimit: novel.agentSessionRetentionLimit.toString(),
         agentPetEnabled: novel.agentPetEnabled,
         agentUserInputEnabled: novel.agentUserInputEnabled,
-        agentShowReasoning: novel.agentShowReasoning,
         agentPetId: novel.agentPetId,
     }
 }
@@ -172,7 +170,6 @@ function emptyForm(language: string): NovelForm {
         agentSessionRetentionLimit: DEFAULT_AGENT_SESSION_RETENTION_LIMIT.toString(),
         agentPetEnabled: false,
         agentUserInputEnabled: true,
-        agentShowReasoning: false,
         agentPetId: DEFAULT_PET_ID,
     }
 }
@@ -572,7 +569,6 @@ export function NovelSettingsDialog({
                 agentSessionRetentionLimit: retentionLimit,
                 agentPetEnabled: form.agentPetEnabled,
                 agentUserInputEnabled: form.agentUserInputEnabled,
-                agentShowReasoning: form.agentShowReasoning,
                 agentPetId: form.agentPetId,
             })
             onUpdate(updated)
@@ -985,18 +981,6 @@ export function NovelSettingsDialog({
                                 <div className="space-y-6">
                                     <SettingSection title={t('agent.title')}>
                                         <SettingGroup>
-                                            <SettingRow
-                                                label={t('agent.showReasoningLabel')}
-                                                htmlFor="agent-show-reasoning"
-                                                description={t('agent.showReasoningDescription')}
-                                                control={(
-                                                    <Switch
-                                                        id="agent-show-reasoning"
-                                                        checked={form.agentShowReasoning}
-                                                        onCheckedChange={(agentShowReasoning) => patch({ agentShowReasoning })}
-                                                    />
-                                                )}
-                                            />
                                             <SettingRow
                                                 label={t('agent.userInputLabel')}
                                                 htmlFor="agent-user-input"

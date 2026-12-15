@@ -3,7 +3,6 @@ import { cn } from '@/lib/utils'
 import { coerceRevisionHistoryItems } from '@/lib/revision-history'
 import { DynamicIcon, iconNames, type IconName } from 'lucide-react/dynamic.mjs'
 import {
-    PRESET_TERM_CATEGORY_ID_SET,
     type AnchorRect,
     type CustomCategoryIcon,
     type StoredTerms,
@@ -18,94 +17,6 @@ const ICON_NAME_SET = new Set<string>(iconNames as unknown as string[])
 const AI_CONTEXT_POLICY_SET = new Set<string>(['always', 'detected', 'never'])
 const TERM_SORT_BY_SET = new Set<string>(['name', 'priority'])
 
-const TERM_ICON_PRESET_CANDIDATES: string[] = [
-    'badge',
-    'binoculars',
-    'book',
-    'book-a',
-    'book-copy',
-    'book-open',
-    'book-text',
-    'bookmark',
-    'brain',
-    'briefcase',
-    'building',
-    'calendar',
-    'camera',
-    'candy',
-    'castle',
-    'cat',
-    'chef-hat',
-    'clapperboard',
-    'cloud',
-    'code',
-    'compass',
-    'cookie',
-    'crown',
-    'diamond',
-    'dice-6',
-    'drama',
-    'dumbbell',
-    'feather',
-    'fingerprint',
-    'flame',
-    'flower',
-    'gem',
-    'ghost',
-    'globe',
-    'hammer',
-    'heart',
-    'home',
-    'hotel',
-    'inbox',
-    'key',
-    'landmark',
-    'leaf',
-    'lightbulb',
-    'lock',
-    'magic-wand',
-    'mail',
-    'map',
-    'map-pin',
-    'medal',
-    'megaphone',
-    'microscope',
-    'milestone',
-    'moon',
-    'mountain',
-    'music',
-    'palette',
-    'paw-print',
-    'pen-line',
-    'pickaxe',
-    'pizza',
-    'planet',
-    'puzzle',
-    'rocket',
-    'scroll-text',
-    'search',
-    'shield',
-    'ship',
-    'skull',
-    'sparkles',
-    'sprout',
-    'star',
-    'sun',
-    'sword',
-    'tag',
-    'tent-tree',
-    'theater',
-    'ticket',
-    'torus',
-    'trophy',
-    'user-round',
-    'users',
-    'wand',
-    'wrench',
-]
-
-export const TERM_ICON_PRESETS: IconName[] = TERM_ICON_PRESET_CANDIDATES.filter((name) => ICON_NAME_SET.has(name)) as IconName[]
-
 export function safeParseTerms(raw: unknown): StoredTerms | null {
     if (!raw) return null
     try {
@@ -113,10 +24,6 @@ export function safeParseTerms(raw: unknown): StoredTerms | null {
         if (!parsed || typeof parsed !== 'object') return null
         if (!Array.isArray(parsed.entries)) return null
         if (parsed.customCategories && !Array.isArray(parsed.customCategories)) return null
-        if (parsed.enabledPresetCategoryIds && !Array.isArray(parsed.enabledPresetCategoryIds)) return null
-        if (parsed.enabledPresetCategoryIds) {
-            parsed.enabledPresetCategoryIds = parsed.enabledPresetCategoryIds.filter((id) => PRESET_TERM_CATEGORY_ID_SET.has(id))
-        }
 
         for (const entry of parsed.entries as unknown as Record<string, unknown>[]) {
             if (!entry || typeof entry !== 'object') continue

@@ -4,7 +4,6 @@
 const { buildNovelWorkspaceTermMarkdown } = require('./novel-workspace-projection.cjs')
 
 const DEFAULT_TERM_CATEGORY_IDS = ['characters', 'locations', 'items', 'lore']
-const PRESET_TERM_CATEGORY_IDS = ['preset_skills', 'preset_talents', 'preset_realms']
 
 function normalizeTermTitleKey(value) {
     if (typeof value !== 'string') return ''
@@ -66,17 +65,11 @@ function getTermCategoryLabel(categoryId, language, state) {
         if (normalizedCategoryId === 'locations') return '地点'
         if (normalizedCategoryId === 'items') return '物品'
         if (normalizedCategoryId === 'lore') return '设定'
-        if (normalizedCategoryId === 'preset_skills') return '技能'
-        if (normalizedCategoryId === 'preset_talents') return '天赋'
-        if (normalizedCategoryId === 'preset_realms') return '境界'
     } else {
         if (normalizedCategoryId === 'characters') return 'Character'
         if (normalizedCategoryId === 'locations') return 'Location'
         if (normalizedCategoryId === 'items') return 'Item'
         if (normalizedCategoryId === 'lore') return 'Lore'
-        if (normalizedCategoryId === 'preset_skills') return 'Skills'
-        if (normalizedCategoryId === 'preset_talents') return 'Talents'
-        if (normalizedCategoryId === 'preset_realms') return 'Realms'
     }
     return normalizedCategoryId || 'Term'
 }
@@ -91,12 +84,6 @@ function getCustomCategories(state) {
         })
         .map((category) => ({ id: category.id.trim(), label: category.label.trim() }))
         .filter((category) => Boolean(category.id))
-}
-
-function getEnabledPresetCategoryIds(state) {
-    const parsed = state && typeof state === 'object' ? state.enabledPresetCategoryIds : null
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter((id) => PRESET_TERM_CATEGORY_IDS.includes(id))
 }
 
 function buildTermProjectionSnapshots(input) {
@@ -226,13 +213,11 @@ function isChineseLanguage(language) {
 
 module.exports = {
     DEFAULT_TERM_CATEGORY_IDS,
-    PRESET_TERM_CATEGORY_IDS,
     normalizeTermTitleKey,
     getTermStateEntries,
     getNovelWorkspaceTermFileName,
     assignUniqueTermFileNames,
     getTermCategoryLabel,
     getCustomCategories,
-    getEnabledPresetCategoryIds,
     buildTermProjectionSnapshots,
 }

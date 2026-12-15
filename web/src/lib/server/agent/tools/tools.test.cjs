@@ -179,7 +179,7 @@ test('long-running tools hand Pi\'s abort signal to the work they start', async 
             searchNovelStoryGraph: async (_db, { signal }) => { seen.graph = signal; return { modes: {}, filters: {}, warnings: [], results: [] } },
         },
         '@/lib/server/gpt-image': {
-            normalizeGptImageDirect: (value) => ({ title: 'T', items: [value] }),
+            normalizeImageDirect: (value) => ({ title: 'T', items: [value] }),
             resolveImageBackend: async ({ backend }) => ({ kind: backend }),
             generateImageArtifacts: async ({ signal, directoryPath }, backend) => {
                 seen.images = { signal, directoryPath, backend: backend.kind }

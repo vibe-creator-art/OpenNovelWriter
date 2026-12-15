@@ -5,12 +5,13 @@ import { resizeImage } from '@earendil-works/pi-coding-agent'
 import { decodeModelRefToken } from '@/lib/model-refs'
 import {
     generateImageArtifacts,
-    normalizeGptImageBatch,
-    normalizeGptImageDirect,
+    normalizeImageBatch,
+    normalizeImageDirect,
     resolveImageBackend,
     type GeneratedImageOutput,
     type ImageBackendChoice,
 } from '@/lib/server/gpt-image'
+import { GPT_IMAGE_CONTROLS, type ImageToolConfig } from '@/lib/server/image-models'
 import { parseLlmConversation } from '@/lib/server/llm-conversation'
 import { loadRunnableModel, runModel } from '@/lib/server/model-runner'
 import { installPetFromDirectory } from '@/lib/server/pet-storage'
@@ -56,12 +57,41 @@ async function imagePreviews(outputs: GeneratedImageOutput[]): Promise<OnwToolIm
     return previews.filter((preview): preview is OnwToolImage => preview !== null)
 }
 
-const DIRECT_IMAGE_FIELDS = [
-    'prompt', 'title', 'id', 'label', 'images', 'mask', 'size', 'quality', 'inputFidelity',
-    'n', 'background', 'outputFormat', 'outputCompression', 'moderation',
-] as const
+function imageProperties({ api, chatgpt }: ImageToolConfig) {
+    const fields: Record<string, unknown> = {}
+    const gpt = chatgpt || !api || api.kind === 'gpt'
+    if (gpt) Object.assign(fields, GPT_IMAGE_CONTROLS)
+    if (api) {
+        for (const [key, field] of Object.entries(api.properties)) {
+            if (fields[key] === field) continue
+            if (chatgpt && key in fields) {
+                fields[key] = { anyOf: [fields[key], field], description: `ChatGPT by default. For backend api: ${field.description ?? JSON.stringify(field.enum)}` }
+            } else {
+                fields[key] = chatgpt ? { ...field, description: `Only for backend api. ${field.description ?? ''}` } : field
+            }
+        }
+    }
+    const source = api?.kind === 'gpt' ? IMAGE_SOURCE_SCHEMA : {
+        type: 'object',
+        properties: { path: IMAGE_SOURCE_SCHEMA.properties.path, imageUrl: IMAGE_SOURCE_SCHEMA.properties.imageUrl },
+        oneOf: [{ required: ['path'] }, { required: ['imageUrl'] }],
+        additionalProperties: false,
+    }
+    const maxItems = chatgpt ? 16 : api?.maxReferences ?? 16
+    if (maxItems) fields.images = {
+        type: 'array', maxItems,
+        description: 'Input images for editing or reference. Use artifact paths or URLs. A string is an artifact path.',
+        items: { oneOf: [{ type: 'string' }, { ...source, properties: { ...source.properties, role: { type: 'string' } } }] },
+    }
+    if (gpt || api?.mask) fields.mask = {
+        oneOf: [{ type: 'string' }, source],
+        description: 'Mask for the first input image. Must match its format and dimensions and have alpha.',
+    }
+    return fields
+}
 
 export function createMediaTools(context: OnwToolContext): OnwToolSpec[] {
+    const config = context.imageTools ?? { chatgpt: false }
     return [
         {
             name: 'run_llm',
@@ -125,7 +155,8 @@ export function createMediaTools(context: OnwToolContext): OnwToolSpec[] {
             description: [
                 'Generate or edit images and save them under this session\'s artifacts/. By default it uses the user\'s ChatGPT subscription when a ChatGPT connection is signed in (Settings > Connections, 「设置 → 连接」), otherwise the image model chosen in Settings > Model usage (「设置 → 模型用途」).',
                 '- For one requested output, pass `prompt` and the options directly. Only for a multi-image request, first write the batch JSON described by the onw-imagegen skill under artifacts/ and pass `jobPath`. Provide exactly one of `prompt` or `jobPath`.',
-                '- Put the aspect ratio and composition into the prompt itself, and still pass `size`. Image services may not follow `size`; do not check the size of the result or regenerate because of it.',
+                ...(config.api ? [`API model: ${config.api.modelId}. ${config.chatgpt ? 'ChatGPT is the default. When backend is api, use only' : 'Use'} these model controls: ${Object.keys(config.api.properties).join(', ')}. Up to ${config.api.maxReferences} input images. Masks: ${config.api.mask ? 'yes' : 'no'}.`] : []),
+                '- Describe the aspect ratio and composition in the prompt. Use only the selected service’s size controls. Do not regenerate because of the output size.',
                 '- The result includes previews of the generated images, so you can look at them before deciding on changes. To change a generated image, pass it back through `images` (its artifacts/ path) with the requested change instead of starting over.',
                 '- The result\'s `suggestedLink` is the front-end reference to the images. Put it on a line of its own, unchanged, so the gallery renders; do not rewrite its `image:` target or show the user file paths.',
             ].join('\n'),
@@ -144,43 +175,7 @@ export function createMediaTools(context: OnwToolContext): OnwToolSpec[] {
                     title: { type: 'string', description: 'Gallery title. Defaults to the image label.' },
                     id: { type: 'string', description: 'Stable lowercase id used for the output filename and image reference.' },
                     label: { type: 'string', description: 'Human-readable image label.' },
-                    images: {
-                        type: 'array',
-                        maxItems: 16,
-                        description: 'Local artifact images, image URLs, or File IDs (image model from Settings > Model usage only) used as edit targets or references. Any image makes the request an edit. Sources may be mixed. A string is a local path (absolute, or relative to artifacts/).',
-                        items: {
-                            oneOf: [
-                                { type: 'string' },
-                                {
-                                    ...IMAGE_SOURCE_SCHEMA,
-                                    properties: {
-                                        ...IMAGE_SOURCE_SCHEMA.properties,
-                                        role: { type: 'string', description: 'Role such as edit target, identity reference, style reference, or composition reference.' },
-                                    },
-                                },
-                            ],
-                        },
-                    },
-                    mask: {
-                        oneOf: [{ type: 'string' }, IMAGE_SOURCE_SCHEMA],
-                        description: 'Mask path or source object with path, imageUrl, or fileId. Requires an input image; must match its format and dimensions and contain an alpha channel. The ChatGPT subscription does not follow masks strictly.',
-                    },
-                    size: { type: 'string', description: 'auto or a valid WxH size. Defaults to auto.' },
-                    quality: {
-                        type: 'string',
-                        enum: ['auto', 'low', 'medium', 'high', 'xhigh', 'max'],
-                        description: 'Defaults to auto. GPT Image 2.5 supports xhigh and max.',
-                    },
-                    n: { type: 'integer', minimum: 1, maximum: 10, description: 'Number of variants. Defaults to 1.' },
-                    background: {
-                        type: 'string',
-                        enum: ['auto', 'opaque', 'transparent'],
-                        description: 'Defaults to the provider auto setting. Transparent requires png or webp.',
-                    },
-                    inputFidelity: { type: 'string', enum: ['high', 'low'], description: 'Input detail preservation for edits. Omit to use the provider default.' },
-                    outputFormat: { type: 'string', enum: ['png', 'jpeg', 'webp'], description: 'Defaults to png.' },
-                    outputCompression: { type: 'integer', minimum: 0, maximum: 100, description: 'Only valid for jpeg or webp.' },
-                    moderation: { type: 'string', enum: ['auto', 'low'] },
+                    ...imageProperties(config),
                     backend: {
                         type: 'string',
                         enum: [...IMAGE_BACKEND_CHOICES],
@@ -200,6 +195,11 @@ export function createMediaTools(context: OnwToolContext): OnwToolSpec[] {
                     'directoryPath'
                 )
 
+                const backend = await resolveImageBackend({
+                    ownerId: context.ownerId,
+                    sessionId: context.sessionId,
+                    backend: args.backend === undefined ? 'auto' : requireOneOf(args.backend, 'backend', IMAGE_BACKEND_CHOICES),
+                })
                 let batch
                 if (hasJobPath) {
                     const jobPath = await resolveArtifactFile(context, requireNonEmptyString(args.jobPath, 'jobPath'), 'jobPath', ['.json'])
@@ -209,16 +209,11 @@ export function createMediaTools(context: OnwToolContext): OnwToolSpec[] {
                     } catch (error) {
                         throw new Error(`Failed to read batch image job JSON: ${error instanceof Error ? error.message : String(error)}`)
                     }
-                    batch = normalizeGptImageBatch(job)
+                    batch = normalizeImageBatch(job, backend.apiModel)
                 } else {
-                    batch = normalizeGptImageDirect(Object.fromEntries(DIRECT_IMAGE_FIELDS.map((key) => [key, args[key]])))
+                    batch = normalizeImageDirect(args, backend.apiModel)
                 }
 
-                const backend = await resolveImageBackend({
-                    ownerId: context.ownerId,
-                    sessionId: context.sessionId,
-                    backend: args.backend === undefined ? 'auto' : requireOneOf(args.backend, 'backend', IMAGE_BACKEND_CHOICES),
-                })
                 const { result, outputs } = await generateImageArtifacts({
                     ownerId: context.ownerId,
                     sessionId: context.sessionId,

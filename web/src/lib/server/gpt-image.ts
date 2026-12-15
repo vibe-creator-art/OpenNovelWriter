@@ -4,6 +4,7 @@ import path from 'path'
 import { getPrismaClient } from '@/lib/db'
 import { generateChatGptImage, selectChatGptConnection } from '@/lib/server/agent/chatgpt-backend'
 import { getAgentSessionWorkspacePath } from '@/lib/server/agent-session-workspace'
+import { generatePiImages, imageControls, imageModel, type ImageModel, type ImageToolConfig } from '@/lib/server/image-models'
 import { resolveModelPurpose } from '@/lib/server/model-purposes'
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 1_800_000
@@ -24,6 +25,7 @@ type ImageSource = { path: string } | { imageUrl: string } | { fileId: string }
 type ImageReference = ImageSource & { role: string | null }
 
 type ImageJobOptions = {
+    controls?: JsonObject
     size: string
     quality: string
     n: number
@@ -47,17 +49,17 @@ type ImageBatch = {
     items: ImageJob[]
 }
 
-type ResolvedImageSource = { realPath: string; artifactPath: string } | { imageUrl: string } | { fileId: string }
+export type ResolvedImageSource = { realPath: string; artifactPath: string } | { imageUrl: string } | { fileId: string }
 type ResolvedImageReference = ResolvedImageSource & { role: string | null }
 
-type ResolvedImageJob = Omit<ImageJob, 'images' | 'mask'> & {
+export type ResolvedImageJob = Omit<ImageJob, 'images' | 'mask'> & {
     images: ResolvedImageReference[]
     mask: ResolvedImageSource | null
 }
 
 export type ImageBackendChoice = 'auto' | 'chatgpt' | 'api'
 
-/** The image model picked under Settings > Model usage: an OpenAI-style `/images` endpoint. */
+/** The connection and image model picked under Settings > Model usage. */
 export type ImageApiProvider = {
     apiKey: string
     baseUrl: string
@@ -69,7 +71,8 @@ export type ImageBackend = {
     kind: 'chatgpt' | 'api'
     /** Shown in the gallery. */
     model: string
-    request(job: ResolvedImageJob, prompt: string, signal?: AbortSignal): Promise<BackendImage[]>
+    apiModel?: ImageModel
+    request(job: ResolvedImageJob, prompt: string, artifactsRoot: string, signal?: AbortSignal): Promise<BackendImage[]>
 }
 
 type BackendImage = {
@@ -103,7 +106,7 @@ type GenerateImageArtifactsInput = {
     signal?: AbortSignal
 }
 
-export function normalizeGptImageBatch(value: unknown): ImageBatch {
+export function normalizeImageBatch(value: unknown, model?: ImageModel): ImageBatch {
     const input = requireObject(value, 'image request')
     const title = optionalString(input.title, 'title', 120) ?? 'Generated images'
     const rawItems = Array.isArray(input.items) ? input.items : null
@@ -114,14 +117,14 @@ export function normalizeGptImageBatch(value: unknown): ImageBatch {
         throw new Error(`Image request supports at most ${MAX_BATCH_IMAGES} items.`)
     }
 
-    const common = normalizeJobOptions(input)
+    const common = normalizeJobOptions(input, model)
     const ids = new Set<string>()
     const items = rawItems.map((rawItem, index) => {
         const item = requireObject(rawItem, `items[${index}]`)
         const id = normalizeImageId(item.id, index)
         if (ids.has(id)) throw new Error(`Duplicate image item id: ${id}`)
         ids.add(id)
-        return normalizeJob(item, common, id, index)
+        return normalizeJob(item, common, id, index, model)
     })
     const totalImages = items.reduce((total, item) => total + item.n, 0)
     if (totalImages > MAX_BATCH_IMAGES) {
@@ -130,11 +133,10 @@ export function normalizeGptImageBatch(value: unknown): ImageBatch {
     return { title, items }
 }
 
-export function normalizeGptImageDirect(value: unknown): ImageBatch {
+export function normalizeImageDirect(value: unknown, model?: ImageModel): ImageBatch {
     const input = requireObject(value, 'image request')
-    const common = normalizeJobOptions(input)
     const id = normalizeImageId(input.id, 0)
-    const item = normalizeJob(input, common, id, 0)
+    const item = normalizeJob(input, undefined, id, 0, model)
     return {
         title: optionalString(input.title, 'title', 120) ?? item.label,
         items: [item],
@@ -164,6 +166,21 @@ export function validateGptImageSize(value: unknown): string {
     return size
 }
 
+export async function loadImageToolConfig(ownerId: string): Promise<ImageToolConfig> {
+    const db = getPrismaClient({ ensureModel: 'modelPurpose' })
+    const [chatgpt, selected] = await Promise.all([
+        selectChatGptConnection(ownerId),
+        db.modelPurpose.findUnique({
+            where: { ownerId_purpose: { ownerId, purpose: 'image' } },
+            select: { modelId: true, connection: { select: { baseUrl: true } } },
+        }),
+    ])
+    return {
+        chatgpt: !!chatgpt,
+        api: selected ? imageModel(selected.modelId, selected.connection.baseUrl ?? '') : undefined,
+    }
+}
+
 /**
  * The backend for a generate_images call. auto: the ChatGPT subscription when a ChatGPT connection
  * is signed in (the session's own connection first), else the image model picked under Settings >
@@ -190,10 +207,14 @@ export async function resolveImageBackend(input: { ownerId: string; sessionId: s
 }
 
 export function createApiImageBackend(provider: ImageApiProvider): ImageBackend {
+    const apiModel = imageModel(provider.modelId, provider.baseUrl)
     return {
         kind: 'api',
         model: provider.modelId,
-        request: (job, prompt, signal) => requestImages({ ...provider, model: provider.modelId, job, prompt, signal }),
+        apiModel,
+        request: (job, prompt, artifactsRoot, signal) => apiModel.kind === 'pi'
+            ? generatePiImages(provider, apiModel, job, prompt, artifactsRoot, signal)
+            : requestImages({ ...provider, model: provider.modelId, apiModel, job, prompt, signal }),
     }
 }
 
@@ -202,7 +223,7 @@ export function createChatGptImageBackend(ownerId: string, connectionId: string)
     return {
         kind: 'chatgpt',
         model: 'ChatGPT',
-        async request(job, prompt, signal) {
+        async request(job, prompt, _artifactsRoot, signal) {
             const toUrl = (source: ResolvedImageSource) => {
                 if ('fileId' in source) {
                     throw new Error('File IDs only work with the image API. Pass the image as a path or URL, or use backend "api".')
@@ -255,7 +276,7 @@ export async function generateImageArtifacts(
             const prompt = appendImageRoles(resolved.prompt, resolved.images)
             let results
             try {
-                results = await backend.request(resolved, prompt, input.signal)
+                results = await backend.request(resolved, prompt, paths.artifactsRoot, input.signal)
             } catch (error) {
                 if (input.signal?.aborted || jobs.length === 1) throw error
                 failed.push({ id: resolved.id, label: resolved.label, error: error instanceof Error ? error.message : String(error) })
@@ -344,24 +365,39 @@ export async function generateImageArtifacts(
 
 function normalizeJob(
     input: JsonObject,
-    common: ReturnType<typeof normalizeJobOptions>,
+    common: ImageJobOptions | undefined,
     id: string,
-    index: number
+    index: number,
+    model?: ImageModel,
 ): ImageJob {
-    const options = normalizeJobOptions(input, common)
+    const options = normalizeJobOptions(input, model, common)
+    const images = normalizeImageReferences(input.images, `items[${index}].images`)
+    if (model && images.length > model.maxReferences) throw new Error(`${model.modelId} supports up to ${model.maxReferences} reference images.`)
+    if (model && !model.mask && input.mask != null) throw new Error(`${model.modelId} does not support masks.`)
     const prompt = requireNonEmptyString(input.prompt, `items[${index}].prompt`, 32_000)
     const label = optionalString(input.label, `items[${index}].label`, 120) ?? id
     return {
         id,
         label,
         prompt,
-        images: normalizeImageReferences(input.images, `items[${index}].images`),
+        images,
         mask: input.mask == null ? null : normalizeImageSource(input.mask, `items[${index}].mask`),
         ...options,
     }
 }
 
-function normalizeJobOptions(input: JsonObject, fallback?: ImageJobOptions): ImageJobOptions {
+function normalizeJobOptions(input: JsonObject, model?: ImageModel, fallback?: ImageJobOptions): ImageJobOptions {
+    const controls = model && imageControls(model, input, fallback?.controls)
+    if (controls && model?.kind !== 'gpt') {
+        return {
+            controls,
+            size: String(controls.size ?? controls.imageSize ?? 'auto'),
+            quality: String(controls.quality ?? 'auto'),
+            n: optionalInteger(controls.n, 'n', 1, MAX_IMAGES_PER_REQUEST, 1) ?? 1,
+            outputFormat: (controls.outputFormat ?? 'png') as ImageJobOptions['outputFormat'],
+            background: null, outputCompression: null, moderation: null, inputFidelity: null,
+        }
+    }
     const quality = enumValue(input.quality, 'quality', ALLOWED_QUALITIES, fallback?.quality ?? 'auto')
     const background = nullableEnumValue(input.background, 'background', ALLOWED_BACKGROUNDS, fallback?.background ?? null)
     const outputFormat = enumValue(
@@ -384,6 +420,7 @@ function normalizeJobOptions(input: JsonObject, fallback?: ImageJobOptions): Ima
         throw new Error('Transparent backgrounds require png or webp output.')
     }
     return {
+        ...(controls && { controls }),
         size: input.size === undefined ? fallback?.size ?? 'auto' : validateGptImageSize(input.size),
         quality,
         n: optionalInteger(input.n, 'n', 1, MAX_IMAGES_PER_REQUEST, fallback?.n ?? 1) ?? 1,
@@ -504,6 +541,7 @@ async function requestImages(input: {
     apiKey: string
     baseUrl: string
     model: string
+    apiModel: ImageModel
     job: ResolvedImageJob
     prompt: string
     signal?: AbortSignal
@@ -513,9 +551,17 @@ async function requestImages(input: {
     const abort = () => controller.abort()
     input.signal?.addEventListener('abort', abort, { once: true })
     try {
-        const response = input.job.images.length > 0
-            ? await postImageEdit(input, controller.signal)
-            : await postImageGeneration(input, controller.signal)
+        let response
+        if (input.apiModel.kind === 'other') {
+            const images = await Promise.all(input.job.images.map((source) => {
+                if ('fileId' in source) throw new Error('This model needs a reference image path or URL.')
+                return imageSourceUrl(source)
+            }))
+            const { path, body } = input.apiModel.request(input.model, input.prompt, input.job.controls ?? {}, images)
+            response = await postImageJson(input, path, body, controller.signal)
+        } else {
+            response = await postGptImage(input, controller.signal)
+        }
         const quality = typeof response.quality === 'string' ? response.quality : null
         return (await extractImageResults(response, controller.signal)).map((image) => ({ ...image, quality }))
     } catch (error) {
@@ -529,22 +575,8 @@ async function requestImages(input: {
     }
 }
 
-async function postImageGeneration(
-    input: { apiKey: string; baseUrl: string; model: string; job: ResolvedImageJob; prompt: string },
-    signal: AbortSignal
-) {
-    const payload = removeNullValues({
-        model: input.model,
-        prompt: input.prompt,
-        size: input.job.size,
-        quality: input.job.quality,
-        n: input.job.n,
-        background: input.job.background,
-        output_format: input.job.outputFormat,
-        output_compression: input.job.outputCompression,
-        moderation: input.job.moderation,
-    })
-    return fetchProviderJson(`${input.baseUrl}/images/generations`, {
+function postImageJson(input: { apiKey: string; baseUrl: string }, path: string, payload: JsonObject, signal: AbortSignal) {
+    return fetchProviderJson(input.baseUrl + path, {
         method: 'POST',
         headers: {
             Authorization: `Bearer ${input.apiKey}`,
@@ -555,7 +587,7 @@ async function postImageGeneration(
     })
 }
 
-async function postImageEdit(
+async function postGptImage(
     input: { apiKey: string; baseUrl: string; model: string; job: ResolvedImageJob; prompt: string },
     signal: AbortSignal
 ) {
@@ -569,24 +601,18 @@ async function postImageEdit(
         output_format: input.job.outputFormat,
         output_compression: input.job.outputCompression,
         moderation: input.job.moderation,
-        input_fidelity: input.job.inputFidelity,
+        input_fidelity: input.job.images.length ? input.job.inputFidelity : null,
+        complexity: input.job.controls?.complexity,
     })
+    if (!input.job.images.length) return postImageJson(input, '/images/generations', fields, signal)
     const localImages = input.job.images.filter((image) => 'realPath' in image)
     const mask = input.job.mask
     if (localImages.length !== input.job.images.length || (mask && !('realPath' in mask))) {
-        return fetchProviderJson(`${input.baseUrl}/images/edits`, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${input.apiKey}`,
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                ...fields,
-                images: await Promise.all(input.job.images.map(imageSourceJson)),
-                ...(mask ? { mask: await imageSourceJson(mask) } : {}),
-            }),
-            signal,
-        })
+        return postImageJson(input, '/images/edits', {
+            ...fields,
+            images: await Promise.all(input.job.images.map(imageSourceJson)),
+            ...(mask ? { mask: await imageSourceJson(mask) } : {}),
+        }, signal)
     }
     const form = new FormData()
     for (const [key, value] of Object.entries(fields)) form.append(key, String(value))

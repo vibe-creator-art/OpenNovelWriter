@@ -48,7 +48,6 @@ import {
 } from 'lucide-react'
 import { REMOVE_IMAGE_AREA_PROMPT } from '@/components/editor/agent-image-mask'
 import { AgentUserInputPanel } from '@/components/editor/agent-user-input'
-import { AgentReasoningBlock } from '@/components/editor/agent-reasoning-block'
 import { Collapse, usePresenceList } from '@/components/editor/agent-motion'
 import { ContextWindowIndicator } from '@/components/editor/agent-context-window'
 import { AgentStatusLine, formatDuration, getAgentLiveStatus } from '@/components/editor/agent-status-line'
@@ -2058,8 +2057,6 @@ function ManuscriptEditLine({ result }: { result: ManuscriptEditToolResult }) {
 type WorkGroupControls = {
     activityStates: WorkGroupStates
     onActivityChange: ChangeWorkGroup
-    reasoningStates: Record<string, boolean>
-    onReasoningChange: (id: string, expanded: boolean) => void
 }
 
 /** What a running turn shows about itself beyond its messages. */
@@ -2085,11 +2082,6 @@ function buildTurnParts(messages: AgentSessionMessage[], running: boolean, final
     for (let index = 0; index < messages.length;) {
         const message = messages[index]
         const work = index < finalIndex
-        if (message.kind === 'reasoning') {
-            parts.push({ key: message.id, work, node: <AgentReasoningBlock message={message} running={running} expanded={controls.reasoningStates[message.id]} onExpandedChange={controls.onReasoningChange} /> })
-            index += 1
-            continue
-        }
         if (isPinnedPlanUpdateMessage(message)) {
             index += 1
             continue
@@ -2172,28 +2164,22 @@ function sameMessages(previous: AgentSessionMessage[], next: AgentSessionMessage
  */
 export const AgentTurnGroup = memo(AgentTurnGroupView, (previous, next) =>
     previous.running === next.running
-    && previous.showReasoning === next.showReasoning
     && previous.live === next.live
     && sameMessages(previous.messages, next.messages))
 
 function AgentTurnGroupView({
     messages: allMessages,
     running,
-    showReasoning,
     live,
 }: {
     messages: AgentSessionMessage[]
     running: boolean
-    showReasoning: boolean
     live?: AgentTurnLive
 }) {
     const t = useTranslations('editor.agent.turn')
     const tAgent = useTranslations('editor.agent')
-    const messages = allMessages.filter((message) => message.kind !== 'reasoning' || (showReasoning && message.content.trim()))
-    const [reasoningStates, setReasoningStates] = useState<Record<string, boolean>>({})
-    const onReasoningChange = useCallback((id: string, expanded: boolean) => {
-        setReasoningStates((current) => ({ ...current, [id]: expanded }))
-    }, [])
+    // The model's thoughts are not shown; the status line still reads them to say what Agent is doing.
+    const messages = allMessages.filter((message) => message.kind !== 'reasoning')
     const [activityStates, setActivityStates] = useState<WorkGroupStates>({})
     const onActivityChange = useCallback<ChangeWorkGroup>((id, state) => {
         setActivityStates((current) => ({ ...current, [id]: state }))
@@ -2206,10 +2192,10 @@ function AgentTurnGroupView({
     const userMessage = messages[0]?.role === 'user' ? messages[0] : null
     const body = userMessage ? messages.slice(1) : messages
     const finalIndex = getLastAssistantIndex(body)
-    const parts = buildTurnParts(body, running, finalIndex, { activityStates, onActivityChange, reasoningStates, onReasoningChange })
+    const parts = buildTurnParts(body, running, finalIndex, { activityStates, onActivityChange })
     const hasWork = parts.some((part) => part.work)
     const work = body.slice(0, Math.max(0, finalIndex))
-    // A finished turn folds to one line; its work, thoughts included, is one click away.
+    // A finished turn folds to one line; its work is one click away.
     const expanded = running || (expandedByUser ?? false)
     // A turn can end on tool calls alone. Say so, rather than leave the author waiting for a reply.
     const noReply = !running && Boolean(userMessage) && finalIndex === -1 && body.length > 0
@@ -2295,14 +2281,12 @@ function agentTurnPreviewText(message: AgentSessionMessage | undefined) {
 const AgentTimeline = memo(function AgentTimeline({
     messages,
     running,
-    showReasoning,
     scrollRootRef,
     live,
 }: {
     messages: AgentSessionMessage[]
     running: boolean
     scrollRootRef: RefObject<HTMLDivElement | null>
-    showReasoning: boolean
     live: AgentTurnLive
 }) {
     const annotationReferences = useMemo(() => getAgentAnnotationReferences(messages), [messages])
@@ -2424,7 +2408,6 @@ const AgentTimeline = memo(function AgentTimeline({
                         <AgentTurnGroup
                             messages={turn}
                             running={running && index === turns.length - 1}
-                            showReasoning={showReasoning}
                             live={index === turns.length - 1 ? live : undefined}
                         />
                     </div>
@@ -2529,7 +2512,7 @@ function hideContinuationFiles(message: AgentSessionMessage) {
 }
 
 export function RightPanelAgent({ novelId, onNavigateToWrite }: RightPanelAgentProps) {
-    const { showReasoning, petId } = useAgentNovelSettings(novelId)
+    const { petId } = useAgentNovelSettings(novelId)
     const petSprite = useAgentPetSprite(petId)
     const t = useTranslations('editor')
     const tCommon = useTranslations('common')
@@ -4571,7 +4554,6 @@ export function RightPanelAgent({ novelId, onNavigateToWrite }: RightPanelAgentP
                                 <AgentTimeline
                                     messages={timelineMessages}
                                     running={running}
-                                    showReasoning={showReasoning}
                                     scrollRootRef={scrollRef}
                                     live={turnLive}
                                 />
@@ -4599,7 +4581,7 @@ export function RightPanelAgent({ novelId, onNavigateToWrite }: RightPanelAgentP
             <div className={cn('shrink-0 p-3', activeEditingImage && 'relative z-10 mx-auto max-h-[85%] w-full max-w-4xl overflow-y-auto')}>
                 {activeEditingImage && (
                     <AgentImageLatestTurn key={`${activeEditingImage.sessionId}:${activeEditingImage.src}`}>
-                        <AgentTurnGroup messages={latestImageEditorTurn} running={running} showReasoning={showReasoning} />
+                        <AgentTurnGroup messages={latestImageEditorTurn} running={running} />
                     </AgentImageLatestTurn>
                 )}
                 {selectedSession && queuedEntries.length > 0 && (

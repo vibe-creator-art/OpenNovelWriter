@@ -32,9 +32,6 @@ const DEFAULT_CATEGORY_LABEL_KEYS: Record<string, string> = {
     locations: 'terms.categories.locations',
     items: 'terms.categories.items',
     lore: 'terms.categories.lore',
-    preset_skills: 'terms.presetCategories.items.skills',
-    preset_talents: 'terms.presetCategories.items.talents',
-    preset_realms: 'terms.presetCategories.items.realms',
 }
 
 function getTextAccentColorId(color?: TermEntryColorId) {

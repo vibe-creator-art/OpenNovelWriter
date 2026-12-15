@@ -250,8 +250,10 @@ test('a database with no old default title: the migration changes nothing and th
     assert.deepEqual(await finish({ databasePath, dataDir }), [])
     const after = openDatabase(databasePath)
     t.after(() => after.close())
-    // The story state migration adds a column to Novel, with its default.
-    assert.deepEqual(dump(after), { ...before, Novel: before.Novel.map((novel) => ({ ...novel, retrievalAutoEmbedding: 1 })) })
+    // Later migrations add a column to Novel, with its default, and drop another.
+    const novels = before.Novel.map((novel) => ({ ...novel, retrievalAutoEmbedding: 1 }))
+    novels.forEach((novel) => delete novel.agentShowReasoning)
+    assert.deepEqual(dump(after), { ...before, Novel: novels })
     assert.deepEqual(filesOf(root), ['chapters/c1.md', 'chapters/c2.md', 'index.md', 'outline.md', 'terms/林晚.md'])
 })
 

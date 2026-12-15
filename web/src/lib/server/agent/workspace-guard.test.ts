@@ -67,13 +67,13 @@ describe('shell commands', () => {
     const refused = (command: string, pattern: RegExp) => assert.match(findShellViolation(command, bash) ?? 'allowed', pattern, command)
 
     test('ordinary commands in the workspace run', () => {
-        allowed('ls novel/chapters && head -40 novel/index.md | tail -5')
-        allowed("sed -n '/^## /p' novel/outline.md; awk '/chapter_id/ {print}' novel/index.md")
+        allowed('ls novel/chapters && head -40 novel/chapters.md | tail -5')
+        allowed("sed -n '/^## /p' novel/outline.md; awk '/chapter_id/ {print}' novel/chapters.md")
         allowed("grep -E '/(a|b)/' artifacts/x.txt")
         allowed('node "/app/agent-core/skills/onw-pet-studio/scripts/pet.mjs" build --run artifacts/pets/run1')
         allowed('cat "/data/sessions/u/s1/artifacts/a b.md" 2>/dev/null')
         allowed('cd /data/sessions/u/s1 && ls novel/../artifacts')
-        allowed('cat /data/novels/u/n1/index.md')
+        allowed('cat /data/novels/u/n1/chapters.md')
         allowed("cat > artifacts/draft.md << 'EOF'\n写到 /tmp/x，回到 ~ 和 ../.. 都只是正文\nEOF")
         allowed('t=$(mktemp) && echo x > "$t" && wc -c "$TMPDIR"/x')
         allowed('env LC_ALL=C sort artifacts/x.txt')
@@ -125,7 +125,7 @@ describe('shell commands', () => {
     const psRefused = (command: string, pattern: RegExp) => assert.match(findShellViolation(command, powershell) ?? 'allowed', pattern, command)
 
     test('PowerShell follows the same rules', () => {
-        psAllowed('Get-Content novel\\index.md | Select-Object -First 20')
+        psAllowed('Get-Content novel\\chapters.md | Select-Object -First 20')
         psAllowed('node "C:\\App\\agent-core\\skills\\onw-pet-studio\\scripts\\pet.mjs" check --package artifacts\\p')
         psAllowed('Get-Content c:\\data\\sessions\\u\\s1\\artifacts\\x.md')
         psAllowed("$t = @'\nC:\\Windows\\win.ini\n'@\nSet-Content artifacts\\x.txt $t")
@@ -163,10 +163,12 @@ function makeSession() {
     fs.writeFileSync(path.join(novelRoot, 'materials', 'm1', '0001.md'), '<!-- 1/1 -->\n\n一八三二年改革法案。\n', { mode: 0o444 })
     fs.symlinkSync(path.relative(path.join(workspace, 'novel'), path.join(novelRoot, 'materials')), path.join(workspace, 'novel', 'materials'), 'dir')
     fs.writeFileSync(path.join(novelRoot, 'chapters', 'c1.md'), '# 第一章\n', { mode: 0o444 })
-    fs.writeFileSync(path.join(novelRoot, 'index.md'), '# 书\n')
+    fs.writeFileSync(path.join(novelRoot, 'chapters.md'), '# 书\n')
     fs.symlinkSync(path.relative(path.join(workspace, 'novel', 'chapters'), path.join(novelRoot, 'chapters', 'c1.md')), path.join(workspace, 'novel', 'chapters', 'c1.md'))
     fs.writeFileSync(path.join(skill, 'SKILL.md'), '---\nname: edit-terms\n---\n')
     fs.writeFileSync(path.join(outside, 'secret.txt'), 'secret')
+    // The generated map at the root, written as agent-workspace-index.ts writes it.
+    fs.writeFileSync(path.join(workspace, 'index.md'), '# 工作区索引\n', { mode: 0o444 })
     fs.writeFileSync(path.join(workspace, 'artifacts', 'a.md'), 'a')
     fs.symlinkSync(path.join('..', '..', '..', '..', 'outside'), path.join(workspace, 'artifacts', 'escape'))
     fs.symlinkSync(path.join('..', '..', '..', '..', 'outside', 'new.txt'), path.join(workspace, 'artifacts', 'dangling'))
@@ -194,7 +196,7 @@ describe('file tools', () => {
         assert.equal(check('read', { path: 'novel/chapters/c1.md' }), undefined)
         assert.equal(check('read', { path: 'artifacts/a.md' }), undefined)
         assert.equal(check('read', { path: path.join(session.skill, 'SKILL.md') }), undefined)
-        assert.equal(check('read', { path: path.join(session.novelRoot, 'index.md') }), undefined)
+        assert.equal(check('read', { path: path.join(session.novelRoot, 'chapters.md') }), undefined)
         assert.equal(check('grep', { pattern: 'x' }), undefined)
         assert.equal(check('ls', {}), undefined)
         assert.equal(check('find', { pattern: '*.md', path: 'novel' }), undefined)
@@ -229,10 +231,36 @@ describe('file tools', () => {
         assert.equal(check('edit', { path: `file://${path.join(session.workspace, 'artifacts', 'a.md')}`, edits: [] }), undefined)
         assert.match(check('write', { path: 'notes.md', content: '' }) ?? '', /under artifacts\//)
         assert.match(check('write', { path: 'novel/chapters/c1.md', content: '' }) ?? '', /novel\/ is read-only/)
-        assert.match(check('edit', { path: path.join(session.novelRoot, 'index.md'), edits: [] }) ?? '', /novel\/ is read-only/)
+        assert.match(check('edit', { path: path.join(session.novelRoot, 'chapters.md'), edits: [] }) ?? '', /novel\/ is read-only/)
         assert.match(check('edit', { path: path.join(session.skill, 'SKILL.md'), edits: [] }) ?? '', /outside/)
         assert.match(check('write', { path: 'artifacts/dangling', content: '' }) ?? '', /outside/)
         assert.match(check('write', { path: 'artifacts/escape/x.md', content: '' }) ?? '', /outside/)
+    })
+
+    test('the generated index.md at the root may be read, not written', () => {
+        assert.equal(check('read', { path: 'index.md' }), undefined)
+        assert.equal(check('grep', { pattern: '词条', path: 'index.md' }), undefined)
+        assert.match(check('write', { path: 'index.md', content: '' }) ?? '', /index\.md is generated by ONW and rewritten/)
+        assert.match(check('edit', { path: 'index.md', edits: [] }) ?? '', /index\.md is generated by ONW and rewritten/)
+        assert.match(check('edit', { path: path.join(session.workspace, 'index.md'), edits: [] }) ?? '', /index\.md is generated/)
+        assert.match(check('write', { path: 'novel/../index.md', content: '' }) ?? '', /index\.md is generated/)
+        assert.match(check('write', { path: '@index.md', content: '' }) ?? '', /index\.md is generated/)
+        // Only the root file: an index.md of the agent's own is a draft like any other.
+        assert.equal(check('write', { path: 'artifacts/index.md', content: '' }), undefined)
+        assert.equal(check('edit', { path: 'artifacts/notes/index.md', edits: [] }), undefined)
+        assert.match(check('edit', { path: 'novel/materials/index.md', edits: [] }) ?? '', /novel\/ is read-only/)
+        assert.match(check('write', { path: 'other.md', content: '' }) ?? '', /under artifacts\//)
+    })
+
+    test('a link to index.md is judged by where it leads', () => {
+        const link = path.join(session.workspace, 'artifacts', 'map.md')
+        fs.symlinkSync(path.join('..', 'index.md'), link)
+        try {
+            assert.match(check('write', { path: 'artifacts/map.md', content: '' }) ?? '', /index\.md is generated/)
+            assert.equal(check('read', { path: 'artifacts/map.md' }), undefined)
+        } finally {
+            fs.unlinkSync(link)
+        }
     })
 
     test('a saved full output may be read once Pi has named it', () => {
@@ -345,6 +373,8 @@ describe('in a Pi session', () => {
             readMaterial: fauxToolCall('read', { path: 'novel/materials/m1/0001.md' }, { id: 'c7' }),
             listMaterials: fauxToolCall('ls', { path: 'novel/materials/m1' }, { id: 'c8' }),
             writeMaterial: fauxToolCall('write', { path: 'novel/materials/m1/0002.md', content: 'x' }, { id: 'c9' }),
+            editIndex: fauxToolCall('edit', { path: 'index.md', edits: [{ oldText: '工作区索引', newText: 'x' }] }, { id: 'c10' }),
+            readIndex: fauxToolCall('read', { path: 'index.md' }, { id: 'c11' }),
         }
         faux.setResponses([
             fauxAssistantMessage(Object.values(calls), { stopReason: 'toolUse' }),
@@ -363,7 +393,7 @@ describe('in a Pi session', () => {
             const text = message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
             results.set(message.toolCallId, { isError: message.isError, text })
         }
-        assert.equal(results.size, 9)
+        assert.equal(results.size, 11)
         assert.match(results.get('c1')?.text ?? '', /^Blocked: .*outside this session's workspace/)
         assert.equal(results.get('c1')?.isError, true)
         assert.match(results.get('c2')?.text ?? '', /novel\/ is read-only/)
@@ -380,5 +410,10 @@ describe('in a Pi session', () => {
         assert.match(results.get('c8')?.text ?? '', /0001\.md/)
         assert.match(results.get('c9')?.text ?? '', /novel\/ is read-only/)
         assert.deepEqual(fs.readdirSync(path.join(session.novelRoot, 'materials', 'm1')), ['0001.md'])
+        assert.equal(results.get('c10')?.isError, true)
+        assert.match(results.get('c10')?.text ?? '', /index\.md is generated by ONW/)
+        assert.equal(fs.readFileSync(path.join(session.workspace, 'index.md'), 'utf8'), '# 工作区索引\n')
+        assert.equal(results.get('c11')?.isError, false)
+        assert.match(results.get('c11')?.text ?? '', /工作区索引/)
     })
 })

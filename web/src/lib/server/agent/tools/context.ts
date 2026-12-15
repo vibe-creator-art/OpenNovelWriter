@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { ToolDefinition, ToolNamespace } from '@earendil-works/pi-coding-agent'
 
 import { ONW_WRITE_TOOL_NAMES } from '@/lib/agent-tools'
+import type { ImageToolConfig } from '@/lib/server/image-models'
 import type { OptionalBuiltinSkill } from '@/lib/skills'
 import { prisma } from '@/lib/db'
 import { refreshAgentSessionNovelContext } from '@/lib/server/agent-session-workspace'
@@ -16,6 +17,7 @@ export type OnwToolContext = {
     sessionId: string
     /** The session workspace and Pi's cwd. Relative paths resolve against it. */
     cwd: string
+    imageTools?: ImageToolConfig
 }
 
 export type ToolArgs = Record<string, unknown>

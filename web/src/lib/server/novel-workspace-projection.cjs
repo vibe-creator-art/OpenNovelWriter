@@ -67,7 +67,7 @@ function buildNovelWorkspaceOutlineMarkdown(novel) {
  * The book at a glance: one line per act and per chapter with numbers, titles, word counts and
  * ids, and none of the summaries. A fraction of outline.md's size on a long novel.
  */
-function buildNovelWorkspaceIndexMarkdown(novel) {
+function buildNovelWorkspaceChapterListMarkdown(novel) {
     const language = novel.language
     const chinese = isChineseLanguage(language)
     const count = (value) => Number(value || 0).toLocaleString('en-US')
@@ -398,12 +398,15 @@ function isChineseLanguage(language) {
 module.exports = {
     buildGeneratedMarkdownHeader,
     buildNovelWorkspaceOutlineMarkdown,
-    buildNovelWorkspaceIndexMarkdown,
+    buildNovelWorkspaceChapterListMarkdown,
     buildNovelWorkspaceChapterMarkdown,
     buildNovelWorkspaceTermMarkdown,
     buildNovelWorkspaceSnippetIndexMarkdown,
     buildNovelWorkspaceSnippetMarkdown,
     buildNovelWorkspaceDetailedOutlineMarkdown,
+    formatActHeading,
+    formatChapterHeading,
+    normalizeMarkdownHeading,
     normalizeOptionalMarkdownHeading,
     isChineseLanguage,
 }

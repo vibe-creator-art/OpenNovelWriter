@@ -42,13 +42,13 @@ export function createOutlineTools(context: OnwToolContext): OnwToolSpec[] {
     return [
         {
             name: 'create_outline',
-            description: 'Create the detailed outline (细纲) for ONE chapter or act that does not have one yet. A 细纲 is bound to an existing chapter (by chapterId) or act (by actNumber) — it is never free-standing; "create" fails if that chapter/act already has a 细纲 (use edit_outline instead). Pass exactly one of `chapterId` (from a `<!-- chapter_id: ... -->` comment in novel/index.md) or `actNumber` (the 1-based act/volume number from novel/index.md). Provide the body via exactly one of `content` (a literal Markdown string — best for short outlines) or `mdPath` (a .md file under this session\'s artifacts/ directory whose whole body becomes the outline). The content is Markdown and is stored and shown as written (headings, lists, task lists and tables all work). On success the projection appears at novel/DetailedOutline/chapters/<chapterId>.md or novel/DetailedOutline/acts/<actNumber>.md.',
+            description: 'Create the detailed outline (细纲) for ONE chapter or act that does not have one yet. A 细纲 is bound to an existing chapter (by chapterId) or act (by actNumber) — it is never free-standing; "create" fails if that chapter/act already has a 细纲 (use edit_outline instead). Pass exactly one of `chapterId` (from a `<!-- chapter_id: ... -->` comment in novel/chapters.md) or `actNumber` (the 1-based act/volume number from novel/chapters.md). Provide the body via exactly one of `content` (a literal Markdown string — best for short outlines) or `mdPath` (a .md file under this session\'s artifacts/ directory whose whole body becomes the outline). The content is Markdown and is stored and shown as written (headings, lists, task lists and tables all work). On success the projection appears at novel/DetailedOutline/chapters/<chapterId>.md or novel/DetailedOutline/acts/<actNumber>.md.',
             keywords: '细纲、章纲、卷纲、新建大纲',
             parameters: {
                 type: 'object',
                 properties: {
                     chapterId: { type: 'string', description: 'Target chapter id (from a `<!-- chapter_id: ... -->` comment). Provide this for a chapter outline (章纲); omit when using actNumber.' },
-                    actNumber: { type: 'integer', description: 'Target act/volume number (1-based, from novel/index.md). Provide this for an act outline (卷纲); omit when using chapterId.' },
+                    actNumber: { type: 'integer', description: 'Target act/volume number (1-based, from novel/chapters.md). Provide this for an act outline (卷纲); omit when using chapterId.' },
                     content: { type: 'string', description: 'Outline body as a literal Markdown string. Omit when using mdPath.' },
                     mdPath: { type: 'string', description: `${artifactPathDescription('A .md file')} Its whole body becomes the outline. Omit when using content.` },
                 },

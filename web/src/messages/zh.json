@@ -325,8 +325,6 @@
                 "deleteConfirm": "确定删除宠物“{name}”吗？"
             },
             "userInputLabel": "允许澄清提问",
-            "showReasoningLabel": "显示模型思考",
-            "showReasoningDescription": "显示支持的模型返回的思考文本或摘要。此设置仅控制显示，不改变思考强度。",
             "userInputDescription": "允许 Agent 向你提问澄清。关闭后，Agent 会自行作出合理假设并继续；待回答的问题也会被跳过。"
         },
         "export": {
@@ -1079,7 +1077,7 @@
             }
         },
         "terms": {
-            "search": "搜索全部词条...",
+            "search": "搜索词条",
             "filter": "筛选",
             "settings": "设置",
             "menu": "菜单",
@@ -1089,20 +1087,15 @@
                 "duplicateTitle": "已存在同名词条。"
             },
             "menuItems": {
-                "presetCategories": "预设分类",
                 "customCategories": "自定义分类",
-                "archivedEntries": "归档词条",
-                "displaySettings": "显示设置",
-                "comingSoon": "更多选项即将推出"
+                "archivedEntries": "归档词条"
             },
-            "displaySettings": {
-                "collapseAll": "全部折叠",
-                "expandAll": "全部展开",
-                "sortBy": "排序方式",
-                "sort": {
-                    "name": "按名称",
-                    "priority": "按优先级"
-                }
+            "collapseAll": "全部折叠",
+            "expandAll": "全部展开",
+            "sortBy": "排序方式",
+            "sort": {
+                "name": "按名称",
+                "priority": "按优先级"
             },
             "filters": {
                 "hasRelations": "有关系",
@@ -1128,25 +1121,26 @@
                 "title": "自定义分类",
                 "namePlaceholder": "分类名称...",
                 "empty": "暂无自定义分类",
+                "rename": "重命名",
                 "delete": "删除",
                 "cannotDeleteNonEmpty": "分类非空，无法删除",
                 "alreadyExists": "分类名称已存在",
-                "reservedNameHint": "该名称已被内置或预设分类占用；若为预设分类，可在“预设分类”中直接启用。"
-            },
-            "presetCategories": {
-                "title": "预设分类",
-                "cannotDisableNonEmpty": "分类非空，无法取消",
-                "items": {
-                    "skills": "技能",
-                    "talents": "天赋",
-                    "realms": "境界"
-                }
+                "reservedNameHint": "该名称已被内置分类占用。"
             },
             "iconPicker": {
                 "title": "选择图标",
                 "searchPlaceholder": "搜索图标...",
+                "empty": "没有匹配的图标，可以上传图片。",
                 "upload": "上传图片",
-                "uploadHelp": "图片会自动裁剪成方形图标。"
+                "uploadHelp": "图片会自动裁剪成方形图标。",
+                "groups": {
+                    "people": "人物",
+                    "places": "地点",
+                    "items": "物品",
+                    "powers": "力量",
+                    "nature": "自然",
+                    "other": "其他"
+                }
             },
             "fields": {
                 "title": "名称",
@@ -1882,10 +1876,6 @@
                 "answer": "去回答",
                 "justNow": "刚刚",
                 "hint": "拖动可移动，点一下收起或展开"
-            },
-            "reasoningBlock": {
-                "thinking": "思考中…",
-                "label": "思考过程"
             },
             "startTitle": "让 Agent 帮你创作小说",
             "starters": {

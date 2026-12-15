@@ -43,7 +43,7 @@ const images = createLoader({
             },
         },
     },
-    real: ['@/lib/server/agent-session-workspace'],
+    real: ['@/lib/server/agent-session-workspace', '@/lib/server/image-models'],
 })('lib/server/gpt-image.ts')
 
 function reset() {
@@ -95,7 +95,7 @@ test('the ChatGPT backend makes one request per image and reports the real size'
             ownerId: 'o',
             sessionId: 's',
             directoryPath: path.join(artifactsRoot, 'images', 'hero'),
-            batch: images.normalizeGptImageDirect({ id: 'hero', prompt: 'A wide portrait', size: '1024x1024', n: 2, images: ['inputs/hero.png'] }),
+            batch: images.normalizeImageDirect({ id: 'hero', prompt: 'A wide portrait', size: '1024x1024', n: 2, images: ['inputs/hero.png'] }),
         }, backend)
 
         assert.equal(state.calls.length, 2)
@@ -118,7 +118,7 @@ test('the ChatGPT backend makes one request per image and reports the real size'
             ownerId: 'o',
             sessionId: 's',
             directoryPath: path.join(artifactsRoot, 'images', 'masked'),
-            batch: images.normalizeGptImageDirect({ prompt: 'Change the sky', images: ['inputs/hero.png'], mask: 'inputs/mask.png' }),
+            batch: images.normalizeImageDirect({ prompt: 'Change the sky', images: ['inputs/hero.png'], mask: 'inputs/mask.png' }),
         }, backend)
         assert.match(String(state.calls[2].request.mask), /^data:image\/png;base64,/)
         assert.ok(masked.result.notes.some((note) => /does not follow masks strictly/.test(note)))
@@ -127,7 +127,7 @@ test('the ChatGPT backend makes one request per image and reports the real size'
             ownerId: 'o',
             sessionId: 's',
             directoryPath: path.join(artifactsRoot, 'images', 'file-id'),
-            batch: images.normalizeGptImageDirect({ prompt: 'Edit', images: [{ fileId: 'file-1' }] }),
+            batch: images.normalizeImageDirect({ prompt: 'Edit', images: [{ fileId: 'file-1' }] }),
         }, backend), /File IDs only work with the image API/)
     } finally {
         if (previous === undefined) delete process.env.OPENNOVELWRITER_DATA_DIR

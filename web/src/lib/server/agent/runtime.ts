@@ -21,9 +21,10 @@ import {
     loadAgentSessionResources,
 } from '@/lib/server/agent/session-factory'
 import { applyUserInputSetting, isNovelUserInputEnabled } from '@/lib/server/agent/tools'
+import { withWorkspaceIndex, workspaceIndexForRun } from '@/lib/server/agent/workspace-index-attachment'
 import type { AgentRunEvent } from '@/lib/api'
 import type { AgentSessionMessage } from '@/lib/server/agent-session'
-import { refreshAgentSessionNovelContext } from '@/lib/server/agent-session-workspace'
+import { getAgentSessionWorkspacePath, refreshAgentSessionNovelContext } from '@/lib/server/agent-session-workspace'
 import { subscribeAgentUserInput } from '@/lib/server/agent-user-input-bridge'
 import { managedUploadContentType, resolveManagedUploadPath } from '@/lib/server/storage'
 
@@ -237,9 +238,9 @@ export async function runAgentPrompt(input: RunSessionInput & {
     text: string
     imageUrls: string[]
 }): Promise<AgentRunResult> {
-    return runModelTurn(input, async (session) => {
+    return runModelTurn(input, async (session, authorText) => {
         const images = await loadPromptImages(input.imageUrls)
-        return () => session.prompt(input.text, { images, expandPromptTemplates: false })
+        return () => session.prompt(authorText(input.text), { images, expandPromptTemplates: false })
     })
 }
 
@@ -255,7 +256,7 @@ export async function runAgentRetry(input: RunSessionInput & {
     /** The turn's message, built again; called only when the agent never got it. */
     buildPrompt: () => Promise<{ text: string; imageUrls: string[] }>
 }): Promise<AgentRunResult> {
-    return runModelTurn(input, async (session) => {
+    return runModelTurn(input, async (session, authorText) => {
         if (agentContextHasTurn(session.agent.state.messages, input.turnStartedAt)) {
             return () => session.sendCustomMessage(
                 { customType: AGENT_RETRY_MESSAGE_TYPE, content: AGENT_RETRY_NOTE, display: false },
@@ -264,23 +265,29 @@ export async function runAgentRetry(input: RunSessionInput & {
         }
         const prompt = await input.buildPrompt()
         const images = await loadPromptImages(prompt.imageUrls)
-        return () => session.prompt(prompt.text, { images, expandPromptTemplates: false })
+        return () => session.prompt(authorText(prompt.text), { images, expandPromptTemplates: false })
     })
 }
 
 /**
  * A run that asks the model for a reply. `prepare` gets what the request needs and returns how to
- * send it; the run's events are recorded from the moment it is sent.
+ * send it; the run's events are recorded from the moment it is sent. `authorText` is what an
+ * author message is sent as: with the workspace index at its head when the context lacks it. A run
+ * that starts with the retry note sends no author message, so the next one carries the index.
  */
 async function runModelTurn(
     input: RunSessionInput,
-    prepare: (session: AgentSession) => Promise<() => Promise<void>>,
+    prepare: (session: AgentSession, authorText: (text: string) => string) => Promise<() => Promise<void>>,
 ): Promise<AgentRunResult> {
     const { live, recorder, connectionId } = await startRun(input)
     // The author may have added or removed chapters, terms or snippets since the last turn.
     await refreshAgentSessionNovelContext(input)
+    // The workspace index, read after the refresh wrote it again, goes at the head of the author's
+    // message: a message of its own would come before Pi's system prompt on a session's first run,
+    // and later would make two user messages in a row (workspace-index-attachment.ts).
+    const index = await workspaceIndexForRun(live.session, getAgentSessionWorkspacePath(input.ownerId, input.sessionId))
     applyUserInputSetting(live.session, await isNovelUserInputEnabled(input.ownerId, input.novelId))
-    const send = await prepare(live.session)
+    const send = await prepare(live.session, (text) => withWorkspaceIndex(text, index))
     throwIfStopped(input.run)
     const unsubscribe = live.session.subscribe((event) => recorder.handle(event))
     // request_user_input waits in the question bridge; the panel learns about it through this stream.

@@ -148,7 +148,6 @@ export interface Novel {
     agentSessionAutoCleanup: boolean
     agentSessionRetentionLimit: number
     agentUserInputEnabled: boolean
-    agentShowReasoning: boolean
     agentPetEnabled: boolean
     agentPetId: string
     ownerId: string

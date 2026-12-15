@@ -288,7 +288,7 @@ export function TermEntryRelationsTab({
                     if (!open) setQuery('')
                 }}
             >
-                <DialogContent className="max-w-2xl">
+                <DialogContent className="sm:max-w-2xl">
                     <DialogHeader>
                         <DialogTitle>{t('terms.panel.relations.picker.title')}</DialogTitle>
                     </DialogHeader>

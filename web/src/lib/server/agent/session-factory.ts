@@ -32,6 +32,8 @@ import { createUsageDaysExtension } from '@/lib/server/agent/usage-days'
 import { createWebAccessExtension } from '@/lib/server/agent/web-access'
 import { createShellSpawnHook, createWorkspaceGuardExtension } from '@/lib/server/agent/workspace-guard'
 import { ensureAgentSessionWorkspace } from '@/lib/server/agent-session-workspace'
+import { loadImageToolConfig } from '@/lib/server/gpt-image'
+import type { ImageToolConfig } from '@/lib/server/image-models'
 import { getNovelWorkspacePath } from '@/lib/server/novel-workspace'
 import type { OptionalBuiltinSkill } from '@/lib/skills'
 
@@ -40,20 +42,23 @@ export type AgentSessionResources = {
     skillPaths: string[]
     /** The optional built-in skills the author has on; their tools are registered with them. */
     optionalSkills: OptionalBuiltinSkill[]
+    imageTools: ImageToolConfig
     fingerprint: string
 }
 
 /** What a session's system prompt is built from; a changed fingerprint means the session must be rebuilt. */
 export async function loadAgentSessionResources(ownerId: string, category: string): Promise<AgentSessionResources> {
     const optionalSkills = await getEnabledOptionalSkills(ownerId)
-    const [contextFiles, skillPaths] = await Promise.all([
+    const [contextFiles, skillPaths, imageTools] = await Promise.all([
         loadAgentContextFiles(ownerId),
         getAgentSkillPaths(ownerId, category, optionalSkills),
+        loadImageToolConfig(ownerId),
     ])
     const hash = createHash('sha256')
     for (const file of contextFiles) hash.update(file.path).update('\0').update(file.content).update('\0')
     for (const skillPath of skillPaths) hash.update(skillPath).update('\0').update(await skillTreeVersion(skillPath)).update('\0')
-    return { contextFiles, skillPaths, optionalSkills, fingerprint: hash.digest('hex') }
+    hash.update(JSON.stringify(imageTools))
+    return { contextFiles, skillPaths, optionalSkills, imageTools, fingerprint: hash.digest('hex') }
 }
 
 /** Modification times of the SKILL.md files under a skill path, so edited descriptions rebuild the prompt. */
@@ -161,7 +166,7 @@ export async function createOnwAgentSession(input: {
     })
     await resourceLoader.reload()
 
-    const toolContext = { ownerId: input.ownerId, novelId: input.novelId, sessionId: input.sessionId, cwd }
+    const toolContext = { ownerId: input.ownerId, novelId: input.novelId, sessionId: input.sessionId, cwd, imageTools: input.resources.imageTools }
     // Pi's shell tool, run without the server's environment variables (workspace-guard.ts). It takes
     // the place of the built-in one of the same name.
     const shellOptions = { spawnHook: createShellSpawnHook(cwd), exposeSessionEnvironment: false }

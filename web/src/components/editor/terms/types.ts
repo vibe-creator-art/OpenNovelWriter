@@ -1,8 +1,7 @@
 import type { RevisionHistoryItem } from '@/lib/revision-history'
 
 export type DefaultTermCategoryId = 'characters' | 'locations' | 'items' | 'lore'
-export type PresetTermCategoryId = 'preset_skills' | 'preset_talents' | 'preset_realms'
-export type TermCategoryId = DefaultTermCategoryId | PresetTermCategoryId | (string & {})
+export type TermCategoryId = DefaultTermCategoryId | (string & {})
 
 export type CustomCategoryIcon =
     | { type: 'lucide'; name: string }
@@ -77,7 +76,6 @@ export type StoredTerms = {
     expandedCategoryIds?: TermCategoryId[]
     selectedEntryId?: string | null
     customCategories?: CustomTermCategory[]
-    enabledPresetCategoryIds?: PresetTermCategoryId[]
     sortBy?: TermEntrySortBy
 }
 
@@ -102,11 +100,3 @@ export type AnchorRect = {
     width: number
     height: number
 }
-
-export const PRESET_TERM_CATEGORY_IDS: readonly PresetTermCategoryId[] = [
-    'preset_skills',
-    'preset_talents',
-    'preset_realms',
-]
-
-export const PRESET_TERM_CATEGORY_ID_SET = new Set<string>(PRESET_TERM_CATEGORY_IDS)

@@ -4,7 +4,7 @@ const { test } = require('node:test')
 const {
     buildNovelWorkspaceChapterMarkdown,
     buildNovelWorkspaceDetailedOutlineMarkdown,
-    buildNovelWorkspaceIndexMarkdown,
+    buildNovelWorkspaceChapterListMarkdown,
     buildNovelWorkspaceOutlineMarkdown,
     buildNovelWorkspaceSnippetIndexMarkdown,
     buildNovelWorkspaceSnippetMarkdown,
@@ -48,8 +48,8 @@ const BOOK = {
     ],
 }
 
-test('the index lists every act and chapter on one line each, with the ids and sizes to work from', () => {
-    assert.equal(buildNovelWorkspaceIndexMarkdown(BOOK), [
+test('the chapter list has every act and chapter on one line each, with the ids and sizes to work from', () => {
+    assert.equal(buildNovelWorkspaceChapterListMarkdown(BOOK), [
         '<!-- 由 OpenNovelWriter 生成。请勿直接编辑此文件。 -->',
         '',
         '# 长夜',
@@ -111,8 +111,8 @@ test('a chapter file has one summary section and one prose section, with section
     assert.match(buildNovelWorkspaceChapterMarkdown({ ...BOOK.chapters[0], language: 'en' }), /# 夜谈\n\n## Summary\n\n## Content\n$/)
 })
 
-test('the index carries no summaries or prose, so it stays small as the book grows', () => {
-    const index = buildNovelWorkspaceIndexMarkdown(BOOK)
+test('the chapter list carries no summaries or prose, so it stays small as the book grows', () => {
+    const index = buildNovelWorkspaceChapterListMarkdown(BOOK)
     assert.doesNotMatch(index, /摘要很长|第一段的摘要|正文一|开场。/)
     const chapters = Array.from({ length: 300 }, (_, number) => ({
         id: `cmchapter${String(number).padStart(16, '0')}`, title: `第${number + 1}回 风雪夜归人`, actNumber: Math.floor(number / 50) + 1, order: number,
@@ -120,15 +120,15 @@ test('the index carries no summaries or prose, so it stays small as the book gro
     }))
     const large = { ...BOOK, acts: [], chapters }
     const outline = buildNovelWorkspaceOutlineMarkdown(large)
-    const lean = buildNovelWorkspaceIndexMarkdown(large)
+    const lean = buildNovelWorkspaceChapterListMarkdown(large)
     assert.ok(lean.length < 50_000, String(lean.length))
     assert.ok(lean.length * 3 < outline.length, `${lean.length} against ${outline.length}`)
     assert.equal(lean.split('\n').filter((line) => /^\d+\. /.test(line)).length, 300)
 })
 
-test('the index numbers chapters the way the outline and chapter files do', () => {
+test('the chapter list numbers chapters the way the outline and chapter files do', () => {
     const outline = buildNovelWorkspaceOutlineMarkdown(BOOK)
-    const index = buildNovelWorkspaceIndexMarkdown(BOOK)
+    const index = buildNovelWorkspaceChapterListMarkdown(BOOK)
     // Chapter c-b is the second chapter of the book in both.
     assert.match(index, /^2\. 下山 .*chapter_id: c-b -->/m)
     assert.match(outline, /第 2 章[^\n]*下山/)
@@ -138,7 +138,7 @@ test('the index numbers chapters the way the outline and chapter files do', () =
 test('no projection names the novel: the tools work on the novel of the session', () => {
     const files = {
         outline: buildNovelWorkspaceOutlineMarkdown(BOOK),
-        index: buildNovelWorkspaceIndexMarkdown(BOOK),
+        index: buildNovelWorkspaceChapterListMarkdown(BOOK),
         chapter: buildNovelWorkspaceChapterMarkdown({ ...BOOK.chapters[1], language: 'zh-CN' }),
         snippet: buildNovelWorkspaceSnippetMarkdown({ language: 'zh-CN', snippet }),
         snippetIndex: buildNovelWorkspaceSnippetIndexMarkdown({ title: '书', language: 'zh-CN', snippets: [snippet] }),
@@ -153,8 +153,8 @@ test('no projection names the novel: the tools work on the novel of the session'
     assert.match(files.actOutline, /<!-- outline_id: outline -->\n<!-- act_number: 1 -->\n# 第 1 卷：风起\n/)
 })
 
-test('an English novel gets an English index', () => {
-    const index = buildNovelWorkspaceIndexMarkdown({ ...BOOK, language: 'en', acts: [{ number: 1, title: 'Rising' }], chapters: [BOOK.chapters[2]] })
+test('an English novel gets an English chapter list', () => {
+    const index = buildNovelWorkspaceChapterListMarkdown({ ...BOOK, language: 'en', acts: [{ number: 1, title: 'Rising' }], chapters: [BOOK.chapters[2]] })
     assert.match(index, /^1 acts, 1 chapters, 880 words\./m)
     assert.match(index, /^## .*Rising \(1 chapters, 880 words\) <!-- act_number: 1 -->$/m)
     assert.match(index, /^1\. \(untitled\) — 880 words <!-- chapter_id: c-a -->$/m)

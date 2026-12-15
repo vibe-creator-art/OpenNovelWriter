@@ -17,7 +17,7 @@ description: 修改稿件：书名、卷名、章名、章节正文、章节摘�
 | 新建卷、章 | `create_act`、`create_chapter` | 卷号、`chapter_id` |
 | 删除卷、章 | `delete_act`、`delete_chapter` | 卷号、`chapter_id` |
 
-卷没有 id，一律用卷号（从 1 起）。`chapter_id` 在 `novel/index.md` 里每章一行列着。除 `edit_chapter_content` 外都要先加载：把这次要用的工具名一起写进一次 `tool_search`。
+卷没有 id，一律用卷号（从 1 起）。`chapter_id` 在 `novel/chapters.md` 里每章一行列着。除 `edit_chapter_content` 外都要先加载：把这次要用的工具名一起写进一次 `tool_search`。
 
 ## 正文
 

@@ -54,7 +54,6 @@ model Novel {
   agentSessionAutoCleanup Boolean @default(false)
   agentSessionRetentionLimit Int @default(10)
   agentUserInputEnabled Boolean @default(true)
-  agentShowReasoning Boolean @default(false)
   agentPetEnabled Boolean @default(false)
   agentPetId String @default("xixi")
   ownerId     String

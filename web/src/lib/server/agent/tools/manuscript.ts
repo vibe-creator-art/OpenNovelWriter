@@ -37,7 +37,7 @@ const { applyHunk, splitBlocks } = cjsRequire('../../manuscript-edit.cjs') as {
     splitBlocks: (html: string) => string[]
 }
 
-const ACT_NUMBER_PROPERTY = { type: 'integer', description: 'The 1-based act/volume number shown in novel/index.md.' } as const
+const ACT_NUMBER_PROPERTY = { type: 'integer', description: 'The 1-based act/volume number shown in novel/chapters.md.' } as const
 
 export function createManuscriptTools(context: OnwToolContext): OnwToolSpec[] {
     const { ownerId, novelId } = context
@@ -106,7 +106,7 @@ export function createManuscriptTools(context: OnwToolContext): OnwToolSpec[] {
             parameters: {
                 type: 'object',
                 properties: {
-                    chapterId: { type: 'string', description: 'The chapter id from novel/index.md.' },
+                    chapterId: { type: 'string', description: 'The chapter id from novel/chapters.md.' },
                     title: { type: 'string', description: 'The new chapter title.' },
                 },
                 required: ['chapterId', 'title'],
@@ -222,7 +222,7 @@ export function createManuscriptTools(context: OnwToolContext): OnwToolSpec[] {
             parameters: {
                 type: 'object',
                 properties: {
-                    chapterId: { type: 'string', description: 'The chapter id from novel/index.md or the chapter file (<!-- chapter_id: ... -->).' },
+                    chapterId: { type: 'string', description: 'The chapter id from novel/chapters.md or the chapter file (<!-- chapter_id: ... -->).' },
                     edits: {
                         type: 'array',
                         minItems: 1,
@@ -246,7 +246,7 @@ export function createManuscriptTools(context: OnwToolContext): OnwToolSpec[] {
         },
         {
             name: 'create_act',
-            description: 'Add a new empty act/volume to an OpenNovelWriter novel and return its act number. Acts are identified by their 1-based number (the `<!-- act_number: N -->` shown in novel/index.md), not a string id. By default the new act goes after the last act, and no existing act is renumbered. Pass `afterActNumber` to insert it right after that act, or `position: "start"` to make it act 1; either way every later act (with its chapters and act outline/卷纲) shifts up by one. The new act starts with no chapters. Optionally set `title`/`summary` here, or leave them and use update_act_title / update_act_summary later.',
+            description: 'Add a new empty act/volume to an OpenNovelWriter novel and return its act number. Acts are identified by their 1-based number (the `<!-- act_number: N -->` shown in novel/chapters.md), not a string id. By default the new act goes after the last act, and no existing act is renumbered. Pass `afterActNumber` to insert it right after that act, or `position: "start"` to make it act 1; either way every later act (with its chapters and act outline/卷纲) shifts up by one. The new act starts with no chapters. Optionally set `title`/`summary` here, or leave them and use update_act_title / update_act_summary later.',
             keywords: '新建卷、新增卷、插入卷、添加一卷',
             parameters: {
                 type: 'object',
@@ -281,7 +281,7 @@ export function createManuscriptTools(context: OnwToolContext): OnwToolSpec[] {
         },
         {
             name: 'create_chapter',
-            description: 'Add a new chapter to a given act of an OpenNovelWriter novel and return its chapter id. Pass `actNumber` (the 1-based act the chapter belongs to; the act must already exist — create it with create_act first); by default the new chapter goes after the last chapter of that act. Pass `afterChapterId` (a `<!-- chapter_id: ... -->` from novel/index.md) to insert it right after that chapter, or `position: "start"` to put it first in the act; the chapters after it in the act shift down by one. The new chapter starts empty; write its prose with edit_chapter_content afterwards. Optionally set `title`; when omitted it gets the positional default title ("章 N" / "Chapter N", matching manual chapter creation), and the placeholder titles of the chapters it pushed down are renumbered to stay in order. Returns the new chapterId.',
+            description: 'Add a new chapter to a given act of an OpenNovelWriter novel and return its chapter id. Pass `actNumber` (the 1-based act the chapter belongs to; the act must already exist — create it with create_act first); by default the new chapter goes after the last chapter of that act. Pass `afterChapterId` (a `<!-- chapter_id: ... -->` from novel/chapters.md) to insert it right after that chapter, or `position: "start"` to put it first in the act; the chapters after it in the act shift down by one. The new chapter starts empty; write its prose with edit_chapter_content afterwards. Optionally set `title`; when omitted it gets the positional default title ("章 N" / "Chapter N", matching manual chapter creation), and the placeholder titles of the chapters it pushed down are renumbered to stay in order. Returns the new chapterId.',
             keywords: '新建章节、新增章、插入章节、添加一章',
             parameters: {
                 type: 'object',

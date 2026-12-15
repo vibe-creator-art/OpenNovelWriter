@@ -9,7 +9,6 @@ import type { PetSprite } from '@/lib/pets'
 export function useAgentNovelSettings(novelId: string | undefined) {
     const [settings, setSettings] = useState<{
         novelId: string
-        showReasoning: boolean
         petId: string | null
     } | null>(null)
     useEffect(() => {
@@ -22,7 +21,6 @@ export function useAgentNovelSettings(novelId: string | undefined) {
                 const novel = await novelApi.get(novelId)
                 if (!disposed && revision === requestedRevision) setSettings({
                     novelId,
-                    showReasoning: novel.agentShowReasoning,
                     petId: novel.agentPetEnabled ? novel.agentPetId : null,
                 })
             } catch (error) {
@@ -40,7 +38,6 @@ export function useAgentNovelSettings(novelId: string | undefined) {
         }
     }, [novelId])
     return {
-        showReasoning: settings?.novelId === novelId && settings?.showReasoning === true,
         /** The novel's pet, when it keeps one. */
         petId: settings && settings.novelId === novelId ? settings.petId : null,
     }
