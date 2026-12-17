@@ -4,7 +4,7 @@ import type { TermEntry, TermEntryRelationDirection } from '@/components/editor/
 export type TermImportanceTier = 'core' | 'important' | 'minor'
 export type TermLinkEmphasis = 'core' | 'important' | 'normal'
 
-export type TermGraphNodeData = {
+type TermGraphNodeData = {
     entry: TermEntry
     size: number
     tier: TermImportanceTier
@@ -21,7 +21,7 @@ export type TermGraphNodeData = {
 
 export type TermGraphNode = Node<TermGraphNodeData, 'term'>
 
-export type TermGraphEdgeData = {
+type TermGraphEdgeData = {
     label?: string
     /** The label cut to its first tie, shown on the line until the relation is highlighted. */
     shortLabel?: string

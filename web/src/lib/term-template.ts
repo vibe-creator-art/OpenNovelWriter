@@ -53,7 +53,7 @@ function formatTermRelationDirection(direction: TermEntryRelationDirection, loca
     return '指向'
 }
 
-export function getTermCategoryLabel(params: {
+function getTermCategoryLabel(params: {
     categoryId: TermCategoryId
     locale?: string | null
     customCategories?: readonly CustomTermCategory[] | null | undefined

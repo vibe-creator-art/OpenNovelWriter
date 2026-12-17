@@ -27,7 +27,6 @@ import {
     storyMomentScene,
     storyNeighbourhood,
     storyNodeChips,
-    storyNodeOverflow,
     storyTimelineLanes,
     type StoryPoint,
 } from '@/components/editor/story-state-visualization-utils'
@@ -232,7 +231,6 @@ describe('edges and nodes', () => {
             ['CONDITION', 1, '重伤'],
             ['UNCATEGORIZED', 1, '短'],
         ])
-        assert.equal(storyNodeOverflow(chips), 1)
         assert.equal(storyNodeChips(index.facts).has('b'), false)
     })
 

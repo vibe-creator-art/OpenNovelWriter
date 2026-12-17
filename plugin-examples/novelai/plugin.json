@@ -1,0 +1,10 @@
+{
+  "name": "NovelAI 生图",
+  "version": "1.0.0",
+  "author": "OpenNovelWriter",
+  "description": "在 Agent 对话里用你自己的 NovelAI 账号画图、改图和放大图片，需要 NovelAI 订阅。启用后在「设置 → 模型用途」里填密钥",
+  "dependencies": {
+    "jszip": "^3.10.1",
+    "sharp": "^0.35.6"
+  }
+}

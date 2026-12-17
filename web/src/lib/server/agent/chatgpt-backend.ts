@@ -19,7 +19,7 @@ export class ChatGptNotSignedInError extends Error {}
 // ---------------------------------------------------------------------------
 // Account
 
-export type ChatGptClaims = { email: string | null; plan: string | null; accountId: string | null }
+type ChatGptClaims = { email: string | null; plan: string | null; accountId: string | null }
 
 /** Email, plan and account id from a ChatGPT access token (a JWT). */
 export function readChatGptClaims(accessToken: string): ChatGptClaims {
@@ -105,7 +105,7 @@ async function fetchChatGptUsage(ownerId: string, connectionId: string): Promise
     return parseChatGptUsage(await response.json())
 }
 
-export function parseChatGptUsage(value: unknown): AgentRateLimits {
+function parseChatGptUsage(value: unknown): AgentRateLimits {
     const body = asRecord(value) ?? {}
     const rateLimit = asRecord(body.rate_limit)
     const credits = asRecord(body.credits)
@@ -138,7 +138,7 @@ function parseWindow(value: unknown): AgentRateLimitWindow | null {
 // ---------------------------------------------------------------------------
 // Images (F48)
 
-export type ChatGptImageRequest = {
+type ChatGptImageRequest = {
     prompt: string
     /** Input images as data URLs or https URLs; any image makes it an edit. */
     images: string[]
@@ -152,7 +152,7 @@ export type ChatGptImageRequest = {
     inputFidelity: string | null
 }
 
-export type ChatGptImageResult = {
+type ChatGptImageResult = {
     bytes: Buffer
     revisedPrompt: string | null
     /** What the backend reports it used; size and quality are only requests (V4). */

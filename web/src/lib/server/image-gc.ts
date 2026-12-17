@@ -86,7 +86,7 @@ const collectAgentImages: UrlCollector = async () => {
 const COLLECTORS: UrlCollector[] = [collectNovelCovers, collectTermImages, collectAgentImages]
 
 /** Union of every managed image URL currently referenced anywhere. */
-export async function collectReferencedImageUrls(): Promise<Set<string>> {
+async function collectReferencedImageUrls(): Promise<Set<string>> {
     const referenced = new Set<string>()
     const results = await Promise.all(COLLECTORS.map((collect) => collect()))
     for (const urls of results) {

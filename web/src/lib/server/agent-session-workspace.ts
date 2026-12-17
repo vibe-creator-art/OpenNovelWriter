@@ -18,7 +18,7 @@ export const AGENT_WORKSPACE_INDEX_FILE_NAME = 'index.md'
  */
 const WHOLE_LINKED_DIRS = new Set([NOVEL_WORKSPACE_MATERIALS_DIR])
 
-export function getAgentSessionWorkspacesRoot() {
+function getAgentSessionWorkspacesRoot() {
     return path.join(getOpenNovelWriterDataDir(), 'agent', 'sessions')
 }
 

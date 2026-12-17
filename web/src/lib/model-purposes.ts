@@ -73,16 +73,12 @@ export function canConnectionServePurpose(
 // Han, kana and Hangul, plus CJK and full-width punctuation: each is about one token in common tokenizers.
 const CJK_CHARACTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}　-〿＀-￯]/u
 
-/** Cost of one character in quarter tokens: a CJK character is one token, other text four characters per token. */
+/**
+ * Cost of one character in quarter tokens, estimated without the model's tokenizer: a CJK character
+ * is one token, other text four characters per token.
+ */
 function quarterTokens(char: string) {
     return CJK_CHARACTER.test(char) ? 4 : 1
-}
-
-/** Tokens a text takes, estimated without the model's tokenizer (D23). */
-export function estimateTokenCount(text: string) {
-    let quarters = 0
-    for (const char of text) quarters += quarterTokens(char)
-    return Math.ceil(quarters / 4)
 }
 
 /** The longest start of `text` whose estimate fits in `maxTokens`. Never splits a character. */

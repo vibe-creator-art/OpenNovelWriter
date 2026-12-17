@@ -209,7 +209,7 @@ function DetailAction({
     )
 }
 
-export function FactDetail({ entry, atMomentId }: { entry: StoryFactEntry; atMomentId: string | null }) {
+function FactDetail({ entry, atMomentId }: { entry: StoryFactEntry; atMomentId: string | null }) {
     const { t, ts } = useStoryStateText()
     const intervalText = useIntervalText()
     const categoryName = useCategoryName()

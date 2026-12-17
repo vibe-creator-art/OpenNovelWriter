@@ -73,7 +73,7 @@ export const DEFAULT_EXPANDED_CATEGORIES: Record<PromptCategory, boolean> = {
     component: true,
 }
 
-export const PROMPT_EDITOR_TAB_SET = new Set<PromptEditorTab>(['general', 'instructions', 'advanced', 'description', 'usages'])
+const PROMPT_EDITOR_TAB_SET = new Set<PromptEditorTab>(['general', 'instructions', 'advanced', 'description', 'usages'])
 
 export const CATEGORY_ORDER: PromptCategory[] = [
     'default',

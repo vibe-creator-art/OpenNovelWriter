@@ -16,7 +16,7 @@ export const MATERIAL_HIGHLIGHT_CSS = `
 ::highlight(${CURRENT_HIGHLIGHT}) { background-color: var(--primary); color: var(--primary-foreground); }
 `
 
-export type TextMatch = { start: number; end: number }
+type TextMatch = { start: number; end: number }
 
 /**
  * Finds a query in a text by the server's rule (searchMaterial in lib/server/material-text.ts), so
@@ -46,7 +46,7 @@ export function createMatcher(query: string): (text: string) => TextMatch[] {
 }
 
 /** A place in a list of strings: which string, and the offset in it. */
-export type SegmentPoint = { segment: number; offset: number }
+type SegmentPoint = { segment: number; offset: number }
 export type SegmentMatch = { start: SegmentPoint; end: SegmentPoint }
 
 /**

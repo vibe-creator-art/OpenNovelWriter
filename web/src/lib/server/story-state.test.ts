@@ -15,7 +15,6 @@ import {
     editStoryMoment,
     hashStoryContent,
     isSourcedStoryFact,
-    isStaleStoryFact,
     normalizeStoryName,
     storyEpisodeSyncStatus,
 } from './story-state'
@@ -41,19 +40,13 @@ test('derives a source\'s syncStatus from its chapter summary, and inactive from
     assert.equal(status('MANUAL', null, 'unrelated'), 'fresh')
 })
 
-test('a fact is sourced while a source counts, and stale when every source that counts has drifted', () => {
-    const fresh = { episode: { inactiveAt: null, syncStatus: 'fresh' as const } }
-    const outdated = { episode: { inactiveAt: null, syncStatus: 'outdated' as const } }
-    const empty = { episode: { inactiveAt: null, syncStatus: 'source_empty' as const } }
-    const inactive = { episode: { inactiveAt: new Date(), syncStatus: 'inactive' as const } }
+test('a fact is sourced while a source counts', () => {
+    const fresh = { episode: { inactiveAt: null } }
+    const inactive = { episode: { inactiveAt: new Date() } }
 
     assert.equal(isSourcedStoryFact({ evidence: [fresh] }), true)
     assert.equal(isSourcedStoryFact({ evidence: [inactive] }), false)
     assert.equal(isSourcedStoryFact({ evidence: [] }), false)
-    assert.equal(isStaleStoryFact({ evidence: [outdated] }), true)
-    assert.equal(isStaleStoryFact({ evidence: [outdated, empty, inactive] }), true)
-    assert.equal(isStaleStoryFact({ evidence: [outdated, fresh] }), false)
-    assert.equal(isStaleStoryFact({ evidence: [inactive] }), false)
 })
 
 test('the Agent\'s fact shape names the object and value only when there are, and marks unsourced and stale facts', () => {

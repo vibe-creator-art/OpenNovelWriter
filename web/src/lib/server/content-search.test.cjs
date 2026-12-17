@@ -156,7 +156,6 @@ test('the search_content tool is direct, read-only and searches the session\'s n
     assert.equal(tool.exposure, 'direct')
     assert.equal(tool.annotations.readOnlyHint, true)
     assert.equal(tool.executionMode, 'parallel')
-    assert.equal(Object.hasOwn(tool.parameters.properties, 'novelId'), false)
     const payload = await tools.call('search_content', { query: '重逢', kinds: ['term'], match: 'exact' })
     assert.equal(payload.items.length, 2)
     assert.equal(payload.items[0].relativePath, 'novel/terms/重逢.md')

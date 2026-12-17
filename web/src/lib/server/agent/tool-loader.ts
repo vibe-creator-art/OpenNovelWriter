@@ -9,7 +9,7 @@
  */
 import type { ExtensionFactory, ToolDefinition, ToolInfo } from '@earendil-works/pi-coding-agent'
 
-export const TOOL_SEARCH_TOOL = 'tool_search'
+const TOOL_SEARCH_TOOL = 'tool_search'
 
 const DEFAULT_LIMIT = 3
 const MAX_LIMIT = 10
@@ -25,7 +25,7 @@ const DESCRIPTION = [
 
 type LoadableTool = Pick<ToolInfo, 'name' | 'description' | 'exposure'>
 
-export type ToolLoadPlan = {
+type ToolLoadPlan = {
     /** True when every word of the query was a tool name. */
     byName: boolean
     /** Tools to declare from the next model call. */

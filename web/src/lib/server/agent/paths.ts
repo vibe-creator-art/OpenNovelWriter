@@ -4,7 +4,7 @@ import path from 'node:path'
 import { getOpenNovelWriterDataDir } from '@/lib/server/data-dir'
 
 /** DATA/agent: Pi state and credentials, kept outside every session workspace. */
-export function getAgentDataRoot() {
+function getAgentDataRoot() {
     return path.join(getOpenNovelWriterDataDir(), 'agent')
 }
 

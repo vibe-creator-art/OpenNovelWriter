@@ -41,7 +41,7 @@ function fixture(workspace = '/unused') {
         },
         '@/lib/server/agent/resources': { expandAgentSkillReferences: async (content) => content },
     }
-    const pure = new Set(['@/lib/agent-artifacts', '@/lib/server/agent-session', '@/lib/server/storage', '@/lib/agent-response-annotations', '@/lib/server/agent-assistant-text', '@/lib/server/agent-live-messages', '@/lib/server/agent-message-projection', '@/lib/server/agent/sse-heartbeat'])
+    const pure = new Set(['@/lib/agent-artifacts', '@/lib/server/agent-session', '@/lib/server/storage', '@/lib/agent-response-annotations', '@/lib/server/agent-live-messages', '@/lib/server/agent-message-projection', '@/lib/server/agent/sse-heartbeat'])
     const output = ts.transpileModule(fs.readFileSync(path.join(src, 'app/api/agent/sessions/[id]/messages/route.ts'), 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
     }).outputText

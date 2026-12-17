@@ -117,7 +117,7 @@ export function defineOnwTool(context: OnwToolContext, spec: OnwToolSpec): ToolD
     }
 }
 
-export function capResultText(text: string, narrowHint?: string) {
+function capResultText(text: string, narrowHint?: string) {
     if (text.length <= MAX_RESULT_CHARS) return text
     const hint = narrowHint ?? 'Ask for less in one call.'
     return `${text.slice(0, MAX_RESULT_CHARS)}\n\n[Cut off: the result is ${text.length} characters and only the first ${MAX_RESULT_CHARS} are shown, so the JSON above is incomplete. ${hint}]`
@@ -138,10 +138,6 @@ export function requireNonEmptyString(value: unknown, name: string): string {
     const normalized = requireString(value, name).trim()
     if (!normalized) throw new Error(`${name} cannot be empty.`)
     return normalized
-}
-
-export function optionalString(args: ToolArgs, key: string): string | undefined {
-    return has(args, key) ? requireString(args[key], key) : undefined
 }
 
 export function requireOneOf<T extends string>(value: unknown, name: string, allowed: readonly T[]): T {
@@ -228,7 +224,7 @@ export async function resolveArtifactFile(context: OnwToolContext, raw: string, 
 }
 
 /** A path under artifacts/ that does not need to exist yet. Creates its parent directory. */
-export async function resolveArtifactOutputPath(context: OnwToolContext, raw: string, field: string) {
+async function resolveArtifactOutputPath(context: OnwToolContext, raw: string, field: string) {
     const resolved = path.resolve(context.cwd, raw)
     const root = await getArtifactsRoot(context)
     // Check the path as written before creating anything, then again after resolving links.

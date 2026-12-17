@@ -21,35 +21,6 @@ interface RouteParams {
     params: Promise<{ id: string }>
 }
 
-export async function GET(request: NextRequest, { params }: RouteParams) {
-    try {
-        const user = await getCurrentUser(request)
-        if (!user) {
-            return NextResponse.json({ detail: 'Not authenticated' }, { status: 401 })
-        }
-        if (!('prompt' in (prisma as unknown as Record<string, unknown>))) {
-            return NextResponse.json(
-                { detail: 'Prisma client is out of date. Run `prisma generate`.' },
-                { status: 500 }
-            )
-        }
-
-        const { id } = await params
-        const prompt = await prisma.prompt.findFirst({
-            where: { id, ownerId: user.userId },
-        })
-
-        if (!prompt) {
-            return NextResponse.json({ detail: 'Prompt not found' }, { status: 404 })
-        }
-
-        return NextResponse.json({ prompt: toPromptDto(prompt) })
-    } catch (error) {
-        console.error('Get prompt error:', error)
-        return NextResponse.json({ detail: getPromptApiErrorDetail(error) }, { status: 500 })
-    }
-}
-
 export async function PUT(request: NextRequest, { params }: RouteParams) {
     try {
         const user = await getCurrentUser(request)

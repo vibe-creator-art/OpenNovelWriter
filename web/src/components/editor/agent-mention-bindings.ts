@@ -5,7 +5,7 @@
  * added before it), so a pick is recorded here and wins over looking the name up again at send.
  * A name typed by hand has no record and is still looked up.
  */
-export type MentionBinding = {
+type MentionBinding = {
     /** The text after `@`, as inserted into the composer. */
     name: string
     /** The reference the message token carries, e.g. `chapter:<id>`, `term:<id>`, `act:3`. */

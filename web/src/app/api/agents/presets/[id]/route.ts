@@ -9,21 +9,6 @@ interface RouteParams {
     params: Promise<{ id: string }>
 }
 
-export async function GET(request: NextRequest, { params }: RouteParams) {
-    const user = await getCurrentUser(request)
-    if (!user) {
-        return NextResponse.json({ detail: 'Not authenticated' }, { status: 401 })
-    }
-
-    const { id } = await params
-    const entry = loadBuiltinAgentPresetRegistryEntry(id)
-    if (!entry) {
-        return NextResponse.json({ detail: 'Preset not found.' }, { status: 404 })
-    }
-
-    return NextResponse.json({ preset: entry.preset })
-}
-
 export async function PUT(request: NextRequest, { params }: RouteParams) {
     try {
         const user = await getCurrentUser(request)

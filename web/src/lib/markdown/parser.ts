@@ -144,7 +144,7 @@ export function decodeEntities(text: string) {
     })
 }
 
-export type LinkTarget =
+type LinkTarget =
     | { kind: 'web'; href: string }
     | { kind: 'mail'; href: string }
     | { kind: 'nav'; scope: 'chapter' | 'act'; id: string }

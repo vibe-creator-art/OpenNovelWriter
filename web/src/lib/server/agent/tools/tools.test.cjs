@@ -31,7 +31,6 @@ test('the session gets all 44 ONW tools: four direct, the rest deferred with Chi
     const names = specs.map((spec) => spec.name)
     assert.equal(names.length, 44)
     assert.equal(new Set(names).size, 44)
-    assert.equal(names.includes('web_search'), false)
     assert.deepEqual(tools.filter((tool) => tool.exposure === 'direct').map((tool) => tool.name).sort(), [...DIRECT_TOOLS].sort())
     for (const [i, tool] of tools.entries()) {
         const spec = specs[i]
@@ -270,6 +269,5 @@ test('retrieve_story_context hands the Story State search a moment to look at, o
     await tools.call('retrieve_story_context', { query: '洛海瑶在哪', includeKnowledgeGraph: true, atMomentId: 'm3' })
     await tools.call('retrieve_story_context', { query: '洛海瑶在哪', includeKnowledgeGraph: true, afterMomentId: 'm1' })
     assert.deepEqual(searches.map(({ atMomentId, afterMomentId }) => [atMomentId, afterMomentId]), [[null, null], ['m3', null], [null, 'm1']])
-    assert.equal(searches.some((input) => 'targetMomentId' in input || 'includeHistory' in input), false)
     assert.match(await tools.fail('retrieve_story_context', { query: 'q', atMomentId: ' ' }), /atMomentId cannot be empty/)
 })

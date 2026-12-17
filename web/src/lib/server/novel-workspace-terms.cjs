@@ -215,7 +215,6 @@ module.exports = {
     DEFAULT_TERM_CATEGORY_IDS,
     normalizeTermTitleKey,
     getTermStateEntries,
-    getNovelWorkspaceTermFileName,
     assignUniqueTermFileNames,
     getTermCategoryLabel,
     getCustomCategories,

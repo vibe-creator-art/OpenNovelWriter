@@ -69,7 +69,7 @@ export const MAX_LOOK_MECHANICS = 6000
 export const cleanText = (value) => String(value ?? '').replace(/\s+/g, ' ').trim()
 export const withoutFinalStop = (value) => value.replace(/[.。]+$/, '')
 export const frameName = (index) => `${String(index).padStart(2, '0')}.png`
-export const linkLabel = (text) => text.replace(/[[\]\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
+const linkLabel = (text) => text.replace(/[[\]\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
 
 export async function writeJson(file, value) {
     await fs.mkdir(path.dirname(file), { recursive: true })

@@ -51,5 +51,3 @@ export function createChapterUnsavedText(storedContent: string) {
         },
     }
 }
-
-export type ChapterUnsavedText = ReturnType<typeof createChapterUnsavedText>

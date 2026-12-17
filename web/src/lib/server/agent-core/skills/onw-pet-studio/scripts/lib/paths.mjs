@@ -12,7 +12,7 @@ export class CliError extends Error {}
 
 const ARTIFACTS = 'artifacts'
 
-export function isInside(root, target) {
+function isInside(root, target) {
     const relative = path.relative(root, target)
     return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative)
 }

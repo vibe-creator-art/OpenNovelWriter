@@ -34,7 +34,7 @@ const SECTION_BREAK_PARAGRAPH = `\n\n${SECTION_BREAK_TEXT}\n\n`
 // What a section break at the very start leaves in front of it.
 const LEADING_SECTION_BREAK_GAP = /^\s*\n(?=\* \* \*)/
 
-export type HtmlToTextOptions = {
+type HtmlToTextOptions = {
     paragraphSeparator?: '\n' | '\n\n'
 }
 

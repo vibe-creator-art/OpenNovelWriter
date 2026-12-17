@@ -4,7 +4,7 @@
 // left out, with the blank line the empty brand line leaves in the base prompt.
 // Every request also passes background: transparent; the prompt wording alone does not set it.
 
-export const STATE_PROMPTS = {
+const STATE_PROMPTS = {
     idle: 'Calm low-distraction resting loop: subtle breathing, tiny blink, slight head/body bob, and only quiet persona-preserving motion.',
     'running-right': 'Dragging-right loop: show directional movement to the right through body and limb poses only.',
     'running-left': 'Dragging-left loop: show directional movement to the left through body and limb poses only.',
@@ -16,7 +16,7 @@ export const STATE_PROMPTS = {
     review: 'Ready-review loop: focused inspection of completed output with lean, blink, narrowed eyes, head tilt, or paw pose.',
 }
 
-export const STATE_REQUIREMENTS = {
+const STATE_REQUIREMENTS = {
     idle: [
         'CRITICAL: idle is the low-distraction baseline state and the first frame is also used as the reduced-motion static pet.',
         'Use only subtle idle motion: gentle breathing, a tiny blink, a slight head or body bob, a very small material sway, or another quiet motion that fits the pet persona.',
@@ -66,7 +66,7 @@ export const STATE_REQUIREMENTS = {
     ],
 }
 
-export const PET_SAFE_STYLE =
+const PET_SAFE_STYLE =
     'Pet-safe sprite: compact full-body mascot, readable in a 192x208 cell, ' +
     'clear silhouette, simple face, stable palette/materials, and crisp edges ' +
     'for alpha-preserving sprite extraction.'
@@ -98,12 +98,12 @@ export const STYLE_PRESETS = {
         'palette, and enough edge clarity for clean extraction.',
 }
 
-export const NATIVE_ALPHA_BACKGROUND = 'a transparent background with real alpha transparency'
-export const NATIVE_ALPHA_BOUNDARY =
+const NATIVE_ALPHA_BACKGROUND = 'a transparent background with real alpha transparency'
+const NATIVE_ALPHA_BOUNDARY =
     'Keep every pixel outside the pet at alpha 0; preserve all foreground colors ' +
     'and genuine translucent sprite edges without a painted backdrop. '
 
-export function styleContract(style, styleNotes) {
+function styleContract(style, styleNotes) {
     const base = `${PET_SAFE_STYLE} Style \`${style}\`: ${STYLE_PRESETS[style]}`
     return styleNotes ? `${base} User style notes: ${styleNotes}.` : base
 }

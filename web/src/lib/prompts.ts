@@ -1,4 +1,4 @@
-export const PROMPT_CATEGORIES = [
+const PROMPT_CATEGORIES = [
     'default',
     'chapter_continuation',
     'component',
@@ -6,10 +6,10 @@ export const PROMPT_CATEGORIES = [
 
 export type PromptCategory = (typeof PROMPT_CATEGORIES)[number]
 
-export const PROMPT_MESSAGE_ROLES = ['system', 'user', 'assistant'] as const
+const PROMPT_MESSAGE_ROLES = ['system', 'user', 'assistant'] as const
 export type PromptMessageRole = (typeof PROMPT_MESSAGE_ROLES)[number]
 
-export const PROMPT_AGENT_CALL_MODES = ['generate_then_agent', 'agent_then_generate'] as const
+const PROMPT_AGENT_CALL_MODES = ['generate_then_agent', 'agent_then_generate'] as const
 export type PromptAgentCallMode = (typeof PROMPT_AGENT_CALL_MODES)[number]
 
 export interface PromptMessage {

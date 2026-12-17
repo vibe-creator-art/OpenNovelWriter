@@ -1,9 +1,9 @@
 import type { IconName } from 'lucide-react/dynamic.mjs'
 
 /** An icon offered for a term category: its Lucide name, then the words that find it, Chinese first. */
-export type TermIcon = { name: IconName; words: string }
+type TermIcon = { name: IconName; words: string }
 
-export type TermIconGroupId = 'people' | 'places' | 'items' | 'powers' | 'nature' | 'other'
+type TermIconGroupId = 'people' | 'places' | 'items' | 'powers' | 'nature' | 'other'
 
 const icon = (name: IconName, words: string): TermIcon => ({ name, words })
 

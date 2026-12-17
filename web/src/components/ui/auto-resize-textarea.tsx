@@ -5,12 +5,10 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { Textarea } from "@/components/ui/textarea"
 
-type AutoResizeTextareaProps = React.ComponentProps<typeof Textarea> & {
-  autoResize?: boolean
-}
+type AutoResizeTextareaProps = React.ComponentProps<typeof Textarea>
 
 const AutoResizeTextarea = React.forwardRef<HTMLTextAreaElement, AutoResizeTextareaProps>(
-  ({ autoResize = true, className, onChange, value, ...props }, forwardedRef) => {
+  ({ className, onChange, value, ...props }, forwardedRef) => {
     const innerRef = React.useRef<HTMLTextAreaElement | null>(null)
 
     const setRefs = React.useCallback(
@@ -35,9 +33,8 @@ const AutoResizeTextarea = React.forwardRef<HTMLTextAreaElement, AutoResizeTexta
     }, [])
 
     React.useLayoutEffect(() => {
-      if (!autoResize) return
       resizeTextarea()
-    }, [autoResize, resizeTextarea, value])
+    }, [resizeTextarea, value])
 
     return (
       <Textarea
@@ -45,7 +42,7 @@ const AutoResizeTextarea = React.forwardRef<HTMLTextAreaElement, AutoResizeTexta
         value={value}
         onChange={(e) => {
           onChange?.(e)
-          if (autoResize) resizeTextarea()
+          resizeTextarea()
         }}
         className={cn("overflow-hidden resize-none", className)}
         {...props}

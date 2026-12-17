@@ -6,7 +6,7 @@ export const SKILL_CATEGORIES = [
 
 export type SkillCategory = (typeof SKILL_CATEGORIES)[number]
 
-export const RESERVED_SKILL_SLASH_COMMANDS = ['compact'] as const
+const RESERVED_SKILL_SLASH_COMMANDS = ['compact'] as const
 
 /** Built-in agent skills that stay off until the user turns them on (Skills page, stored per user). */
 export const OPTIONAL_BUILTIN_SKILLS = ['edit-prompts', 'edit-skills', 'onw-pet-studio'] as const
@@ -38,7 +38,7 @@ export function isOptionalBuiltinSkill(value: unknown): value is OptionalBuiltin
     return typeof value === 'string' && (OPTIONAL_BUILTIN_SKILLS as readonly string[]).includes(value)
 }
 
-export function isSkillCategory(value: unknown): value is SkillCategory {
+function isSkillCategory(value: unknown): value is SkillCategory {
     return typeof value === 'string' && (SKILL_CATEGORIES as readonly string[]).includes(value)
 }
 
@@ -46,7 +46,7 @@ export function normalizeSkillCategory(value: unknown): SkillCategory | null {
     return isSkillCategory(value) ? value : null
 }
 
-export function getSkillCategoryForSession(sessionCategory: unknown): SkillCategory | null {
+function getSkillCategoryForSession(sessionCategory: unknown): SkillCategory | null {
     switch (sessionCategory) {
         case 'general': return 'ai_chat'
         case 'chapter_continuation': return 'chapter_continuation'

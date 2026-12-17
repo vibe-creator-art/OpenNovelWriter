@@ -34,7 +34,7 @@ export interface MaterialReaderTarget {
     ordinalInPage: number
 }
 
-export interface MaterialReaderProps {
+interface MaterialReaderProps {
     materialId: string
     novelId: string
     /**

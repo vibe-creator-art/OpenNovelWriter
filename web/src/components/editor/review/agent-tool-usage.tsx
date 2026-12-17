@@ -20,7 +20,7 @@ import {
 
 /* ---------- Tool groups ---------- */
 
-export type ToolGroupId = 'manuscript' | 'read' | 'setting' | 'web' | 'image' | 'system' | 'other'
+type ToolGroupId = 'manuscript' | 'read' | 'setting' | 'web' | 'image' | 'system' | 'other'
 
 const GROUP_ORDER: ToolGroupId[] = ['manuscript', 'read', 'setting', 'web', 'image', 'system', 'other']
 
@@ -58,7 +58,7 @@ const GROUP_COLOR: Record<ToolGroupId, string> = {
 /** The neutral fill is barely there on its own; an outline keeps "other" bars visible. */
 const NEUTRAL_OUTLINE = 'inset 0 0 0 1px color-mix(in srgb, var(--muted-foreground) 45%, transparent)'
 
-export function toolGroupOf(toolName: string): ToolGroupId {
+function toolGroupOf(toolName: string): ToolGroupId {
     if (!Object.hasOwn(AGENT_TOOL_KINDS, toolName)) return 'other'
     return GROUP_BY_KIND[AGENT_TOOL_KINDS[toolName as keyof typeof AGENT_TOOL_KINDS]]
 }

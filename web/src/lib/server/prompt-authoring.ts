@@ -55,14 +55,14 @@ type PlannedOperation =
     | { action: 'update'; id: string; expectedUpdatedAt: string; set: Partial<WritablePrompt>; prompt: WritablePrompt }
     | { action: 'delete'; id: string; expectedUpdatedAt: string; name: string; category: string }
 
-export type PromptChangePlan = {
+type PromptChangePlan = {
     creates: Array<{ tempId: string; name: string; category: PromptCategory }>
     updates: Array<{ id: string; name: string; previousName: string; category: PromptCategory }>
     deletes: Array<{ id: string; name: string; category: string }>
     warnings: string[]
 }
 
-export type PromptChangeResult =
+type PromptChangeResult =
     | { ok: true; mode: 'validate'; plan: PromptChangePlan }
     | { ok: true; mode: 'apply'; plan: PromptChangePlan; prompts: ReturnType<typeof toPromptDto>[] }
     | { ok: false; status: number; detail: string; errors: string[]; warnings: string[] }

@@ -13,14 +13,14 @@ export type QueuedAgentMessage = {
 }
 
 /** The Agent store's queue maps, which outlive a reload. */
-export type AgentQueueState = {
+type AgentQueueState = {
     queuedMessagesBySession: Record<string, QueuedAgentMessage[]>
     queueingEnabledBySession: Record<string, boolean>
     queuePausedBySession: Record<string, boolean>
     queuePauseReasonBySession: Record<string, string>
 }
 
-export type AgentQueueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+type AgentQueueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 type StoredAgentQueue = {
     version: 1

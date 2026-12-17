@@ -211,7 +211,7 @@ export const DEFAULT_AGENT_CHAT_MODEL = { modelId: 'gpt-6.3-astra', thinkingLeve
  * catalog order is no preference: Google's list starts with deep-research models and
  * gemini-2.5-flash, which is closed to new users. Types not listed use their first model.
  */
-export const AGENT_FALLBACK_MODEL_IDS: Partial<Record<AgentBuiltinConnectionType, string>> = {
+const AGENT_FALLBACK_MODEL_IDS: Partial<Record<AgentBuiltinConnectionType, string>> = {
     chatgpt: DEFAULT_AGENT_CHAT_MODEL.modelId,
     openai: DEFAULT_AGENT_CHAT_MODEL.modelId,
     google: 'gemini-3.5-flash',

@@ -1,8 +1,7 @@
 import type { PrismaClient } from '@/generated/prisma/client'
 import { hashRetrievalText } from '@/lib/server/chapter-retrieval-index'
 
-export const STORY_RETRIEVAL_SOURCE_KINDS = ['ENTITY', 'FACT', 'EPISODE'] as const
-export type StoryRetrievalSourceKind = (typeof STORY_RETRIEVAL_SOURCE_KINDS)[number]
+export type StoryRetrievalSourceKind = 'ENTITY' | 'FACT' | 'EPISODE'
 
 type StoryRetrievalDocument = {
     sourceKind: StoryRetrievalSourceKind

@@ -110,14 +110,12 @@ function normalizeKey(value: string) {
 function makeUniqueInputName(params: {
     baseName: string
     inputs: PromptInputDefinition[]
-    excludeId?: string | null
 }) {
     const baseName = params.baseName.trim()
     if (!baseName) return ''
 
     const used = new Set(
         params.inputs
-            .filter((input) => input.id !== params.excludeId)
             .map((input) => normalizeKey(input.name))
             .filter(Boolean)
     )
@@ -315,7 +313,6 @@ export type InputsEditorProps = {
     allPrompts?: Prompt[]
     novelId?: string
     chapters?: Chapter[]
-    acts?: { number: number; title: string | null; summary?: string | null; labelIds?: string[] }[]
     continuationPanelId?: string | null
     previewStateStorageKey?: string | null
     persistedPreviewState?: PersistedInputsEditorPreviewState | null
@@ -323,12 +320,12 @@ export type InputsEditorProps = {
     onNavigateToPromptAdvanced?: ((params: { promptId: string; inputId?: string }) => void) | null
 }
 
-export type InputsEditorValue =
+type InputsEditorValue =
     | { kind: 'custom'; dropdownOptionIds: string[]; text: string }
     | { kind: 'content_selection'; selections: ContentSelectionPreviewState['selections'] }
     | { kind: 'checkbox'; checked: boolean }
 
-export type InputsEditorValueMap = Record<string, InputsEditorValue>
+type InputsEditorValueMap = Record<string, InputsEditorValue>
 
 export function useInputsEditorModel({
     inputDefinitions: value,
@@ -341,7 +338,6 @@ export function useInputsEditorModel({
     allPrompts,
     novelId,
     chapters,
-    acts,
     continuationPanelId,
     previewStateStorageKey,
     persistedPreviewState,
@@ -714,8 +710,8 @@ export function useInputsEditorModel({
     const chapterTitleSeparator = useMemo(() => getChapterTitleSeparator(t), [t])
 
     const ensureSnippetsLoaded = useCallback(
-        ({ resetQuery = false }: { resetQuery?: boolean } = {}) => {
-            if (resetQuery) setSnippetPickerQuery('')
+        () => {
+            setSnippetPickerQuery('')
 
             if (!novelId) {
                 snippetPickerNovelIdRef.current = null
@@ -756,9 +752,7 @@ export function useInputsEditorModel({
     )
 
     const ensureLabelsLoaded = useCallback(
-        ({ resetQuery = false }: { resetQuery?: boolean } = {}) => {
-            if (resetQuery) setLabelPickerQuery('')
-
+        () => {
             if (!novelId) {
                 labelPickerNovelIdRef.current = null
                 setLabelPickerLabels([])
@@ -798,9 +792,7 @@ export function useInputsEditorModel({
     )
 
     const ensureOutlinesLoaded = useCallback(
-        ({ resetQuery = false }: { resetQuery?: boolean } = {}) => {
-            if (resetQuery) setOutlinePickerQuery('')
-
+        () => {
             if (!novelId) {
                 outlinePickerNovelIdRef.current = null
                 setOutlinePickerOutlines([])
@@ -1571,11 +1563,9 @@ export function useInputsEditorModel({
     }, [chapterOutlineSummaryById, outlineContentById])
 
     const sortedActs = useMemo(() => {
-        const items = [...(acts ?? [])].sort((a, b) => a.number - b.number)
-        if (items.length > 0) return items
         const numbers = [...new Set(sortedChapters.map((c) => c.actNumber))].sort((a, b) => a - b)
         return numbers.map((number) => ({ number, title: null as string | null }))
-    }, [acts, sortedChapters])
+    }, [sortedChapters])
 
     const effectiveActsForOutline = useMemo(() => {
         const map = new Map<number, { number: number; title: string | null; summary: string | null; labelIds: string[] }>()
@@ -1590,18 +1580,8 @@ export function useInputsEditorModel({
             })
         })
 
-        ;(acts ?? []).forEach((act) => {
-            const existing = map.get(act.number)
-            map.set(act.number, {
-                number: act.number,
-                title: act.title ?? existing?.title ?? null,
-                summary: act.summary ?? existing?.summary ?? null,
-                labelIds: act.labelIds ?? existing?.labelIds ?? [],
-            })
-        })
-
         return [...map.values()].sort((left, right) => left.number - right.number)
-    }, [acts, novelActs, novelId])
+    }, [novelActs, novelId])
 
     const previewNovelOutline = useMemo(
         () =>
@@ -2004,7 +1984,6 @@ export function useInputsEditorModel({
     }, [customAllowMultiple, customInput, dropdownOptions.length])
 
     return {
-        acts,
         allowedSettingsOpen,
         allowedSettingsOpenByInputId,
         calledInputNames,

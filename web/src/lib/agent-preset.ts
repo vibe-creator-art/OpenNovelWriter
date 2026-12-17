@@ -3,9 +3,9 @@ export const AGENT_PRESET_VERSION = 1 as const
 
 const AGENT_PRESET_KEY_RE = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/
 
-export type AgentPresetKey = string
+type AgentPresetKey = string
 
-export interface AgentPresetMetadataV1 {
+interface AgentPresetMetadataV1 {
     presetId: AgentPresetKey
     name: string
     description: string | null

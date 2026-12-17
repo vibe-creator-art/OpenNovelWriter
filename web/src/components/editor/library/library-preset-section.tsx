@@ -16,7 +16,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { LibraryNotice, LibrarySection, LibrarySectionEmpty } from '@/components/editor/library/library-frame'
 
-export type LibraryPreset = {
+type LibraryPreset = {
     id: string
     name: string
     description?: string | null

@@ -36,7 +36,7 @@ export type TemplateSourceLocation = {
     component?: string
 }
 
-export type CheckedTemplateSource = {
+type CheckedTemplateSource = {
     location: TemplateSourceLocation
     /** The source with line endings normalised. */
     source: string
@@ -44,12 +44,12 @@ export type CheckedTemplateSource = {
     root: NunjucksNode | null
 }
 
-export type CheckedComponent = CheckedTemplateSource & {
+type CheckedComponent = CheckedTemplateSource & {
     /** The name as first written by an including template, trimmed. */
     name: string
 }
 
-export type PromptTemplateAnalysis = {
+type PromptTemplateAnalysis = {
     errors: PromptTemplateIssue[]
     warnings: PromptTemplateIssue[]
     messages: CheckedTemplateSource[]

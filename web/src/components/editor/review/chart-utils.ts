@@ -111,7 +111,7 @@ export function monotonePath(points: Array<{ x: number; y: number }>) {
     return d
 }
 
-export type AxisLabel = { x: number; text: string; anchor: 'start' | 'middle' | 'end' }
+type AxisLabel = { x: number; text: string; anchor: 'start' | 'middle' | 'end' }
 
 /**
  * Lays labels along a horizontal axis between `left` and `right`. Labels at the edges are anchored
@@ -202,7 +202,7 @@ export function listDateKeys(fromKey: string, toKey: string) {
     return keys
 }
 
-export type DateBucket = { fromKey: string; toKey: string }
+type DateBucket = { fromKey: string; toKey: string }
 
 const BUCKET_SIZES = [1, 7, 14, 30, 91, 182, 365]
 

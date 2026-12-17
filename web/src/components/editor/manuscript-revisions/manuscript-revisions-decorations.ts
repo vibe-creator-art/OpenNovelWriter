@@ -28,14 +28,14 @@ export type RevisionActions = {
     toggleOriginal: (view: EditorView, id: string) => void
 }
 
-export type RevisionDisplay = {
+type RevisionDisplay = {
     labels: ManuscriptRevisionLabels
     /** Edits whose old text is shown. */
     originals: ReadonlySet<string>
 }
 
 /** Positions are relative to the start of the block's content. */
-export type WordMarks =
+type WordMarks =
     | { kind: 'words'; added: Array<{ from: number; to: number }>; removed: Array<{ at: number; text: string }> }
     /** The words are the same: only bold, italic and the like changed. */
     | { kind: 'restyled' }
@@ -48,7 +48,7 @@ const WORD = /[\p{L}\p{N}]/u
  * The text of a textblock and where each of its characters sits, relative to the start of its
  * content. A hard break, like any inline node that is not text, is one line break.
  */
-export function inlineText(block: ProseMirrorNode): { text: string; at: number[] } {
+function inlineText(block: ProseMirrorNode): { text: string; at: number[] } {
     let text = ''
     const at: number[] = []
     block.forEach((child, offset) => {

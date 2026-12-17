@@ -1,0 +1,64 @@
+diff --git a/web/src/app/editor/[novelId]/page.tsx b/web/src/app/editor/[novelId]/page.tsx
+index 63da0ef066428befb53dbac53690ac3d6d3f77d7..e245601be735ad0b864fd1de4668aeed92530745 100644
+--- a/web/src/app/editor/[novelId]/page.tsx
++++ b/web/src/app/editor/[novelId]/page.tsx
+@@ -70,6 +70,7 @@ import {
+     Bot,
+     Orbit,
+ } from 'lucide-react'
++import { WriteBackground } from '@/plugins/write-background/background'
+ 
+ // View filter enum
+ type ViewFilter = 'everything' | 'act' | 'chapter'
+@@ -1665,9 +1666,10 @@ export default function EditorPage({ params }: EditorPageProps) {
+                     )}
+                     {/* The scroll area, and the scrollbar marks and review bar positioned over it. */}
+                     <div className="relative flex-1 min-h-0 overflow-hidden">
++                    <WriteBackground active={activeTab === 'write'} />
+ 		                    <main
+ 		                        ref={editorScrollRef}
+-		                        className="absolute inset-0 overflow-auto bg-background onw-editor-scrollbar"
++		                        className="absolute inset-0 overflow-auto onw-editor-scrollbar"
+ 		                    >
+ 		                        <div ref={editorScrollContentRef} className={cn('min-h-full', isLibraryTab && 'h-full')}>
+ 	                            {/* Menu View - Drag and drop reordering */}
+diff --git a/web/src/components/editor/terms/term-entry-gallery-tab.tsx b/web/src/components/editor/terms/term-entry-gallery-tab.tsx
+index 23a30c2b053807ef4cd64ea6ce146cac55f378c0..22c34f66905f8d53ed923927324ee50ceff5cc82 100644
+--- a/web/src/components/editor/terms/term-entry-gallery-tab.tsx
++++ b/web/src/components/editor/terms/term-entry-gallery-tab.tsx
+@@ -9,6 +9,7 @@ import { UserImage } from '@/components/image/user-image'
+ import { uploadApi } from '@/lib/api'
+ import { createId } from '@/components/editor/terms/utils'
+ import type { TermEntry } from '@/components/editor/terms/types'
++import { SetWriteBackgroundButton } from '@/plugins/write-background/controls'
+ 
+ /**
+  * Gallery tab of the term panel: a grid of images attached to the entry
+@@ -112,6 +113,7 @@ export function TermEntryGalleryTab({
+                                 <CircleUserRound className="mr-2 h-4 w-4" />
+                                 {t('setAvatar')}
+                             </Button>
++                            <SetWriteBackgroundButton url={viewerUrl} onDone={() => setViewerUrl(null)} />
+                             <Button
+                                 type="button"
+                                 variant="outline"
+diff --git a/web/src/components/editor/write-format-menu.tsx b/web/src/components/editor/write-format-menu.tsx
+index 91961bfe3984e101f795acaa2a8f73b35fe243e4..d3901b89b619fe5bc7afcac0642a170f09cce12e 100644
+--- a/web/src/components/editor/write-format-menu.tsx
++++ b/web/src/components/editor/write-format-menu.tsx
+@@ -22,6 +22,7 @@ import {
+     type WriteTextIndent,
+     type WriteTextSize,
+ } from './write-format-store'
++import { WriteBackgroundSettings } from '@/plugins/write-background/controls'
+ 
+ function FormatTileButton({
+     selected,
+@@ -514,6 +515,7 @@ export function WriteFormatMenu() {
+                                     />
+                                 ))}
+                             </div>
++                            <WriteBackgroundSettings />
+                         </div>
+                     )}
+ 

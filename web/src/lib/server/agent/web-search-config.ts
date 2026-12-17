@@ -14,7 +14,7 @@ import path from 'node:path'
 export const CHATGPT_SEARCH_PROVIDER_ID = 'openai-codex'
 
 /** Server-wide DeepSeek key for search. Not DEEPSEEK_API_KEY: Pi's deepseek provider would pick that up too. */
-export const DEEPSEEK_SEARCH_KEY_ENV = 'ONW_DEEPSEEK_SEARCH_KEY'
+const DEEPSEEK_SEARCH_KEY_ENV = 'ONW_DEEPSEEK_SEARCH_KEY'
 
 /**
  * The settings V5 verified, without anything that opens pages or browsers on the server, clones

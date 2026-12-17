@@ -24,11 +24,11 @@ export class DuplicatePetError extends Error {}
 export class BuiltInPetError extends Error {}
 export class InvalidPetPackageError extends Error {}
 
-export function getPetsRoot() {
+function getPetsRoot() {
     return path.join(getOpenNovelWriterDataDir(), 'pets')
 }
 
-export function getUserPetsRoot(ownerId: string) {
+function getUserPetsRoot(ownerId: string) {
     return path.join(getPetsRoot(), ownerId)
 }
 

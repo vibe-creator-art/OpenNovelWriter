@@ -13,7 +13,7 @@ import { alphaComposite, filled, resizeLanczos } from './raster.mjs'
 import { atlasCell } from './register.mjs'
 
 /** [axis, first label, first direction, second label, second direction]. */
-export const AXIS_PAIRS = [
+const AXIS_PAIRS = [
     ['horizontal', '022.5', 'screen-right', '337.5', 'screen-left'],
     ['horizontal', '045', 'screen-right', '315', 'screen-left'],
     ['horizontal', '067.5', 'screen-right', '292.5', 'screen-left'],
@@ -30,7 +30,7 @@ export const AXIS_PAIRS = [
     ['vertical', '292.5', 'up', '247.5', 'down'],
 ]
 
-export const BLIND_DIRECTIONS = ['screen-left', 'screen-right', 'up', 'down', 'ambiguous']
+const BLIND_DIRECTIONS = ['screen-left', 'screen-right', 'up', 'down', 'ambiguous']
 export const ANSWER_KEY_INSTRUCTIONS = 'Do not provide this answer key to the blind visual QA reviewer.'
 
 const N = 624
@@ -131,7 +131,7 @@ export class PythonRandom {
 }
 
 /** Upstream's seed: the first eight bytes, big-endian, of the SHA-256 of the RGBA pixels. */
-export function blindSeed(atlas) {
+function blindSeed(atlas) {
     return BigInt(`0x${createHash('sha256').update(atlas.data).digest('hex').slice(0, 16)}`)
 }
 

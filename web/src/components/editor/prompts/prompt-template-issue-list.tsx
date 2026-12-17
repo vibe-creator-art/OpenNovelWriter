@@ -40,7 +40,7 @@ export function formatPromptEntryNames(names: string[], t: PromptTranslateFn, lo
 }
 
 /** An issue found in a component through the entries that use it, led by those entries and the line. */
-export function formatPromptIssueInEntries(issue: PromptIssueInEntries, t: PromptTranslateFn, locale: string) {
+function formatPromptIssueInEntries(issue: PromptIssueInEntries, t: PromptTranslateFn, locale: string) {
     const entries = formatPromptEntryNames(issue.entries, t, locale)
     const place = issue.line !== undefined
         ? t('templateIssues.place.inEntriesLine', { entries, line: issue.line })

@@ -7,6 +7,9 @@ BUILD_MARKER="$WEB_DIR/.next/.open-novel-writer-build-commit"
 DEPENDENCY_MARKER="$WEB_DIR/node_modules/.open-novel-writer-dependency-state"
 DATABASE_MARKER="$WEB_DIR/node_modules/.open-novel-writer-database-state"
 PORT_VALUE="${PORT:-3000}"
+# `launcher.sh plugins` opens the plugin page before starting, `launcher.sh plugins <list>` starts a saved list.
+USE_PLUGINS=0
+PLUGIN_LIST=''
 
 info() {
     printf '\n==> %s\n' "$1"
@@ -53,6 +56,16 @@ confirm_update() {
         *) return 1 ;;
     esac
 }
+
+case "${1:-}" in
+    '') ;;
+    plugins)
+        USE_PLUGINS=1
+        PLUGIN_LIST="${2:-}"
+        (( $# <= 2 )) || fail 'Put quotes around a plugin list name that contains spaces.'
+        ;;
+    *) fail "Unknown option: $1. Use no option for the native start, or \"plugins\" to start with plugins." ;;
+esac
 
 require_node
 [[ -d "$WEB_DIR" ]] || fail "Missing web directory: $WEB_DIR"
@@ -177,7 +190,7 @@ if (( NEEDS_DATABASE )); then
     # Story State facts get categories, every fact is exported as Markdown with the predicate it had.
     # One-time migrations for updates from older versions: after March 2027, remove this step, the finish step
     # below, web/scripts/data-migration.cjs with the scripts it runs (export-ai-chats.cjs and
-    # export-story-fact-predicates.cjs included) and their tests, and the README notes on them.
+    # export-story-fact-predicates.cjs included) and their tests.
     run_in_web node scripts/data-migration.cjs backup || fail 'Could not back up the database before migrating. Nothing was changed.'
 
     info 'Applying database migrations...'
@@ -200,6 +213,12 @@ fi
 # template syntax, listing the ones left for their owners, then installed copies of the Story State repair preset
 # given its new name); does nothing once done. One-time, like the backup step above: remove after March 2027.
 run_in_web node scripts/data-migration.cjs finish || fail 'The data migration failed. A backup made before migrating is in backup/.'
+
+# With plugins, a copy of the source is built and started instead of web/.
+if (( USE_PLUGINS )); then
+    cd "$WEB_DIR" || exit 1
+    exec node scripts/plugins/launch.mjs "$PACKAGE_MANAGER" "$PLUGIN_LIST"
+fi
 
 NEEDS_BUILD=0
 if (( NEEDS_INSTALL || NEEDS_DATABASE || WORKTREE_DIRTY )) || [[ ! -f "$WEB_DIR/.next/BUILD_ID" ]]; then

@@ -80,7 +80,7 @@ const MarkdownBlock = memo(
     (previous, next) => previous.options === next.options && previous.token.type === next.token.type && previous.token.raw === next.token.raw
 )
 
-export type MarkdownBlocksProps = Pick<MarkdownRenderOptions, 'renderAnnotationRef' | 'renderLlmRef' | 'renderModelRef'> & {
+type MarkdownBlocksProps = Pick<MarkdownRenderOptions, 'renderAnnotationRef' | 'renderLlmRef' | 'renderModelRef'> & {
     content: string | null | undefined
     /** The text is still arriving: close marks left open and hold back half-written tables and links. */
     streaming?: boolean
@@ -108,7 +108,7 @@ export function useWebReferences(content: string): WebReference[] {
     return useMemo(() => JSON.parse(serialized) as WebReference[], [serialized])
 }
 
-export type MarkdownProps = Omit<MarkdownBlocksProps, 'references'> & {
+type MarkdownProps = Omit<MarkdownBlocksProps, 'references'> & {
     id?: string
     className?: string
     children?: ReactNode

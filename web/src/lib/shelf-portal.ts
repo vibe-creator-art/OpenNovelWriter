@@ -14,7 +14,7 @@ import { create } from 'zustand'
  */
 export type PassageDirection = 'in' | 'out'
 
-export interface ShelfPassage {
+interface ShelfPassage {
     direction: PassageDirection
     /** The account is signed out once the bookshelf is left behind. */
     signOut: boolean

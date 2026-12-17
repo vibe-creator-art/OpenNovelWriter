@@ -28,6 +28,10 @@ const child = spawn(process.execPath, [nextBin, command, ...args], {
   },
 })
 
+// Whoever stops this process by its id means Next.js, which would go on running and keep the port. Ctrl+C reaches
+// both by itself.
+for (const signal of ['SIGTERM', 'SIGHUP']) process.once(signal, () => child.kill(signal))
+
 let suppressNextTraceLine = false
 
 const shouldSuppressLine = (line) => {

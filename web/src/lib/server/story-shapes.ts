@@ -9,7 +9,7 @@ type MomentRef = { id: string; label: string } | null | undefined
  * A fact's sources as far as these shapes need them. `syncStatus` is there when the episode was read with
  * its chapter's summary (attachEpisodeSyncStatus); without it no fact counts as stale.
  */
-export type StoryFactEvidenceRecord = {
+type StoryFactEvidenceRecord = {
     episode: { id: string; inactiveAt: Date | string | null; syncStatus?: StoryEpisodeSyncStatus }
 }
 

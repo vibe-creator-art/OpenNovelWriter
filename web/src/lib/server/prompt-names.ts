@@ -1,16 +1,13 @@
 import { prisma } from '@/lib/db'
-import { normalizePromptCategory } from '@/lib/prompts'
 
 function toNameKey(name: string) {
     return name.trim().toLowerCase()
 }
 
-export async function loadPromptNameKeys(params: { ownerId: string; category?: string; excludeId?: string }) {
-    const normalizedCategory = params.category ? normalizePromptCategory(params.category) : null
+export async function loadPromptNameKeys(params: { ownerId: string; excludeId?: string }) {
     const records = await prisma.prompt.findMany({
         where: {
             ownerId: params.ownerId,
-            ...(normalizedCategory ? { category: normalizedCategory } : {}),
             ...(params.excludeId ? { id: { not: params.excludeId } } : {}),
         },
         select: { name: true },
@@ -35,10 +32,6 @@ export function getNextAvailableNumberedPromptName(baseName: string, existingKey
     }
 
     return `${base} ${Date.now()}`
-}
-
-export function promptNameKeyEquals(a: string, b: string) {
-    return toNameKey(a) === toNameKey(b)
 }
 
 export function toPromptNameKey(name: string) {

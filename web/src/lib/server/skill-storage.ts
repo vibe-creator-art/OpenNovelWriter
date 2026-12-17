@@ -24,7 +24,7 @@ type ParsedSkillDocument = {
 export const ONW_SKILL_SCHEMA = 'open-novel-writer/skill' as const
 export const ONW_SKILL_VERSION = 1 as const
 
-export type SkillOnwMetadata = {
+type SkillOnwMetadata = {
     schema: typeof ONW_SKILL_SCHEMA
     version: typeof ONW_SKILL_VERSION
     category: SkillCategory
@@ -32,7 +32,7 @@ export type SkillOnwMetadata = {
 
 type SkillPresetOrigin = { presetId: string; revision: number }
 
-export type SkillRecord = {
+type SkillRecord = {
     id: string
     name: string
     description: string | null
@@ -69,9 +69,9 @@ const MAX_TEXT_PREVIEW_BYTES = 2 * 1024 * 1024
 export class SkillNotFoundError extends Error {}
 export class DuplicateSkillNameError extends Error {}
 export class ReservedSkillNameError extends Error {}
-export class InvalidSkillDirectoryError extends Error {}
+class InvalidSkillDirectoryError extends Error {}
 
-export type SkillFileTreeNode = {
+type SkillFileTreeNode = {
     name: string
     path: string
     type: 'directory' | 'file'
@@ -80,7 +80,7 @@ export type SkillFileTreeNode = {
     children?: SkillFileTreeNode[]
 }
 
-export function getSkillsRoot() {
+function getSkillsRoot() {
     return path.join(getOpenNovelWriterDataDir(), 'skills')
 }
 
@@ -194,7 +194,7 @@ export function getOwnedSkillDirectory(ownerId: string, skillId: string) {
     return getSkillDirectory(ownerId, normalizeSkillId(skillId))
 }
 
-export async function readSkillDirectoryMetadata(directory: string) {
+async function readSkillDirectoryMetadata(directory: string) {
     const [content, metadataText] = await Promise.all([
         fs.readFile(path.join(directory, SKILL_FILE_NAME), 'utf8'),
         fs.readFile(path.join(directory, ONW_METADATA_FILE_NAME), 'utf8'),

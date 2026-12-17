@@ -24,7 +24,7 @@ function normalizeNameKey(value: string) {
     return value.trim().toLowerCase()
 }
 
-export type BuiltOwnedSkillPreset = {
+type BuiltOwnedSkillPreset = {
     preset: SkillPresetAssetV1
     sourceDirectory: string
 }

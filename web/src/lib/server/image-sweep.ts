@@ -23,7 +23,7 @@ import { UPLOADS_PUBLIC_PREFIX } from '@/lib/server/storage'
 /** Subfolder of the uploads folder that holds trashed orphans. */
 export const UPLOADS_TRASH_DIRNAME = '.trash'
 
-export type SweepResult = {
+type SweepResult = {
     /** Files in the uploads folder when the sweep started. */
     scanned: number
     /** There was work to do, but the sweep refused it and changed nothing on disk. */
@@ -36,7 +36,7 @@ export type SweepResult = {
     purged: number
 }
 
-export type SweepOptions = {
+type SweepOptions = {
     uploadsDir: string
     /** Canonical `/uploads/<filename>` URLs the database references. */
     referenced: ReadonlySet<string>

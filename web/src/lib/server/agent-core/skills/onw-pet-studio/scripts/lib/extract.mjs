@@ -83,7 +83,7 @@ export function componentFrameGroups({ components }, frameCount) {
     return groups
 }
 
-export function groupBounds(group) {
+function groupBounds(group) {
     return group.reduce(
         (bounds, { bbox }) => [
             Math.min(bounds[0], bbox[0]),
@@ -135,7 +135,7 @@ export async function fitToCell(image, geometry) {
 }
 
 /** Shrink a whole viewport (not cropped to its pixels) to fit inside the padded cell, and centre. */
-export async function fitViewportToCell(image, geometry) {
+async function fitViewportToCell(image, geometry) {
     if (!alphaBBox(image)) return blank(geometry.cellWidth, geometry.cellHeight)
     return scaleIntoCell(image, geometry)
 }

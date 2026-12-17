@@ -23,9 +23,9 @@ export type RunModelMessage = {
     content: string
 }
 
-export type ModelRunUsage = { inputTokens: number; outputTokens: number; totalTokens: number }
+type ModelRunUsage = { inputTokens: number; outputTokens: number; totalTokens: number }
 
-export type ModelRunResult = {
+type ModelRunResult = {
     text: string
     reasoningText?: string
     usage?: ModelRunUsage
@@ -34,14 +34,14 @@ export type ModelRunResult = {
 }
 
 /** A model resolved for a run: the user's runtime, Pi's model and the names to show. */
-export type RunnableModel = {
+type RunnableModel = {
     runtime: Pick<ModelRuntime, 'streamSimple'>
     model: Model<Api>
     modelName: string
     connectionName: string
 }
 
-export type ModelRunErrorCode = 'MODEL_NOT_FOUND' | 'MODEL_RUN_FAILED'
+type ModelRunErrorCode = 'MODEL_NOT_FOUND' | 'MODEL_RUN_FAILED'
 
 export class ModelRunError extends Error {
     readonly code: ModelRunErrorCode

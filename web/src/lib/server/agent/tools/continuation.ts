@@ -223,7 +223,7 @@ function extractDraftTaggedSection(rawText: string, tagName: string) {
 }
 
 /** Split a reply into <Content> prose and <Planning> notes; an untagged reply is all prose. */
-export function parseContinuationDraftText(rawText: string) {
+function parseContinuationDraftText(rawText: string) {
     const normalized = rawText.trim()
     const tagged = /<(?:content|planning)>/i.test(normalized)
     return {

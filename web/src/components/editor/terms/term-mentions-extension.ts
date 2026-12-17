@@ -5,9 +5,8 @@ import { EMPTY_TERM_MENTION_MATCHER, getMentionDecoration, toMentionPhraseKey, t
 
 export const termMentionsPluginKey = new PluginKey('termMentions')
 
-export type TermMentionsMeta = {
-    matcher?: TermMentionMatcher | null
-    refresh?: boolean
+type TermMentionsMeta = {
+    matcher: TermMentionMatcher
 }
 
 function buildDecorations(doc: Parameters<typeof DecorationSet.create>[0], matcher: TermMentionMatcher) {
@@ -76,10 +75,10 @@ export const TermMentionsExtension = Extension.create({
                     },
                     apply: (tr, old, _oldState, newState) => {
                         const meta = tr.getMeta(termMentionsPluginKey) as TermMentionsMeta | undefined
-                        const nextMatcher = meta?.matcher ? meta.matcher : meta?.matcher === null ? EMPTY_TERM_MENTION_MATCHER : old.matcher
+                        const nextMatcher = meta?.matcher ?? old.matcher
                         const matcherChanged = nextMatcher !== old.matcher
 
-                        if (tr.docChanged || meta?.refresh || matcherChanged) {
+                        if (tr.docChanged || matcherChanged) {
                             return { matcher: nextMatcher, decorations: buildDecorations(newState.doc, nextMatcher) }
                         }
                         return { matcher: nextMatcher, decorations: old.decorations.map(tr.mapping, tr.doc) }

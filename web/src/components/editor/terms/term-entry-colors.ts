@@ -13,7 +13,7 @@ export const TERM_ENTRY_COLOR_IDS: readonly TermEntryColorId[] = [
     'red',
 ]
 
-export const TERM_ENTRY_COLOR_ID_SET = new Set<string>(TERM_ENTRY_COLOR_IDS)
+const TERM_ENTRY_COLOR_ID_SET = new Set<string>(TERM_ENTRY_COLOR_IDS)
 
 export function coerceTermEntryColorId(raw: unknown): TermEntryColorId | null {
     if (typeof raw !== 'string') return null
@@ -24,7 +24,7 @@ export function getTermEntryColorId(raw: unknown): TermEntryColorId {
     return coerceTermEntryColorId(raw) ?? 'black'
 }
 
-export type TermEntryColorClasses = {
+type TermEntryColorClasses = {
     dot: string
     text: string
     subtleBg: string

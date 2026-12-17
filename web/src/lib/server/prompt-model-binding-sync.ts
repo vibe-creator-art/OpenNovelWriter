@@ -11,16 +11,16 @@ import { modelRefKey, parseModelRefKey, parseModelRefsJson, type ModelRef } from
 import { getConnectionModelIds } from '@/lib/server/agent/connections'
 
 /** prisma, or the client of a transaction. */
-export type BindingDb = Pick<Prisma.TransactionClient, 'agentConnection' | 'aiModelSet' | 'aiModelSetMember' | 'prompt'>
+type BindingDb = Pick<Prisma.TransactionClient, 'agentConnection' | 'aiModelSet' | 'aiModelSetMember' | 'prompt'>
 
-export type PromptModelBindingCatalog = {
+type PromptModelBindingCatalog = {
     /** modelRefKey of every model on the owner's connections, hidden ones included. */
     modelKeys: Set<string>
     /** Each set's members in order, limited to modelKeys. */
     setMembersById: ModelSetMembersById
 }
 
-export type PromptBindingUpdate = { id: string; modelRefsJson: string; modelSetIdsJson: string }
+type PromptBindingUpdate = { id: string; modelRefsJson: string; modelSetIdsJson: string }
 
 function parseStoredIdList(value: string | null | undefined): string[] {
     try {
@@ -106,7 +106,7 @@ export async function applyPromptBindingUpdates(db: BindingDb, updates: readonly
     }
 }
 
-export function catalogAfterRemovingModels(
+function catalogAfterRemovingModels(
     catalog: PromptModelBindingCatalog,
     isRemoved: (ref: ModelRef) => boolean,
 ): PromptModelBindingCatalog {

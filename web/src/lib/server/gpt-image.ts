@@ -82,7 +82,7 @@ type BackendImage = {
     quality: string | null
 }
 
-export type GeneratedImageArtifact = {
+type GeneratedImageArtifact = {
     ok: true
     ref: string
     suggestedLink: string

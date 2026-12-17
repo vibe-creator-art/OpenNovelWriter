@@ -83,13 +83,6 @@ export type TermCategory = {
     id: TermCategoryId
     label: string
     icon: CustomCategoryIcon
-    isCustom: boolean
-}
-
-export type TermCategoryView = {
-    id: TermCategoryId
-    label: string
-    icon: CustomCategoryIcon
 }
 
 export type AnchorRect = {

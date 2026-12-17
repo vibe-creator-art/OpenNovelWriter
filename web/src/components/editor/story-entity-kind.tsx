@@ -76,7 +76,7 @@ export function storyEntityKindColor(kind: string) {
 }
 
 /** The silhouette of an entity's mark: people are seals, places and groups tiles, events diamonds, the rest dots. */
-export type StoryEntityShape = 'seal' | 'tile' | 'diamond' | 'dot'
+type StoryEntityShape = 'seal' | 'tile' | 'diamond' | 'dot'
 
 export function storyEntityShape(kind: string): StoryEntityShape {
     if (kind === 'CHARACTER') return 'seal'
@@ -86,7 +86,7 @@ export function storyEntityShape(kind: string): StoryEntityShape {
 }
 
 /** The character a person's seal carries: the first of the name. */
-export function storyEntityMonogram(name: string) {
+function storyEntityMonogram(name: string) {
     return Array.from(name.trim())[0]?.toLocaleUpperCase() ?? '?'
 }
 

@@ -93,7 +93,7 @@ export function hitAt(windows: SearchWindows, index: number): MaterialSearchHit 
     return null
 }
 
-export type SearchListPart =
+type SearchListPart =
     | { kind: 'hits'; start: number; hits: readonly MaterialSearchHit[] }
     /** Matches not loaded yet, [from, to). */
     | { kind: 'gap'; from: number; to: number }

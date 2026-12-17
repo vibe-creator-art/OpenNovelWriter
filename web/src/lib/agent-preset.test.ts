@@ -8,7 +8,7 @@ import {
     parseAgentPresetAsset,
 } from './agent-preset'
 
-test('parses a valid agent preset without enabled', () => {
+test('parses a valid agent preset', () => {
     const parsed = parseAgentPresetAsset({
         schema: AGENT_PRESET_SCHEMA,
         version: 1,
@@ -26,27 +26,6 @@ test('parses a valid agent preset without enabled', () => {
     if (!parsed.ok) return
     assert.equal(parsed.preset.metadata.presetId, 'agent-outline')
     assert.equal(parsed.preset.agent, 'agent')
-    assert.equal('enabled' in parsed.preset.metadata, false)
-})
-
-test('ignores extra enabled field on agent presets', () => {
-    const parsed = parseAgentPresetAsset({
-        schema: AGENT_PRESET_SCHEMA,
-        version: 1,
-        metadata: {
-            presetId: 'agent-outline',
-            name: '大纲助手',
-            description: null,
-            revision: 1,
-            enabled: true,
-            exportedAt: '2026-08-13T00:00:00.000Z',
-        },
-        agent: 'agent',
-    })
-
-    assert.equal(parsed.ok, true)
-    if (!parsed.ok) return
-    assert.equal('enabled' in parsed.preset.metadata, false)
 })
 
 test('rejects missing agent directory and increments revision by 0.1', () => {

@@ -1598,14 +1598,12 @@ function PlanProgressCard({
 
 function QueuedMessageRow({
     message,
-    disabled,
     notice,
     onSave,
     onDelete,
     onSteer,
 }: {
     message: QueuedAgentMessage
-    disabled?: boolean
     /** Set on the message that stopped the queue: what went wrong when it was sent. */
     notice?: string
     onSave: (content: string) => void
@@ -1629,14 +1627,13 @@ function QueuedMessageRow({
                             <AutoResizeTextarea
                                 value={draftValue}
                                 rows={1}
-                                disabled={disabled}
                                 className="min-h-10 border-0 bg-muted/60 px-3 py-2 text-sm shadow-none focus-visible:ring-0"
                                 onChange={(event) => setDraftValue(event.target.value)}
                                 onKeyDown={(event) => {
                                     if (isKeyboardEventComposing(event)) return
                                     if (event.key === 'Enter' && !event.shiftKey) {
                                         event.preventDefault()
-                                        if (!normalizedDraft || disabled) return
+                                        if (!normalizedDraft) return
                                         onSave(normalizedDraft)
                                         setEditing(false)
                                     }
@@ -1651,7 +1648,6 @@ function QueuedMessageRow({
                                         setDraftValue(message.content)
                                         setEditing(false)
                                     }}
-                                    disabled={disabled}
                                 >
                                     {tCommon('cancel')}
                                 </Button>
@@ -1664,7 +1660,7 @@ function QueuedMessageRow({
                                         onSave(normalizedDraft)
                                         setEditing(false)
                                     }}
-                                    disabled={disabled || !normalizedDraft}
+                                    disabled={!normalizedDraft}
                                 >
                                     {tCommon('save')}
                                 </Button>
@@ -1679,7 +1675,6 @@ function QueuedMessageRow({
                                     variant="ghost"
                                     className="h-8 gap-1 rounded-full px-2.5 text-muted-foreground"
                                     onClick={onSteer}
-                                    disabled={disabled}
                                 >
                                     <CornerDownRight className="h-4 w-4" />
                                     <span>{t('steer')}</span>
@@ -1690,7 +1685,6 @@ function QueuedMessageRow({
                                     variant="ghost"
                                     className="h-8 w-8 rounded-full text-muted-foreground"
                                     onClick={onDelete}
-                                    disabled={disabled}
                                     title={t('delete')}
                                     aria-label={t('delete')}
                                 >
@@ -1703,7 +1697,6 @@ function QueuedMessageRow({
                                             size="icon-sm"
                                             variant="ghost"
                                             className="h-8 w-8 rounded-full text-muted-foreground"
-                                            disabled={disabled}
                                             title={t('actions')}
                                             aria-label={t('actions')}
                                         >
@@ -2675,7 +2668,6 @@ export function RightPanelAgent({ novelId, onNavigateToWrite }: RightPanelAgentP
                 type: 'attachmentErrorType',
                 size: 'attachmentErrorSize',
                 count: 'attachmentErrorCount',
-                disabled: 'attachmentErrorVision',
                 upload: 'attachmentErrorUpload',
             } as const
         )[error]

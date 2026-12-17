@@ -78,3 +78,12 @@ logs/
 
 # working plans
 WorkingPlan/*
+
+# Plugins: the user's own, and the copies of the source they are built in
+/plugins/
+/.plugin-build/
+/.plugin-dev/
+# Inside such a copy: the links to the packages, the packages of plugins, and the list of files plugins added
+/node_modules
+/deps/
+/.onw-plugin-files.json

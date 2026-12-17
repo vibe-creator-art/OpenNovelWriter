@@ -1,9 +1,9 @@
 import { getRequestConfig } from 'next-intl/server'
 
-export type Locale = 'zh' | 'en'
+type Locale = 'zh' | 'en'
 
-export const locales: Locale[] = ['zh', 'en']
-export const defaultLocale: Locale = 'zh'
+const locales: Locale[] = ['zh', 'en']
+const defaultLocale: Locale = 'zh'
 
 export default getRequestConfig(async ({ requestLocale }) => {
     let locale = await requestLocale

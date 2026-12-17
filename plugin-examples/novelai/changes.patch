@@ -1,0 +1,58 @@
+diff --git a/web/src/components/settings/model-usage-tab.tsx b/web/src/components/settings/model-usage-tab.tsx
+index ad1a46e6ad2a0f102d91e94597e2e76253eaf723..be5a2ea951a9795c83140bfbbb2f93cc633e193a 100644
+--- a/web/src/components/settings/model-usage-tab.tsx
++++ b/web/src/components/settings/model-usage-tab.tsx
+@@ -11,6 +11,7 @@ import { errorMessage } from '@/components/settings/settings-utils'
+ import type { AgentConnectionModelGroup, AgentConnectionSummary, AgentDefaultModels } from '@/lib/agent-models'
+ import { agentConnectionApi, aiApi, modelPurposeApi, type ModelSet } from '@/lib/api'
+ import { MODEL_PURPOSES, type ModelPurposeName, type ModelPurposeSetting, type ModelPurposeSettings } from '@/lib/model-purposes'
++import { NovelAiSettingsCard } from '@/plugins/novelai/settings-card'
+ 
+ /** What the tab shows, as the settings dialog keeps it between visits to the tab. */
+ export type ModelUsageSnapshot = {
+@@ -108,6 +109,7 @@ export function ModelUsageTab({ snapshot, onSnapshot, onDirtyChange }: {
+                     onDirtyChange={reportPurposeDirty}
+                 />
+             ))}
++            <NovelAiSettingsCard />
+             <ModelSetsCard groups={data.groups} sets={data.sets} onSetsChange={changeSets} />
+         </div>
+     )
+diff --git a/web/src/lib/agent-work-events.ts b/web/src/lib/agent-work-events.ts
+index ff6c401cda77c3d90b78c2840a757de03020345f..682a64767a4304d52ac4a660be10dafc8cdb96b5 100644
+--- a/web/src/lib/agent-work-events.ts
++++ b/web/src/lib/agent-work-events.ts
+@@ -1,4 +1,5 @@
+ import type { ManuscriptEditToolResult } from '@/lib/agent-manuscript-edit'
++import { describeNaiTool } from '@/plugins/novelai/tool-title'
+ 
+ export type AgentWorkStatus = 'running' | 'completed' | 'failed'
+ 
+@@ -116,6 +117,7 @@ export function describeWorkEvent(content: string): { tool: AgentToolName | null
+     const title = getWorkEventTitle(content).replace(/\s+/gu, ' ').trim()
+     const separator = title.indexOf(': ')
+     const name = separator < 0 ? title : title.slice(0, separator)
++    if (name.startsWith('nai_')) return describeNaiTool(name, separator < 0 ? '' : title.slice(separator + 2))
+     if (!Object.hasOwn(AGENT_TOOL_KINDS, name)) return { tool: null, detail: title }
+     return { tool: name as AgentToolName, detail: separator < 0 ? '' : title.slice(separator + 2).trim() }
+ }
+diff --git a/web/src/lib/server/agent/session-factory.ts b/web/src/lib/server/agent/session-factory.ts
+index aad435dae950760561d1c7a3ef9c1b878636bfec..0207994535a370db48761d5cb76cde90ad1fe315 100644
+--- a/web/src/lib/server/agent/session-factory.ts
++++ b/web/src/lib/server/agent/session-factory.ts
+@@ -36,6 +36,7 @@ import { loadImageToolConfig } from '@/lib/server/gpt-image'
+ import type { ImageToolConfig } from '@/lib/server/image-models'
+ import { getNovelWorkspacePath } from '@/lib/server/novel-workspace'
+ import type { OptionalBuiltinSkill } from '@/lib/skills'
++import { createNovelAiExtension } from '@/plugins/novelai/extension'
+ 
+ export type AgentSessionResources = {
+     contextFiles: Array<{ path: string; content: string }>
+@@ -151,6 +152,7 @@ export async function createOnwAgentSession(input: {
+                 skillRoots: input.resources.skillPaths,
+             }),
+             createOnwToolLoaderExtension(),
++            createNovelAiExtension({ ownerId: input.ownerId, novelId: input.novelId, sessionId: input.sessionId, cwd }),
+             createUsageDaysExtension(input.novelId),
+             createNovelCompactionExtension(input.runtime),
+             // Asks whether a run is going before the extension may start one (web-access.ts).

@@ -22,18 +22,14 @@
         "save": "Save",
         "cancel": "Cancel",
         "delete": "Delete",
-        "confirm": "Confirm",
         "create": "Create",
         "generate": "Generate",
-        "show": "Show",
-        "hide": "Hide",
         "saving": "Saving...",
         "uploadFailed": "Upload failed",
         "operationFailed": "Operation failed",
         "saved": "Saved",
         "words": "words",
         "word": "word",
-        "pages": "pages",
         "aiRunFailure": {
             "title": "Model call failed",
             "description": "The call to {model} failed. Try another model, or check its connection in Settings.",
@@ -206,9 +202,7 @@
             "category": "Category",
             "selectCategory": "Select category",
             "customCategory": "or custom",
-            "coverImage": "Cover Image",
-            "uploadCover": "Upload cover (1:1.6)",
-            "uploading": "Uploading..."
+            "coverImage": "Cover Image"
         },
         "categories": {
             "fantasy": "Fantasy",
@@ -254,7 +248,6 @@
         "writing": {
             "labelsTitle": "Labels / Markers",
             "labelsDescription": "Use these to organize your acts and chapters by status, subplot, etc. You can also prefix them with a group (e.g. \"Status: Draft\").",
-            "labelsComingSoon": "Labels feature coming soon...",
             "labelsEmpty": "No labels yet.",
             "labelsNamePlaceholder": "Label name",
             "labelsNewDefault": "New Label",
@@ -843,9 +836,7 @@
                 "ends": "Ends"
             },
             "changesNone": {
-                "happens": "Nothing happens at this point",
-                "starts": "No state begins here",
-                "ends": "No state ends here"
+                "happens": "Nothing happens at this point"
             },
             "hiddenUnsourced": "{count, plural, one {One fact has no source left and is} other {# facts have no source left and are}} not drawn",
             "hiddenUnsourcedHint": "Delete them, or hand them to Agent, under To do in the right panel",
@@ -859,7 +850,6 @@
             "nothingHere": "No state holds at this point yet",
             "nodeDebut": "enters",
             "nodeAbsent": "not present here",
-            "nodeMore": "{count} more; click to see them all",
             "selectHint": "Click a person, a thing or a line in the graph to see it at this point.",
             "close": "Close",
             "backTo": "Back to “{name}”",
@@ -1001,16 +991,11 @@
             "agent": "Agent",
             "term": "Codex",
             "snippets": "Snippets",
-            "snippetsPlaceholder": "Snippets coming soon",
             "search": "Search chapters...",
             "searchCompact": "Search...",
             "collapse": "Collapse",
             "expand": "Expand",
             "chapterOutline": "Outline",
-            "info": "Info",
-            "prompts": "Prompts",
-            "export": "Export",
-            "settingsPlaceholder": "Settings coming soon",
             "noChapters": "No chapters yet",
             "startWriting": "Start writing your story",
             "noMatches": "No matches"
@@ -1047,7 +1032,6 @@
             "unpinned": "Unpinned",
             "all": "All",
             "empty": "No snippets yet",
-            "editorTitle": "Snippet",
             "titlePlaceholder": "Name your snippet...",
             "contentPlaceholder": "Write your idea...",
             "untitled": "Untitled",
@@ -1079,7 +1063,6 @@
         "terms": {
             "search": "Search",
             "filter": "Filter",
-            "settings": "Settings",
             "menu": "Menu",
             "add": "New entry",
             "createTitle": "New entry",
@@ -1220,7 +1203,6 @@
                     }
                 },
                 "mentions": {
-                    "noManuscript": "Mentions are available when your manuscript is loaded.",
                     "sources": {
                         "manuscript": "Manuscript",
                         "summaries": "Summaries",
@@ -1338,8 +1320,7 @@
             "format": "Format",
             "focus": "Fullscreen",
             "exitFocus": "Exit Focus Mode (ESC)",
-            "showInfoPanel": "Show Info Panel",
-            "hideInfoPanel": "Hide Info Panel"
+            "showInfoPanel": "Show Info Panel"
         },
         "formatMenu": {
             "typography": "TYPOGRAPHY",
@@ -1442,13 +1423,7 @@
             "noReply": "No reply yet"
         },
         "infoPanel": {
-            "title": "Info Panel",
             "hide": "Hide Info Panel",
-            "chapterSummary": "CHAPTER SUMMARY",
-            "addChapterSummary": "Click to add chapter summary...",
-            "actions": "ACTIONS",
-            "statistics": "STATISTICS",
-            "wordsLabel": "Words",
             "tabs": {
                 "agent": "Agent",
                 "materials": "Materials",
@@ -1663,11 +1638,9 @@
                     }
                 }
             },
-            "placeholder": "More panel actions coming soon.",
             "attachmentErrorType": "Only JPG, PNG, and WebP images are supported",
             "attachmentErrorSize": "Image is too large (max 5MB)",
             "attachmentErrorCount": "Up to 6 images per message",
-            "attachmentErrorVision": "The current model does not support image input",
             "attachmentErrorUpload": "Image upload failed, please retry",
             "chatCopyMessage": "Copy message",
             "chatSaveToSnippet": "Save to snippet",
@@ -1931,7 +1904,6 @@
                 "description": "Compact this thread's context"
             },
             "running": "Agent is running...",
-            "attach": "Add context",
             "composerSettings": "Session settings",
             "artifactAdd": "Add attachment",
             "artifactRemove": "Remove attachment",
@@ -2012,7 +1984,6 @@
             "quotaWindow": "{window}: {remaining}%",
             "creditsUnlimited": "Credits: unlimited",
             "creditsBalance": "Credits: {balance}",
-            "high": "High",
             "send": "Send",
             "categories": {
                 "general": "General",
@@ -2174,15 +2145,12 @@
             "label": "Current position"
         },
         "act": {
-            "label": "Act",
             "defaultTitle": "Act {number}",
             "newAct": "New Act",
             "insertActBefore": "Insert Act Before",
             "insertActAfter": "Insert Act After",
             "deleteAct": "Delete Act",
-            "addSummary": "Add summary...",
-            "chapter": "chapter",
-            "chapters": "chapters"
+            "addSummary": "Add summary..."
         },
         "chapter": {
             "label": "Chapter",
@@ -2195,7 +2163,6 @@
             "untitledChapter": "Untitled Chapter",
             "noChaptersYet": "No chapters yet. Click \"+ New Chapter\" to add one.",
             "createFirstChapter": "Create First Chapter",
-            "startWriting": "Start writing your story",
             "addSummary": "Add summary...",
             "commandHint": "Start writing, or press Tab for AI…",
             "aiActions": "AI writing actions",
@@ -2270,8 +2237,7 @@
             "manage": "Manage labels"
         },
         "deleteDialog": {
-            "title": "Confirm Delete",
-            "description": "Are you sure you want to delete chapter \"{title}\"? This action cannot be undone."
+            "title": "Confirm Delete"
         }
     },
     "prompts": {
@@ -2318,7 +2284,6 @@
             "importFromJson": "Import from JSON file",
             "addMessage": "Add message",
             "reorder": "Reorder",
-            "clone": "Clone",
             "clonePrompt": "Clone prompt",
             "copy": "Copy",
             "copied": "Copied",
@@ -2359,7 +2324,6 @@
                 "createDescription": "Save the current prompt and its included components as a built-in JSON preset.",
                 "overwriteTitle": "Overwrite Prompt Preset",
                 "overwriteDescription": "Replace an existing preset with the current prompt and increment its version by 0.1.",
-                "presetId": "Preset ID",
                 "name": "Preset name",
                 "descriptionLabel": "Description",
                 "descriptionPlaceholder": "Describe what this preset is for...",
@@ -2414,9 +2378,6 @@
             "formatSuccess": "Formatting complete",
             "formatUnchanged": "Already formatted",
             "formatSyntaxError": "Syntax error; not formatted",
-            "generalPlaceholder": "General settings coming soon",
-            "advancedPlaceholder": "Advanced settings coming soon",
-            "usagesPlaceholder": "Usages coming soon",
             "templateReference": {
                 "title": "Template Reference",
                 "intro": "Templates use a subset of Nunjucks: only what is listed here works. Click an item to insert it.",
@@ -2492,9 +2453,7 @@
                 "title": "Prompt settings",
                 "moderation": "Moderation",
                 "sfw": "SFW (Safe For Work)",
-                "nsfw": "NSFW (Not Safe For Work)",
-                "generateThenAgent": "Hand off to Agent after generation",
-                "agentThenGenerate": "Agent call generates"
+                "nsfw": "NSFW (Not Safe For Work)"
             },
             "models": {
                 "title": "Models",
@@ -2540,7 +2499,6 @@
                 "duplicateNameNotice": "That name already exists. Kept the previous name.",
                 "requiredBadge": "Required",
                 "includedTitle": "Included inputs",
-                "includedBadge": "Included",
                 "includedFrom": "from {name}",
                 "includedNotice": "This input is provided by an included prompt component and cannot be edited here.",
                 "includedNoticeWithSource": "This input is provided by an included prompt component (“{name}”) and cannot be edited here.",
@@ -2557,7 +2515,6 @@
                 "contentSelectionHint": "Select from a list of options based on your current novel/series.",
                 "checkboxTitle": "Checkbox",
                 "checkboxHint": "Shows a little checkbox next to the input.",
-                "comingSoon": "Coming soon",
                 "text": "Text",
                 "textHint": "Allow free-form text input.",
                 "textPlaceholderLabel": "Placeholder",
@@ -2569,7 +2526,6 @@
             "contentSelection": {
                 "title": "Content options",
                 "hint": "Choose which kinds of content users can select.",
-                "contextButton": "Context",
                 "fullNovel": "Full novel",
                 "act": "Act",
                 "chapter": "Chapter",
@@ -2582,7 +2538,6 @@
                 "termTag": "Codex tag",
                 "fullText": "Full text",
                 "summary": "Summary",
-                "summaryOutline": "Summary",
                 "termOtherTypes": "Others",
                 "displayNameLabel": "Display name",
                 "displayNameHint": "Optional. Leave blank to use the input name.",
@@ -2616,12 +2571,9 @@
                     "empty": "No codex tags"
                 },
                 "snippetPicker": {
-                    "title": "Select snippets",
-                    "hint": "Pick one or more snippets from this novel.",
                     "searchPlaceholder": "Search snippets...",
                     "loading": "Loading snippets...",
                     "empty": "No snippets",
-                    "close": "Close",
                     "untitledSnippet": "Untitled snippet",
                     "pinned": "Pinned",
                     "noNovel": "No novel selected",
@@ -2809,7 +2761,6 @@
             "cloning": "Cloning...",
             "cancel": "Cancel",
             "revision": "v{revision}",
-            "skillCount": "{count} skills",
             "overwriteDialog": {
                 "title": "Overwrite existing skills?",
                 "description": "Some skill names in this preset already exist. Continuing will overwrite those skills in place.",
@@ -2868,10 +2819,7 @@
             "descriptionPlaceholder": "Enter skill description",
             "category": "Type",
             "placeholder": "Write the skill instructions here (purpose, when to use, steps, output)...",
-            "charCount": "{count, number} characters",
-            "frontmatterHint": "Name and description are stored in official `SKILL.md` frontmatter; type and associated prompt are stored in `onw.json`.",
-            "requiredFields": "Required fields: name / description",
-            "structureHint": "Skills are stored as complete folders; `scripts/`, `references/`, `assets/`, and other files can be browsed read-only."
+            "charCount": "{count, number} characters"
         },
         "directory": {
             "title": "{name} · Skill directory",

@@ -19,7 +19,7 @@ import { docToMarkdown, markdownToBlocks, markdownToDoc, type DocNode } from '@/
 import { cn } from '@/lib/utils'
 import { createNoteEditorExtensions } from './extensions'
 
-export type NoteEditorProps = {
+type NoteEditorProps = {
     id?: string
     /** The note, as Markdown. */
     value: string

@@ -14,7 +14,7 @@ const { splitBlocks, blockMarkdown, blockText, htmlToText } = cjsRequire('./manu
     htmlToText: (html: string) => string
 }
 
-export type ManuscriptEditRegion = {
+type ManuscriptEditRegion = {
     beforeHtml: string
     afterHtml: string
     beforeText: string

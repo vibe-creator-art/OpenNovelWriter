@@ -41,7 +41,7 @@ export function PreviewContentSelectionSnippetSection({
 			                                                            <DropdownMenuSub
 			                                                                onOpenChange={(open) => {
 			                                                                    if (!open) return
-			                                                                    ensureSnippetsLoaded({ resetQuery: true })
+			                                                                    ensureSnippetsLoaded()
 			                                                                }}
 			                                                            >
 		                                                                <DropdownMenuSubTrigger disabled={!novelId}>

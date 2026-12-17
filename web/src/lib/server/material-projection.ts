@@ -48,7 +48,7 @@ const PREVIEW_MAX_CHARS = 30
 const PREVIEW_SCAN_CHARS = 1_000
 
 /** A material as the materials folder lists it. */
-export interface MaterialProjectionSource {
+interface MaterialProjectionSource {
     id: string
     name: string
     note: string

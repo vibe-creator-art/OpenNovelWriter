@@ -6,7 +6,7 @@ import { prisma } from '@/lib/db'
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production'
 const JWT_EXPIRES_IN = '7d'
 
-export interface JWTPayload {
+interface JWTPayload {
     userId: string
     username: string
     email: string
@@ -36,7 +36,7 @@ export function generateToken(payload: JWTPayload): string {
 /**
  * Verify and decode a JWT token
  */
-export function verifyToken(token: string): JWTPayload | null {
+function verifyToken(token: string): JWTPayload | null {
     try {
         return jwt.verify(token, JWT_SECRET) as JWTPayload
     } catch {
@@ -47,7 +47,7 @@ export function verifyToken(token: string): JWTPayload | null {
 /**
  * Extract the JWT token from the Authorization header
  */
-export function getTokenFromRequest(request: NextRequest): string | null {
+function getTokenFromRequest(request: NextRequest): string | null {
     const authHeader = request.headers.get('Authorization')
     if (!authHeader?.startsWith('Bearer ')) {
         return null

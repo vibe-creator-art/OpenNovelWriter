@@ -7,7 +7,7 @@ import { listBuiltinPromptPresetRegistryEntries } from '@/presets'
 import { listBuiltinSkillPresetRegistryEntries } from '@/skill-presets'
 
 /** Names of everything the official presets of this kind ship now. */
-export function listOfficialLibraryNames(kind: LibraryKind): string[] {
+function listOfficialLibraryNames(kind: LibraryKind): string[] {
     if (kind === 'prompts') {
         return listBuiltinPromptPresetRegistryEntries().flatMap((entry) => entry.preset.bundle.prompts.map((prompt) => prompt.name))
     }

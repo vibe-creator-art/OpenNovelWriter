@@ -1,5 +1,3 @@
-export type PromptInputType = 'custom' | 'content_selection' | 'checkbox'
-
 export type ContentSelectionTreatAs = 'full_text' | 'summary'
 
 export type ContentSelectionTarget =
@@ -270,7 +268,7 @@ function normalizeContentSelectionTargets(value: unknown): ContentSelectionTarge
     return value.filter(isContentSelectionTargetValue)
 }
 
-export function getDefaultPromptInputValue(input: PromptInputDefinition): PromptInputValue {
+function getDefaultPromptInputValue(input: PromptInputDefinition): PromptInputValue {
     if (input.type === 'checkbox') {
         return { kind: 'checkbox', checked: input.checkbox.defaultChecked }
     }

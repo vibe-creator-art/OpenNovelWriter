@@ -13,7 +13,7 @@ import {
     type ResolvedModelPurpose,
 } from '@/lib/server/model-purposes'
 
-export type RetrievalPurpose = 'embedding' | 'reranker'
+type RetrievalPurpose = 'embedding' | 'reranker'
 
 export type RetrievalModel = ResolvedModelPurpose & { maxInputTokens: number }
 

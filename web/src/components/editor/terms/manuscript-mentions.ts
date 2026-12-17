@@ -8,7 +8,7 @@ import {
     type TextMentionMatch,
 } from '@/components/editor/terms/term-mentions-utils'
 
-export type ManuscriptMention = {
+type ManuscriptMention = {
     before: string
     match: string
     after: string
@@ -42,7 +42,7 @@ export type ChapterMentionCount = {
     count: number
 }
 
-export type ManuscriptMentionCounts = { totalCount: number; chapters: ChapterMentionCount[] }
+type ManuscriptMentionCounts = { totalCount: number; chapters: ChapterMentionCount[] }
 
 function sortChapters(chapters: Chapter[]) {
     return [...chapters].sort((a, b) => a.actNumber - b.actNumber || a.order - b.order)
@@ -67,15 +67,14 @@ export function scanEntryChapterMentionCounts(
     return { totalCount, chapters: counts }
 }
 
+/** How many characters around a mention its snippet shows. */
+const SNIPPET_RADIUS = 80
+
 export function scanEntryManuscriptMentions(
     entryTitle: string,
     entryAliases: string | undefined,
-    chapters: Chapter[],
-    options?: { includeSnippets?: boolean; snippetRadius?: number }
+    chapters: Chapter[]
 ) {
-    const includeSnippets = options?.includeSnippets ?? false
-    const snippetRadius = options?.snippetRadius ?? 80
-
     const phrases = getMentionPhrasesFromTitleAndAliases(entryTitle, entryAliases)
     const regex = buildMentionRegex(phrases)
     if (!regex) {
@@ -91,11 +90,11 @@ export function scanEntryManuscriptMentions(
 
         const matches = findMentionsInText(text, regex)
         totalCount += matches.length
-        if (!includeSnippets || matches.length === 0) continue
+        if (matches.length === 0) continue
 
         const mentions: ManuscriptMention[] = matches.map((match) => {
-            const startSnippet = Math.max(0, match.start - snippetRadius)
-            const endSnippet = Math.min(text.length, match.end + snippetRadius)
+            const startSnippet = Math.max(0, match.start - SNIPPET_RADIUS)
+            const endSnippet = Math.min(text.length, match.end + SNIPPET_RADIUS)
             return {
                 before: text.slice(startSnippet, match.start).replace(/\s+/g, ' '),
                 match: text.slice(match.start, match.end).replace(/\s+/g, ' '),

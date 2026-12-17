@@ -44,7 +44,7 @@ function parseVector(value: string | null) {
 }
 
 /** One hit of a Story State search, in the shape the Agent reads. */
-export type StoryGraphSearchResult =
+type StoryGraphSearchResult =
     | { kind: 'entity'; entity: ReturnType<typeof slimStoryEntity> }
     | { kind: 'fact'; fact: ReturnType<typeof slimStoryFact> }
     | {

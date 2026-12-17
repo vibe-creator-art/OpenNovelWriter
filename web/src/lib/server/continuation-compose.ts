@@ -20,7 +20,7 @@ import { describeBoundModels, type BoundModel } from '@/lib/server/model-runner'
 import { toPromptDto } from '@/lib/server/prompt-helpers'
 import { describePromptIssueForAgent } from '@/lib/server/prompt-issue-report'
 
-export type ComposedContinuation = {
+type ComposedContinuation = {
     markdown: string
     promptName: string
     /** The prompt's bound models a run can use, in binding order. */

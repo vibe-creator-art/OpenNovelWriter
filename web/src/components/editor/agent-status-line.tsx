@@ -9,7 +9,7 @@ import type { PetSprite } from '@/lib/pets'
 import { cn } from '@/lib/utils'
 import { AgentPetSprite } from '@/components/editor/agent-pet-sprite'
 
-export type AgentLiveStatus =
+type AgentLiveStatus =
     | { kind: 'thinking' | 'writing' | 'waiting' | 'compacting' }
     | { kind: 'tool'; content: string }
 

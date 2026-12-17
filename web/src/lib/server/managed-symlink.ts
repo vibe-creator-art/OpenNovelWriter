@@ -58,19 +58,6 @@ export async function ensureManagedDirectorySymlink(input: {
     }
 }
 
-export async function removeManagedSymlink(input: {
-    destination: string
-    managedSourceRoot: string
-}) {
-    const existing = await readExistingSymlink(input.destination)
-    if (!existing) return
-
-    const resolvedTarget = path.resolve(path.dirname(input.destination), existing)
-    if (isInsideDirectory(resolvedTarget, input.managedSourceRoot)) {
-        await fs.unlink(input.destination)
-    }
-}
-
 async function readExistingSymlink(filePath: string) {
     try {
         const stats = await fs.lstat(filePath)

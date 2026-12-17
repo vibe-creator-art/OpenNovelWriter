@@ -3,13 +3,13 @@ import type { AgentSession, AgentSessionMessage } from '@/lib/api'
 /** What timing reads from a message; the server's stored messages and the panel's both have it. */
 type TimedMessage = Pick<AgentSessionMessage, 'role' | 'kind' | 'retriedAt' | 'createdAt'>
 
-export function getMessageTime(message: TimedMessage) {
+function getMessageTime(message: TimedMessage) {
     const time = new Date(message.createdAt).getTime()
     return Number.isFinite(time) ? time : null
 }
 
 /** When the author retried the turn from this message; null when it was not or does not say. */
-export function getRetryTime(message: TimedMessage) {
+function getRetryTime(message: TimedMessage) {
     const time = message.retriedAt ? new Date(message.retriedAt).getTime() : NaN
     return Number.isFinite(time) ? time : null
 }

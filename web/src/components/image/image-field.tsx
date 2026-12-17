@@ -12,7 +12,7 @@ import { ImageCropEditor } from '@/components/image/image-crop-editor'
 import { ImageViewerDialog } from '@/components/image/image-viewer-dialog'
 import type { ImageCrop } from '@/lib/image-crop'
 
-export type ImageFieldValue = { url: string; crop: ImageCrop | null }
+type ImageFieldValue = { url: string; crop: ImageCrop | null }
 
 interface ImageFieldProps {
     value: ImageFieldValue | null
@@ -20,7 +20,6 @@ interface ImageFieldProps {
     aspect: number
     shape?: 'rect' | 'circle'
     onChange: (value: ImageFieldValue | null) => void
-    disabled?: boolean
     /** Sizing class for the inline preview frame (width). */
     previewClassName?: string
     /**
@@ -42,7 +41,6 @@ export function ImageField({
     aspect,
     shape = 'rect',
     onChange,
-    disabled,
     previewClassName,
     renderTrigger,
 }: ImageFieldProps) {
@@ -103,7 +101,6 @@ export function ImageField({
             ) : value ? (
                 <button
                     type="button"
-                    disabled={disabled}
                     onClick={open}
                     className={cn(
                         'group relative mx-auto block max-h-48 w-auto overflow-hidden border transition hover:opacity-90',
@@ -120,7 +117,7 @@ export function ImageField({
                     variant="outline"
                     className="h-24 w-full border-dashed"
                     onClick={open}
-                    disabled={disabled || uploading}
+                    disabled={uploading}
                 >
                     <Upload className="mr-2 h-4 w-4" />
                     {uploading ? t('uploading') : t('upload')}

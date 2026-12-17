@@ -61,7 +61,7 @@ export function Collapse({ open, appear = false, id, className, children }: {
     )
 }
 
-export type PresenceEntry<T> = { key: string; item: T; leaving: boolean }
+type PresenceEntry<T> = { key: string; item: T; leaving: boolean }
 
 /**
  * A list whose removed items stay for a moment, marked `leaving`, so they can close before they

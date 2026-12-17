@@ -13,7 +13,7 @@ interface RouteParams {
 const prisma = getPrismaClient({ ensureModel: 'novelWritingDay' })
 
 // GET /api/novels/[id]/chapters - The novel's chapters in reading order: id, title and place only
-// (the prose and the rest come with GET /api/novels/[id] and GET /api/chapters/[id]).
+// (the prose and the rest come with GET /api/novels/[id]).
 export async function GET(request: NextRequest, { params }: RouteParams) {
     try {
         const user = await getCurrentUser(request)

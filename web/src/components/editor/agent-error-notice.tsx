@@ -6,11 +6,11 @@ import { AlertCircle, RotateCw, X } from 'lucide-react'
 import { classifyAgentError, type AgentErrorCode } from '@/lib/agent-errors'
 import { cn } from '@/lib/utils'
 
-export type AgentErrorAction = 'retry' | 'edit' | 'model' | 'connections' | 'compact' | 'newSession' | 'refresh'
+type AgentErrorAction = 'retry' | 'edit' | 'model' | 'connections' | 'compact' | 'newSession' | 'refresh'
 export type AgentErrorHandlers = Partial<Record<AgentErrorAction, () => void>>
 
 /** What helps for each kind of failure, the most useful first. */
-export function agentErrorActions(code: AgentErrorCode): AgentErrorAction[] {
+function agentErrorActions(code: AgentErrorCode): AgentErrorAction[] {
     switch (code) {
         case 'busy':
             return ['refresh']

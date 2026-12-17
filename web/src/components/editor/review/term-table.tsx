@@ -18,20 +18,20 @@ import {
 import { TermAvatar } from '@/components/editor/terms/term-avatar'
 
 /** How many stretches the book is cut into for a term's spread. */
-export const TERM_SPREAD_BUCKETS = 24
+const TERM_SPREAD_BUCKETS = 24
 /** A term that was named this often and then stayed away this many chapters is flagged as dropped. */
-export const DROPPED_MIN_MENTIONS = 10
-export const DROPPED_MIN_CHAPTERS = 10
+const DROPPED_MIN_MENTIONS = 10
+const DROPPED_MIN_CHAPTERS = 10
 
 /** A run of timeline chapters, `start` inclusive, `end` exclusive. */
-export type SpreadBucket = {
+type SpreadBucket = {
     start: number
     end: number
     fromChapter: number
     toChapter: number
 }
 
-export type TermStat = {
+type TermStat = {
     entry: TermEntry
     mentions: number
     /** Chapters that name the term at least once. */
@@ -50,7 +50,7 @@ export type TermStat = {
 }
 
 /** Even runs of chapters across the book; one chapter per bucket when the book is shorter than `count`. */
-export function buildSpreadBuckets(timeline: TimelineChapter[], count = TERM_SPREAD_BUCKETS): SpreadBucket[] {
+function buildSpreadBuckets(timeline: TimelineChapter[], count = TERM_SPREAD_BUCKETS): SpreadBucket[] {
     const total = Math.min(count, timeline.length)
     const buckets: SpreadBucket[] = []
     for (let index = 0; index < total; index++) {
@@ -61,7 +61,7 @@ export function buildSpreadBuckets(timeline: TimelineChapter[], count = TERM_SPR
     return buckets
 }
 
-export function buildTermStats(
+function buildTermStats(
     entries: TermEntry[],
     timeline: TimelineChapter[],
     mentionMatrix: MentionMatrix,

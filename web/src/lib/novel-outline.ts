@@ -1,10 +1,10 @@
-export type NovelOutlineAct = {
+type NovelOutlineAct = {
     number: number
     title?: string | null
     summary?: string | null
 }
 
-export type NovelOutlineChapter = {
+type NovelOutlineChapter = {
     id: string
     title?: string | null
     actNumber: number
@@ -12,7 +12,7 @@ export type NovelOutlineChapter = {
     summary?: string | null
 }
 
-export type NovelOutlineTexts = {
+type NovelOutlineTexts = {
     full: string
     storysofar: string
 }

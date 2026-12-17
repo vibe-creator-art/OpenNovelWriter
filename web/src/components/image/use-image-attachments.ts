@@ -12,11 +12,11 @@ import { uploadApi } from '@/lib/api'
  * supported vision model accepts are allowed — notably no GIF.
  */
 
-export const ATTACHMENT_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
-export const ATTACHMENT_MAX_SIZE = 5 * 1024 * 1024 // matches /api/upload/image
+const ATTACHMENT_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+const ATTACHMENT_MAX_SIZE = 5 * 1024 * 1024 // matches /api/upload/image
 export const ATTACHMENT_MAX_COUNT = 6
 
-export type ImageAttachmentError = 'type' | 'size' | 'count' | 'disabled' | 'upload'
+export type ImageAttachmentError = 'type' | 'size' | 'count' | 'upload'
 
 export type ImagePointComment = { id: string; x: number; y: number; text: string }
 
@@ -47,7 +47,6 @@ function extractImageFiles(dataTransfer: DataTransfer | null): File[] {
 }
 
 export function useImageAttachments(options: {
-    disabled?: boolean
     onError?: (error: ImageAttachmentError) => void
     items?: PendingImageAttachment[]
     scopeId?: string | null
@@ -56,7 +55,7 @@ export function useImageAttachments(options: {
         updater: (current: PendingImageAttachment[]) => PendingImageAttachment[]
     ) => PendingImageAttachment[]
 }) {
-    const { disabled = false, onError, items: controlledItems, scopeId = null, onItemsChange } = options
+    const { onError, items: controlledItems, scopeId = null, onItemsChange } = options
     const [localItems, setLocalItems] = useState<PendingImageAttachment[]>([])
     const items = controlledItems ?? localItems
     const controlled = controlledItems !== undefined && onItemsChange !== undefined
@@ -100,10 +99,6 @@ export function useImageAttachments(options: {
     const addFiles = useCallback(
         (files: File[], scopeIdOverride?: string) => {
             if (files.length === 0) return
-            if (disabled) {
-                onError?.('disabled')
-                return
-            }
 
             const targetScopeId = scopeIdOverride ?? scopeId
             let pendingCount = itemsRef.current.length
@@ -147,7 +142,7 @@ export function useImageAttachments(options: {
                     })
             }
         },
-        [disabled, onError, scopeId, updateItems]
+        [onError, scopeId, updateItems]
     )
 
     const removeItem = useCallback((id: string) => {

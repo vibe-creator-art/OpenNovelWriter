@@ -8,10 +8,10 @@ import { DEFAULT_AGENT_CHAT_MODEL, isAgentSessionCategory, isAgentThinkingLevel,
 import { normalizeAgentResponseAnnotations, type AgentResponseAnnotation } from '@/lib/agent-response-annotations'
 
 export type { AgentSessionCategory }
-export type AgentSessionStatus = 'idle' | 'running' | 'error'
-export type AgentSessionMessageRole = 'user' | 'assistant' | 'event'
-export type AgentReasoningEffort = AgentThinkingLevel
-export const DEFAULT_AGENT_REASONING_EFFORT: AgentReasoningEffort = 'high'
+type AgentSessionStatus = 'idle' | 'running' | 'error'
+type AgentSessionMessageRole = 'user' | 'assistant' | 'event'
+type AgentReasoningEffort = AgentThinkingLevel
+const DEFAULT_AGENT_REASONING_EFFORT: AgentReasoningEffort = 'high'
 
 export type AgentSessionMessage = AgentWorkMetadata & {
     id: string
@@ -33,7 +33,7 @@ export type AgentSessionMessage = AgentWorkMetadata & {
     createdAt: string
 }
 
-export type AgentDraftArtifact = {
+type AgentDraftArtifact = {
     fileName: string
     originalName: string
     size: number
@@ -89,11 +89,11 @@ export function normalizeAgentSessionCategory(value: unknown): AgentSessionCateg
     return isAgentSessionCategory(value) ? value : null
 }
 
-export function normalizeAgentSessionStatus(value: string): AgentSessionStatus {
+function normalizeAgentSessionStatus(value: string): AgentSessionStatus {
     return value === 'running' || value === 'error' ? value : 'idle'
 }
 
-export function normalizeAgentReasoningEffort(value: unknown): AgentReasoningEffort | null {
+function normalizeAgentReasoningEffort(value: unknown): AgentReasoningEffort | null {
     return isAgentThinkingLevel(value) ? value : null
 }
 

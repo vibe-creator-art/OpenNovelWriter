@@ -22,18 +22,14 @@
         "save": "保存",
         "cancel": "取消",
         "delete": "删除",
-        "confirm": "确认",
         "create": "创建",
         "generate": "生成",
-        "show": "显示",
-        "hide": "隐藏",
         "saving": "保存中...",
         "uploadFailed": "上传失败",
         "operationFailed": "操作失败",
         "saved": "已保存",
         "words": "字",
         "word": "字",
-        "pages": "页",
         "aiRunFailure": {
             "title": "模型调用失败",
             "description": "模型「{model}」调用失败。请换一个模型，或在设置里检查它的连接。",
@@ -206,9 +202,7 @@
             "category": "分类",
             "selectCategory": "选择分类",
             "customCategory": "或自定义",
-            "coverImage": "封面图片",
-            "uploadCover": "点击上传封面 (1:1.6)",
-            "uploading": "上传中..."
+            "coverImage": "封面图片"
         },
         "categories": {
             "fantasy": "玄幻",
@@ -254,7 +248,6 @@
         "writing": {
             "labelsTitle": "标签/标记",
             "labelsDescription": "使用标签按状态、子情节等整理您的卷和章节。您也可以添加分组前缀（如「状态：草稿」）。",
-            "labelsComingSoon": "标签功能即将推出...",
             "labelsEmpty": "暂无标签。",
             "labelsNamePlaceholder": "标签名称",
             "labelsNewDefault": "新标签",
@@ -318,7 +311,7 @@
                 "enabledLabel": "启用 Agent 宠物",
                 "enabledDescription": "在编辑器中显示宠物，并汇总当前小说里正在运行、需要处理和刚完成的 Agent 会话。",
                 "chooseLabel": "选择宠物",
-                "chooseDescription": "打开「宠物工作室」内置技能（技能 → 内置技能）后，可让 Agent 安装社区宠物。",
+                "chooseDescription": "打开「宠物工作室」内置技能（Skills → 内置技能）后，可让 Agent 安装社区宠物。",
                 "builtIn": "内置",
                 "loading": "正在加载宠物…",
                 "delete": "删除宠物",
@@ -843,9 +836,7 @@
                 "ends": "结束"
             },
             "changesNone": {
-                "happens": "这一刻没有发生什么",
-                "starts": "没有从这一刻开始的状态",
-                "ends": "没有在这一刻结束的状态"
+                "happens": "这一刻没有发生什么"
             },
             "hiddenUnsourced": "{count} 条事实没有出处了，没有画出",
             "hiddenUnsourcedHint": "可以在右侧「待处理」里删掉，或交给 Agent 修复",
@@ -859,7 +850,6 @@
             "nothingHere": "这一刻还没有成立的状态",
             "nodeDebut": "登场",
             "nodeAbsent": "这一刻不在场",
-            "nodeMore": "还有 {count} 条，点开看全部",
             "selectHint": "点关系图里的人物、事物或连线，看它在这一刻的样子。",
             "close": "关闭",
             "backTo": "回到「{name}」",
@@ -1001,16 +991,11 @@
             "agent": "Agent",
             "term": "词条",
             "snippets": "片段",
-            "snippetsPlaceholder": "片段功能即将推出",
             "search": "搜索章节...",
             "searchCompact": "搜索...",
             "collapse": "收起",
             "expand": "展开",
             "chapterOutline": "细纲",
-            "info": "信息",
-            "prompts": "提示词",
-            "export": "导出",
-            "settingsPlaceholder": "设定页即将到来",
             "noChapters": "暂无章节",
             "startWriting": "开始创作您的故事",
             "noMatches": "没有匹配的结果"
@@ -1047,7 +1032,6 @@
             "unpinned": "未置顶",
             "all": "全部",
             "empty": "暂无片段",
-            "editorTitle": "片段",
             "titlePlaceholder": "为片段命名...",
             "contentPlaceholder": "记录你的想法...",
             "untitled": "未命名",
@@ -1079,7 +1063,6 @@
         "terms": {
             "search": "搜索词条",
             "filter": "筛选",
-            "settings": "设置",
             "menu": "菜单",
             "add": "新建词条",
             "createTitle": "新建词条",
@@ -1220,7 +1203,6 @@
                     }
                 },
                 "mentions": {
-                    "noManuscript": "加载正文后才可查看提及。",
                     "sources": {
                         "manuscript": "正文",
                         "summaries": "总结",
@@ -1338,8 +1320,7 @@
             "format": "格式",
             "focus": "全屏",
             "exitFocus": "退出专注模式 (ESC)",
-            "showInfoPanel": "显示信息面板",
-            "hideInfoPanel": "隐藏信息面板"
+            "showInfoPanel": "显示信息面板"
         },
         "formatMenu": {
             "typography": "排版",
@@ -1442,13 +1423,7 @@
             "noReply": "暂无回复"
         },
         "infoPanel": {
-            "title": "信息面板",
             "hide": "隐藏信息面板",
-            "chapterSummary": "章节摘要",
-            "addChapterSummary": "点击添加章节摘要...",
-            "actions": "操作",
-            "statistics": "统计",
-            "wordsLabel": "字数",
             "tabs": {
                 "agent": "Agent",
                 "materials": "资料",
@@ -1663,11 +1638,9 @@
                     }
                 }
             },
-            "placeholder": "更多面板功能即将推出。",
             "attachmentErrorType": "仅支持 JPG、PNG、WebP 格式的图片",
             "attachmentErrorSize": "图片过大，最大 5MB",
             "attachmentErrorCount": "一条消息最多添加 6 张图片",
-            "attachmentErrorVision": "当前模型不支持图片输入",
             "attachmentErrorUpload": "图片上传失败，请重试",
             "chatCopyMessage": "复制消息",
             "chatSaveToSnippet": "保存到片段",
@@ -1931,7 +1904,6 @@
                 "description": "压缩此对话的上下文"
             },
             "running": "Agent 正在运行…",
-            "attach": "添加上下文",
             "composerSettings": "会话设置",
             "artifactAdd": "添加附件",
             "artifactRemove": "移除附件",
@@ -2012,7 +1984,6 @@
             "quotaWindow": "{window}: {remaining}%",
             "creditsUnlimited": "额度：无限制",
             "creditsBalance": "额度：{balance}",
-            "high": "High",
             "send": "发送",
             "categories": {
                 "general": "通用",
@@ -2174,15 +2145,12 @@
             "label": "当前位置"
         },
         "act": {
-            "label": "卷",
             "defaultTitle": "第 {number} 卷",
             "newAct": "新建卷",
             "insertActBefore": "在前面插入卷",
             "insertActAfter": "在后面插入卷",
             "deleteAct": "删除卷",
-            "addSummary": "添加摘要...",
-            "chapter": "章",
-            "chapters": "章"
+            "addSummary": "添加摘要..."
         },
         "chapter": {
             "label": "章",
@@ -2195,7 +2163,6 @@
             "untitledChapter": "无标题章节",
             "noChaptersYet": "暂无章节，点击「+ 新建章」添加。",
             "createFirstChapter": "创建第一章",
-            "startWriting": "开始创作您的故事",
             "addSummary": "添加摘要...",
             "commandHint": "开始写作，或按 Tab 打开 AI 菜单…",
             "aiActions": "AI 写作",
@@ -2270,8 +2237,7 @@
             "manage": "管理标签"
         },
         "deleteDialog": {
-            "title": "确认删除",
-            "description": "确定要删除「{title}」吗？此操作无法撤销。"
+            "title": "确认删除"
         }
     },
     "prompts": {
@@ -2318,7 +2284,6 @@
             "importFromJson": "从 JSON 文件导入",
             "addMessage": "添加消息",
             "reorder": "排序",
-            "clone": "克隆",
             "clonePrompt": "克隆提示词",
             "copy": "复制",
             "copied": "已复制",
@@ -2359,7 +2324,6 @@
                 "createDescription": "把当前提示词及其引用的组件保存为内置 JSON 预设。",
                 "overwriteTitle": "覆盖提示词预设",
                 "overwriteDescription": "用当前提示词覆盖已有预设，并将版本号增加 0.1。",
-                "presetId": "预设 ID",
                 "name": "预设名称",
                 "descriptionLabel": "描述",
                 "descriptionPlaceholder": "写点说明，方便用户理解这个预设...",
@@ -2414,9 +2378,6 @@
             "formatSuccess": "格式化完成",
             "formatUnchanged": "格式已规范",
             "formatSyntaxError": "语法有误，未格式化",
-            "generalPlaceholder": "通用设置即将推出",
-            "advancedPlaceholder": "高级设置即将推出",
-            "usagesPlaceholder": "引用统计即将推出",
             "templateReference": {
                 "title": "模板变量参考",
                 "intro": "模板是 Nunjucks 的一个子集，只能用下面这些写法；点一项即可插入编辑框。",
@@ -2492,9 +2453,7 @@
                 "title": "提示词设置",
                 "moderation": "内容分级",
                 "sfw": "SFW（安全）",
-                "nsfw": "NSFW（不宜工作场合）",
-                "generateThenAgent": "生成后交给 Agent",
-                "agentThenGenerate": "Agent 调用生成"
+                "nsfw": "NSFW（不宜工作场合）"
             },
             "models": {
                 "title": "模型",
@@ -2540,7 +2499,6 @@
                 "duplicateNameNotice": "名称已存在，已保留原名称。",
                 "requiredBadge": "必填",
                 "includedTitle": "引入的输入",
-                "includedBadge": "引入",
                 "includedFrom": "来自「{name}」",
                 "includedNotice": "该输入来自被 include 标签引入的提示词组件，无法在此处编辑。",
                 "includedNoticeWithSource": "该输入来自被 include 标签引入的提示词组件（「{name}」），无法在此处编辑。",
@@ -2557,7 +2515,6 @@
                 "contentSelectionHint": "基于当前小说/系列，从列表中选择。",
                 "checkboxTitle": "复选框",
                 "checkboxHint": "在输入旁显示一个小复选框。",
-                "comingSoon": "即将推出",
                 "text": "文本",
                 "textHint": "允许用户输入自由文本。",
                 "textPlaceholderLabel": "占位符",
@@ -2569,7 +2526,6 @@
             "contentSelection": {
                 "title": "内容选项",
                 "hint": "选择用户可以选择的内容类型。",
-                "contextButton": "上下文",
                 "fullNovel": "全书",
                 "act": "卷",
                 "chapter": "章",
@@ -2582,7 +2538,6 @@
                 "termTag": "词条标记",
                 "fullText": "全文",
                 "summary": "摘要",
-                "summaryOutline": "摘要",
                 "termOtherTypes": "其他",
                 "displayNameLabel": "显示名称",
                 "displayNameHint": "可选；留空则使用输入名称。",
@@ -2616,12 +2571,9 @@
                     "empty": "暂无词条标记"
                 },
                 "snippetPicker": {
-                    "title": "选择片段",
-                    "hint": "从当前小说中选择一个或多个片段。",
                     "searchPlaceholder": "搜索片段...",
                     "loading": "加载片段中...",
                     "empty": "暂无片段",
-                    "close": "关闭",
                     "untitledSnippet": "未命名片段",
                     "pinned": "已置顶",
                     "noNovel": "未选择小说",
@@ -2809,7 +2761,6 @@
             "cloning": "克隆中...",
             "cancel": "取消",
             "revision": "v{revision}",
-            "skillCount": "{count} 个技能",
             "overwriteDialog": {
                 "title": "覆盖已有技能？",
                 "description": "该预设中的部分技能名称已存在。继续后会原位覆盖这些技能。",
@@ -2868,10 +2819,7 @@
             "descriptionPlaceholder": "输入技能描述",
             "category": "类型",
             "placeholder": "在此编写技能正文（用途、触发时机、步骤、输出）…",
-            "charCount": "{count, number} 字",
-            "frontmatterHint": "名称和描述写入官方 `SKILL.md` frontmatter；类型与关联提示词写入 `onw.json`。",
-            "requiredFields": "必填字段：name / description",
-            "structureHint": "技能以完整目录保存；可只读浏览 `scripts/`、`references/`、`assets/` 等文件。"
+            "charCount": "{count, number} 字"
         },
         "directory": {
             "title": "{name} · 技能目录",

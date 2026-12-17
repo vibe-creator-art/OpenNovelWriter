@@ -15,9 +15,10 @@ import {
     undoRevisionsTransaction,
     type ManuscriptRevisionsHandlers,
 } from './manuscript-revisions-plugin'
-import { documentBlocks, pendingRevisionIds, revisionFlips, type RevisionContent, type RevisionsState } from './manuscript-revisions-state'
+import { documentBlocks, revisionFlips, type RevisionContent, type RevisionsState } from './manuscript-revisions-state'
 
 const schema = getSchema([StarterKit])
+const pendingRevisionIds = (state: RevisionsState) => state.tracked.filter((edit) => edit.status === 'pending').map((edit) => edit.id)
 const p = (text: string) => schema.nodes.paragraph.create(null, text ? schema.text(text) : null)
 const doc = (...texts: string[]) => schema.nodes.doc.create(null, texts.map(p))
 /** An edit whose anchor is one paragraph, or none (null: it ends the chapter). */

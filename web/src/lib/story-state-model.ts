@@ -121,7 +121,7 @@ export type StoryStateEntity = {
 export type StoryStateSourceKind = 'CHAPTER_SUMMARY' | 'MANUAL'
 
 /** A source that still counts. `outdated`: its chapter's summary has changed since; `source_empty`: the summary is now empty. */
-export type StoryStateSourceSyncStatus = 'fresh' | 'outdated' | 'source_empty'
+type StoryStateSourceSyncStatus = 'fresh' | 'outdated' | 'source_empty'
 
 /** Where facts were read. Only the sources that still count are sent; replaced and retracted ones are history. */
 export type StoryStateSource = {

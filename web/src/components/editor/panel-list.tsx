@@ -1,7 +1,7 @@
 'use client'
 
 import type { ComponentProps, ReactNode } from 'react'
-import { ChevronDown, ChevronRight, Loader2, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Loader2, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { markdownToPlainText } from '@/lib/markdown/plain-text'
@@ -16,17 +16,13 @@ const SELECTED = 'bg-foreground/[0.07]'
 
 export function PanelToolbar({
     children,
-    above,
     error,
 }: {
     children: ReactNode
-    /** A row of its own over the toolbar's controls. */
-    above?: ReactNode
     error?: string | null
 }) {
     return (
         <div className="border-b p-2">
-            {above && <div className="mb-2">{above}</div>}
             <div className="flex items-center gap-1">{children}</div>
             {error && <div className="mt-2 text-xs text-destructive">{error}</div>}
         </div>
@@ -37,36 +33,21 @@ export function PanelSearch({
     value,
     onChange,
     placeholder,
-    clearLabel,
 }: {
     value: string
     onChange: (value: string) => void
     placeholder: string
-    /** Names a button that empties the box; without it there is no such button. */
-    clearLabel?: string
 }) {
-    const clearable = Boolean(clearLabel) && value !== ''
     return (
         <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
                 placeholder={placeholder}
                 aria-label={placeholder}
-                className={cn('h-8 pl-8 text-sm', clearable && 'pr-8')}
+                className="h-8 pl-8 text-sm"
                 value={value}
                 onChange={(event) => onChange(event.target.value)}
             />
-            {clearable && (
-                <button
-                    type="button"
-                    className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-                    title={clearLabel}
-                    aria-label={clearLabel}
-                    onClick={() => onChange('')}
-                >
-                    <X className="h-3.5 w-3.5" />
-                </button>
-            )}
         </div>
     )
 }

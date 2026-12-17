@@ -40,7 +40,7 @@ type Place = { start: number; end: number }
 const blockKeys = new WeakMap<ProseMirrorNode, string>()
 
 /** Equal blocks share a key. Nodes are immutable, so the key is kept with the node. */
-export function blockKey(node: ProseMirrorNode): string {
+function blockKey(node: ProseMirrorNode): string {
     let key = blockKeys.get(node)
     if (key === undefined) {
         key = JSON.stringify(node.toJSON())
@@ -246,10 +246,6 @@ export function revisionFlips(prev: RevisionsState, next: RevisionsState): { und
         else if (status === 'undone' && edit.status === 'pending') restored.push(edit.id)
     }
     return { undone, restored }
-}
-
-export function pendingRevisionIds(state: RevisionsState): string[] {
-    return state.tracked.filter((edit) => edit.status === 'pending').map((edit) => edit.id)
 }
 
 /**

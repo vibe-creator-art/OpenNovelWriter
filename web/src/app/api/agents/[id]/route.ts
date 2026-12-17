@@ -16,23 +16,6 @@ interface RouteParams {
     params: Promise<{ id: string }>
 }
 
-export async function GET(request: NextRequest, { params }: RouteParams) {
-    try {
-        const user = await getCurrentUser(request)
-        if (!user) {
-            return NextResponse.json({ detail: 'Not authenticated' }, { status: 401 })
-        }
-
-        const { id } = await params
-        const agent = await readAgent(user.userId, id)
-        return NextResponse.json({ agent: toAgentDto(agent) })
-    } catch (error) {
-        console.error('Get agent error:', error)
-        const status = error instanceof AgentNotFoundError ? 404 : 500
-        return NextResponse.json({ detail: getAgentValidationErrorDetail(error) }, { status })
-    }
-}
-
 export async function PUT(request: NextRequest, { params }: RouteParams) {
     try {
         const user = await getCurrentUser(request)

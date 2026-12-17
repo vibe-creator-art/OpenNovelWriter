@@ -4,7 +4,7 @@ import { scanTemplate, type TemplateCodeToken, type TemplateTag } from '@/lib/pr
 // These helpers read the template's tags, never its text, comments, strings or raw blocks, and keep working
 // while a template is half-written. A tag still being typed (not closed yet) is not read.
 
-export type PromptTemplateReferenceKind = 'include' | 'input'
+type PromptTemplateReferenceKind = 'include' | 'input'
 
 function templateTags(text: string): TemplateTag[] {
     return scanTemplate(text ?? '').pieces.flatMap((piece) => (piece.kind === 'tag' && piece.tag.closed ? [piece.tag] : []))

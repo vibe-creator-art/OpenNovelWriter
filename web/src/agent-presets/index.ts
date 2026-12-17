@@ -8,7 +8,7 @@ import { parseAgentPresetAsset, type AgentPresetAssetV1 } from '@/lib/agent-pres
 export const BUILTIN_AGENT_PRESET_ASSET_DIR = join(process.cwd(), 'src', 'agent-presets', 'assets')
 const AGENT_FILE_NAME = 'AGENTS.md'
 
-export interface BuiltinAgentPresetSummary {
+interface BuiltinAgentPresetSummary {
     presetId: string
     name: string
     description: string | null
@@ -16,7 +16,7 @@ export interface BuiltinAgentPresetSummary {
     exportedAt: string
 }
 
-export interface BuiltinAgentPresetSource {
+interface BuiltinAgentPresetSource {
     relativePath: string
     directoryPath: string
     content: string
@@ -131,17 +131,7 @@ export function listBuiltinAgentPresetRegistryEntries() {
     return createBuiltinAgentPresetRegistry().map(cloneEntry)
 }
 
-export function listBuiltinAgentPresetSummaries() {
-    return listBuiltinAgentPresetRegistryEntries().map((entry) => entry.summary)
-}
-
 export function loadBuiltinAgentPresetRegistryEntry(presetId: string) {
     const entry = createBuiltinAgentPresetRegistry().find((item) => item.preset.metadata.presetId === presetId) ?? null
     return entry ? cloneEntry(entry) : null
-}
-
-export function requireBuiltinAgentPresetRegistryEntry(presetId: string) {
-    const entry = loadBuiltinAgentPresetRegistryEntry(presetId)
-    if (!entry) throw new Error(`Unknown builtin agent preset "${presetId}".`)
-    return entry
 }

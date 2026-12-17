@@ -30,7 +30,7 @@ const prisma = getPrismaClient({ ensureModel: 'novelWritingDay' })
 
 const UNDO_CONFLICT = '该改动之后内容又有变化，无法自动撤销。'
 
-export type ManuscriptEditActionResult =
+type ManuscriptEditActionResult =
     | { ok: true; editStatus: string }
     | { ok: false; error: string; status?: number }
 
@@ -154,21 +154,6 @@ export async function syncPendingManuscriptEdits(chapterId: string, prevHtml: st
     const next = splitBlocks(nextHtml)
     const carried = carryEdits(blocks, next, placed)
     await storeCarriedEdits(pending, next, { open: carried.open, rejected: [...rejected, ...carried.rejected], merged: [...merged, ...carried.merged] })
-}
-
-export async function acceptManuscriptEdit(ownerId: string, editId: string): Promise<ManuscriptEditActionResult> {
-    const found = await loadOwnedEdit(ownerId, editId)
-    if (!found) return { ok: false, error: 'Manuscript edit not found', status: 404 }
-    // In the chapter's lock, so an Agent edit of the chapter cannot take it back into review meanwhile.
-    return withChapterWriteLock(found.chapterId, async () => {
-        const edit = await loadOwnedEdit(ownerId, editId)
-        if (!edit) return { ok: false, error: 'Manuscript edit not found', status: 404 }
-        if (edit.status !== 'pending') return { ok: true, editStatus: edit.status } // already resolved
-
-        // The change is already in the chapter content; accepting only clears the pending mark.
-        await prisma.manuscriptEdit.update({ where: { id: edit.id }, data: { status: 'accepted' } })
-        return { ok: true, editStatus: 'accepted' }
-    })
 }
 
 /**
@@ -360,7 +345,7 @@ export async function resolveManuscriptEdits(
 
     if (action === 'accept') {
         // The changes are already in the chapters; accepting only clears the pending mark, chapter
-        // by chapter in each one's lock (see acceptManuscriptEdit).
+        // by chapter in each one's lock, so an Agent edit cannot take one back into review meanwhile.
         const byChapter = new Map<string, string[]>()
         for (const edit of pending) byChapter.set(edit.chapterId, [...(byChapter.get(edit.chapterId) ?? []), edit.id])
         let processed = 0

@@ -42,7 +42,7 @@ const DETAILED_OUTLINE_ACTS_DIR = 'acts'
 
 const CHAPTER_SUMMARY_SOURCE: StoryStateSourceKind = 'CHAPTER_SUMMARY'
 
-export type AgentWorkspaceIndexInput = {
+type AgentWorkspaceIndexInput = {
     title: string
     language: string | null
     acts: Array<{ number: number; title: string | null }>

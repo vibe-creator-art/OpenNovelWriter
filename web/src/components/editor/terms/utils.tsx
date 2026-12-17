@@ -182,10 +182,6 @@ export function parseTagsInput(input: string): string[] {
     return normalizeTagList(parts)
 }
 
-export function mergeTags(existing: readonly string[] | null | undefined, toAdd: readonly string[] | null | undefined): string[] {
-    return normalizeTagList([...(existing ?? []), ...(toAdd ?? [])])
-}
-
 export function renderIconSpec(icon: CustomCategoryIcon | undefined, className: string, fallbackName: IconName = 'shapes') {
     if (icon?.type === 'image') {
         return <NextImage alt="" src={icon.dataUrl} width={32} height={32} unoptimized className={cn('object-cover', className)} />

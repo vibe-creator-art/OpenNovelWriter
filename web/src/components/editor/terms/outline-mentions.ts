@@ -18,6 +18,9 @@ export type OutlineMention = {
     suffixEllipsis: boolean
 }
 
+/** How many characters around a mention its snippet shows. */
+const SNIPPET_RADIUS = 80
+
 function toTimestamp(iso: string): number {
     const time = new Date(iso).getTime()
     return Number.isFinite(time) ? time : 0
@@ -25,10 +28,8 @@ function toTimestamp(iso: string): number {
 
 export function scanOutlineMentions(
     target: { title: string; aliases?: string },
-    outlines: Outline[],
-    options?: { snippetRadius?: number }
+    outlines: Outline[]
 ) {
-    const snippetRadius = options?.snippetRadius ?? 80
     const phrases = getMentionPhrasesFromTitleAndAliases(target.title, target.aliases)
     const regex = buildMentionRegex(phrases)
     if (!regex) {
@@ -49,8 +50,8 @@ export function scanOutlineMentions(
         const start = first.start
         const end = first.end
 
-        const startSnippet = Math.max(0, start - snippetRadius)
-        const endSnippet = Math.min(text.length, end + snippetRadius)
+        const startSnippet = Math.max(0, start - SNIPPET_RADIUS)
+        const endSnippet = Math.min(text.length, end + SNIPPET_RADIUS)
 
         const before = text.slice(startSnippet, start).replace(/\s+/g, ' ')
         const value = text.slice(start, end).replace(/\s+/g, ' ')

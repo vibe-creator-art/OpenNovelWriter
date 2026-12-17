@@ -14,12 +14,13 @@ export type TermDescriptionMention = {
     suffixEllipsis: boolean
 }
 
+/** How many characters around a mention its snippet shows. */
+const SNIPPET_RADIUS = 80
+
 export function scanTermDescriptionMentions(
     target: { entryId: string; title: string; aliases?: string },
-    entries: TermEntry[],
-    options?: { snippetRadius?: number }
+    entries: TermEntry[]
 ) {
-    const snippetRadius = options?.snippetRadius ?? 80
     const phrases = getMentionPhrasesFromTitleAndAliases(target.title, target.aliases)
     const regex = buildMentionRegex(phrases)
     if (!regex) {
@@ -42,8 +43,8 @@ export function scanTermDescriptionMentions(
         const start = first.start
         const end = first.end
 
-        const startSnippet = Math.max(0, start - snippetRadius)
-        const endSnippet = Math.min(description.length, end + snippetRadius)
+        const startSnippet = Math.max(0, start - SNIPPET_RADIUS)
+        const endSnippet = Math.min(description.length, end + SNIPPET_RADIUS)
 
         const before = description.slice(startSnippet, start).replace(/\s+/g, ' ')
         const value = description.slice(start, end).replace(/\s+/g, ' ')

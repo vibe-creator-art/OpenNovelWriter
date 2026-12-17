@@ -19,7 +19,7 @@ export type WriteTextIndent = 'none' | 'sm' | 'md'
 export type WriteLineHeight = 'tight' | 'normal' | 'relaxed' | 'loose'
 export type WriteParagraphSpacing = 'none' | 'sm' | 'md' | 'lg'
 
-export type WriteJumpPosition = 'start' | 'end'
+type WriteJumpPosition = 'start' | 'end'
 export type WriteAiOutputStyle = 'none' | 'card'
 /** The parts of a continuation's output that can each be shown as a tinted card. */
 export type WriteAiOutputPart = 'planning' | 'reasoning' | 'content'
@@ -42,7 +42,7 @@ export const WRITE_FONT_FAMILY_STACK: Record<WriteFontFamily, string> = {
     arial: 'Arial, Helvetica, sans-serif',
 }
 
-export type WriteFormatSettings = {
+type WriteFormatSettings = {
     fontFamily: WriteFontFamily
     textSize: WriteTextSize
     textIndent: WriteTextIndent

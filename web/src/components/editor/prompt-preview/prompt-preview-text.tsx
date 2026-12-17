@@ -27,7 +27,7 @@ export type PreviewLabels = {
 export type MatchRange = readonly [number, number]
 
 /** The match the search is on, in the message that holds it. */
-export type CurrentMatch = { line: number; start: number }
+type CurrentMatch = { line: number; start: number }
 
 const NO_RANGES: readonly MatchRange[] = []
 

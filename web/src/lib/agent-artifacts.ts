@@ -1,4 +1,4 @@
-export const AGENT_ARTIFACT_EXTENSIONS = ['.pdf', '.txt', '.md', '.doc', '.docx', '.json']
+const AGENT_ARTIFACT_EXTENSIONS = ['.pdf', '.txt', '.md', '.doc', '.docx', '.json']
 export const AGENT_ARTIFACT_ACCEPT = AGENT_ARTIFACT_EXTENSIONS.join(',')
 export const AGENT_ARTIFACT_MAX_BYTES = 20 * 1024 * 1024
 export const AGENT_ARTIFACT_MAX_COUNT = 10

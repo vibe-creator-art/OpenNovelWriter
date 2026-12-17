@@ -1,8 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
 type AnchorPosition = { top: number; left: number }
@@ -11,9 +10,7 @@ export type EditorCommandMenuItem = {
     id: string
     section: string
     title: string
-    description?: string
     icon?: ReactNode
-    disabled?: boolean
 }
 
 function groupItems(items: EditorCommandMenuItem[]) {
@@ -35,42 +32,18 @@ export function EditorCommandMenu({
     open,
     items,
     anchor,
-    searchPlaceholder,
-    emptyLabel,
     onSelect,
     onClose,
 }: {
     open: boolean
     items: EditorCommandMenuItem[]
     anchor: AnchorPosition | null
-    searchPlaceholder?: string
-    emptyLabel?: string
     onSelect: (id: string) => void
     onClose: () => void
 }) {
     const menuRef = useRef<HTMLDivElement | null>(null)
-    const searchInputRef = useRef<HTMLInputElement | null>(null)
     const [position, setPosition] = useState<AnchorPosition | null>(null)
-    const [query, setQuery] = useState('')
-    const handleClose = useCallback(() => {
-        setQuery('')
-        onClose()
-    }, [onClose])
-
-    const filteredItems = useMemo(() => {
-        const normalizedQuery = query.trim().toLocaleLowerCase()
-        if (!normalizedQuery) return items
-
-        return items.filter((item) => {
-            const haystack = [item.section, item.title, item.description ?? ''].join('\n').toLocaleLowerCase()
-            return haystack.includes(normalizedQuery)
-        })
-    }, [items, query])
-    const sections = useMemo(() => groupItems(filteredItems), [filteredItems])
-    const firstActiveItem = useMemo(
-        () => filteredItems.find((item) => !item.disabled) ?? null,
-        [filteredItems]
-    )
+    const sections = useMemo(() => groupItems(items), [items])
 
     const updatePosition = useCallback(() => {
         if (!anchor || !menuRef.current) return
@@ -101,24 +74,18 @@ export function EditorCommandMenu({
         if (!open) return
         if (!anchor) return
         updatePosition()
-    }, [anchor, open, query, updatePosition])
+    }, [anchor, open, updatePosition])
 
     useEffect(() => {
         if (!open) return
-        if (!searchPlaceholder) return
-        searchInputRef.current?.focus()
-    }, [open, searchPlaceholder])
-
-    useEffect(() => {
-        if (!open) return
-        const onScrollOrResize = () => handleClose()
+        const onScrollOrResize = () => onClose()
         window.addEventListener('resize', onScrollOrResize)
         window.addEventListener('scroll', onScrollOrResize, true)
         return () => {
             window.removeEventListener('resize', onScrollOrResize)
             window.removeEventListener('scroll', onScrollOrResize, true)
         }
-    }, [handleClose, open])
+    }, [onClose, open])
 
     useEffect(() => {
         if (!open) return
@@ -126,31 +93,22 @@ export function EditorCommandMenu({
             const target = event.target as Node | null
             if (!target) return
             if (menuRef.current && menuRef.current.contains(target)) return
-            handleClose()
+            onClose()
         }
         document.addEventListener('mousedown', onPointerDown, true)
         return () => document.removeEventListener('mousedown', onPointerDown, true)
-    }, [handleClose, open])
+    }, [onClose, open])
 
     useEffect(() => {
         if (!open) return
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key !== 'Escape') return
             event.preventDefault()
-            handleClose()
+            onClose()
         }
         window.addEventListener('keydown', onKeyDown, true)
         return () => window.removeEventListener('keydown', onKeyDown, true)
-    }, [handleClose, open])
-
-    const handleSearchKeyDown = useCallback(
-        (event: ReactKeyboardEvent<HTMLInputElement>) => {
-            if (event.key !== 'Enter' || !firstActiveItem) return
-            event.preventDefault()
-            onSelect(firstActiveItem.id)
-        },
-        [firstActiveItem, onSelect]
-    )
+    }, [onClose, open])
 
     if (!open || !anchor) return null
 
@@ -168,64 +126,41 @@ export function EditorCommandMenu({
             aria-label="Editor commands"
             data-editor-command-menu="true"
         >
-            {searchPlaceholder && (
-                <div className="border-b p-2">
-                    <Input
-                        ref={searchInputRef}
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                        onKeyDown={handleSearchKeyDown}
-                        placeholder={searchPlaceholder}
-                    />
-                </div>
-            )}
             <div className="min-h-0 flex-1 overflow-y-auto">
                 <div className="py-2">
-                    {sections.length === 0 ? (
-                        <div className="px-3 py-6 text-sm text-muted-foreground">
-                            {emptyLabel ?? 'No matching commands.'}
-                        </div>
-                    ) : (
-                        sections.map(({ section, items }, sectionIndex) => (
-                            <div key={section}>
-                                {sectionIndex > 0 && <div className="my-2 h-px bg-border" />}
-                                <div className="px-3 pb-2 text-sm font-semibold text-muted-foreground">{section}</div>
-                                <div className="space-y-1 px-2">
-                                    {items.map((item) => (
-                                        <button
-                                            key={item.id}
-                                            type="button"
-                                            className={cn(
-                                                'w-full rounded-lg p-2 text-left transition-colors',
-                                                'hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-                                                item.disabled && 'opacity-50 pointer-events-none'
-                                            )}
-                                            onClick={() => onSelect(item.id)}
-                                        >
-                                            <div className="flex items-start gap-3">
-                                                <div
-                                                    className={cn(
-                                                        'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-background'
-                                                    )}
-                                                    aria-hidden="true"
-                                                >
-                                                    {item.icon}
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <div className="text-sm font-semibold leading-5">{item.title}</div>
-                                                    {item.description?.trim() && (
-                                                        <div className="text-sm text-muted-foreground leading-5">
-                                                            {item.description}
-                                                        </div>
-                                                    )}
-                                                </div>
+                    {sections.map(({ section, items }, sectionIndex) => (
+                        <div key={section}>
+                            {sectionIndex > 0 && <div className="my-2 h-px bg-border" />}
+                            <div className="px-3 pb-2 text-sm font-semibold text-muted-foreground">{section}</div>
+                            <div className="space-y-1 px-2">
+                                {items.map((item) => (
+                                    <button
+                                        key={item.id}
+                                        type="button"
+                                        className={cn(
+                                            'w-full rounded-lg p-2 text-left transition-colors',
+                                            'hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
+                                        )}
+                                        onClick={() => onSelect(item.id)}
+                                    >
+                                        <div className="flex items-start gap-3">
+                                            <div
+                                                className={cn(
+                                                    'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-background'
+                                                )}
+                                                aria-hidden="true"
+                                            >
+                                                {item.icon}
                                             </div>
-                                        </button>
-                                    ))}
-                                </div>
+                                            <div className="min-w-0">
+                                                <div className="text-sm font-semibold leading-5">{item.title}</div>
+                                            </div>
+                                        </div>
+                                    </button>
+                                ))}
                             </div>
-                        ))
-                    )}
+                        </div>
+                    ))}
                 </div>
             </div>
         </div>,

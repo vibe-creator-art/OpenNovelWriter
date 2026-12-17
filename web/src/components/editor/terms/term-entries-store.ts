@@ -5,9 +5,9 @@ import type {
     TermEntryGalleryItem,
 } from '@/components/editor/terms/types'
 
-export type TermEntriesLoadStatus = 'idle' | 'loading' | 'loaded' | 'error'
+type TermEntriesLoadStatus = 'idle' | 'loading' | 'loaded' | 'error'
 
-export type TermEntriesMeta = {
+type TermEntriesMeta = {
     customCategories: CustomTermCategory[]
 }
 
@@ -18,7 +18,6 @@ type TermEntriesStoreState = {
     setEntries: (novelId: string, entries: TermEntry[]) => void
     setStatus: (novelId: string, status: TermEntriesLoadStatus) => void
     setMeta: (novelId: string, meta: TermEntriesMeta) => void
-    resetNovel: (novelId: string) => void
 }
 
 export const useTermEntriesStore = create<TermEntriesStoreState>((set) => ({
@@ -37,16 +36,6 @@ export const useTermEntriesStore = create<TermEntriesStoreState>((set) => ({
         set((state) => ({
             metaByNovelId: { ...state.metaByNovelId, [novelId]: meta },
         })),
-    resetNovel: (novelId) =>
-        set((state) => {
-            const entriesByNovelId = { ...state.entriesByNovelId }
-            const statusByNovelId = { ...state.statusByNovelId }
-            const metaByNovelId = { ...state.metaByNovelId }
-            delete entriesByNovelId[novelId]
-            delete statusByNovelId[novelId]
-            delete metaByNovelId[novelId]
-            return { entriesByNovelId, statusByNovelId, metaByNovelId }
-        }),
 }))
 
 export const TERM_GALLERY_UPDATED_EVENT = 'onw:term-gallery-updated'

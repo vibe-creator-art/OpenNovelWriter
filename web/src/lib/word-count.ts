@@ -1,6 +1,6 @@
 import { isSectionBreakLine } from '@/lib/html-to-text'
 
-export function isCjkLanguage(language: string | null | undefined): boolean {
+function isCjkLanguage(language: string | null | undefined): boolean {
     const normalized = (language ?? '').trim().toLowerCase()
     return normalized.startsWith('zh') || normalized.startsWith('ja') || normalized.startsWith('ko')
 }

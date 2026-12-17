@@ -13,13 +13,13 @@ const PLAN_STEP_STATUSES = ['pending', 'in_progress', 'completed'] as const
 const MAX_QUESTIONS = 3
 const SECRET_MASK = '••••••'
 
-export type PlanStep = { step: string; status: (typeof PLAN_STEP_STATUSES)[number] }
+type PlanStep = { step: string; status: (typeof PLAN_STEP_STATUSES)[number] }
 
 /** update_plan's result details: the whole plan. The event mapper turns it into a plan_update event. */
 export type PlanUpdateDetails = { explanation: string | null; plan: PlanStep[] }
 
 /** Tool result details whose displayText the session timeline shows instead of the model-facing text. */
-export type DisplayTextDetails = { displayText: string }
+type DisplayTextDetails = { displayText: string }
 
 /** request_user_input and update_plan: the agent's two ways of talking to the author mid-run (plan §5.8). */
 export function createInteractionTools(context: OnwToolContext): ToolDefinition[] {

@@ -45,7 +45,7 @@ export const NO_PROMPT_LIBRARY_ISSUES: PromptLibraryIssues = {
 
 type ResolveComponent<T> = (nameKey: string) => T | null
 
-export function promptInputKind(input: PromptInputDefinition): PromptTemplateInputKind {
+function promptInputKind(input: PromptInputDefinition): PromptTemplateInputKind {
     if (input.type === 'checkbox') return 'checkbox'
     if (input.type === 'content_selection') return 'content'
     return 'text'
@@ -68,7 +68,7 @@ export function hasPromptTemplateErrors(issues: PromptLibraryIssues) {
  * The input definitions a prompt's template can read, by name key: the prompt's own first, then those of the
  * components it reaches, in include order.
  */
-export function indexReachablePromptInputs<T extends CheckablePrompt>(params: {
+function indexReachablePromptInputs<T extends CheckablePrompt>(params: {
     prompt: T
     resolveComponent: ResolveComponent<T>
 }) {

@@ -7,7 +7,7 @@ import { parsePromptPresetAsset, type PromptPresetAssetV1 } from '@/lib/prompt-p
 
 export const BUILTIN_PROMPT_PRESET_ASSET_DIR = join(process.cwd(), 'src', 'presets', 'assets')
 
-export interface BuiltinPromptPresetSummary {
+interface BuiltinPromptPresetSummary {
     presetId: string
     name: string
     description: string | null
@@ -107,10 +107,6 @@ export function listBuiltinPromptPresetRegistryEntries(): BuiltinPromptPresetReg
     }))
 }
 
-export function listBuiltinPromptPresetSummaries(): BuiltinPromptPresetSummary[] {
-    return listBuiltinPromptPresetRegistryEntries().map((entry) => entry.summary)
-}
-
 export function loadBuiltinPromptPresetRegistryEntry(presetId: string): BuiltinPromptPresetRegistryEntry | null {
     const entry = createBuiltinPromptPresetRegistry().find((item) => item.preset.metadata.presetId === presetId) ?? null
     if (!entry) return null
@@ -125,10 +121,4 @@ export function loadBuiltinPromptPresetRegistryEntry(presetId: string): BuiltinP
 
 export function loadBuiltinPromptPreset(presetId: string): PromptPresetAssetV1 | null {
     return loadBuiltinPromptPresetRegistryEntry(presetId)?.preset ?? null
-}
-
-export function requireBuiltinPromptPreset(presetId: string): PromptPresetAssetV1 {
-    const preset = loadBuiltinPromptPreset(presetId)
-    if (!preset) throw new Error(`Unknown builtin prompt preset "${presetId}".`)
-    return preset
 }

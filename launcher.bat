@@ -16,6 +16,24 @@ set "DEPENDENCY_MARKER=%WEB_DIR%\node_modules\.open-novel-writer-dependency-stat
 set "DATABASE_MARKER=%WEB_DIR%\node_modules\.open-novel-writer-database-state"
 if not defined PORT set "PORT=3000"
 
+rem "launcher.bat plugins" opens the plugin page before starting, "launcher.bat plugins <list>" starts a saved list.
+set "USE_PLUGINS=0"
+set "PLUGIN_LIST="
+if not "%~1"=="" (
+    if /I not "%~1"=="plugins" (
+        echo.
+        echo Error: Unknown option: %~1. Use no option for the native start, or "plugins" to start with plugins.
+        goto :fail
+    )
+    set "USE_PLUGINS=1"
+)
+if "!USE_PLUGINS!"=="1" set "PLUGIN_LIST=%~2"
+if not "%~3"=="" (
+    echo.
+    echo Error: Put quotes around a plugin list name that contains spaces.
+    goto :fail
+)
+
 where node >nul 2>nul
 if errorlevel 1 (
     echo.
@@ -236,7 +254,7 @@ if "!NEEDS_DATABASE!"=="1" (
     rem it had.
     rem One-time migrations for updates from older versions: after March 2027, remove this step, the finish step
     rem below, web\scripts\data-migration.cjs with the scripts it runs, export-ai-chats.cjs and
-    rem export-story-fact-predicates.cjs included, and their tests, and the README notes on them.
+    rem export-story-fact-predicates.cjs included, and their tests.
     node scripts\data-migration.cjs backup
     if errorlevel 1 (
         echo Error: Could not back up the database before migrating. Nothing was changed.
@@ -286,6 +304,13 @@ if errorlevel 1 (
     goto :fail
 )
 
+rem With plugins, a copy of the source is built and started instead of web\.
+if "!USE_PLUGINS!"=="1" (
+    node scripts\plugins\launch.mjs "!PACKAGE_MANAGER!" "!PLUGIN_LIST!"
+    set "EXIT_CODE=!ERRORLEVEL!"
+    goto :server_stopped
+)
+
 set "NEEDS_BUILD=0"
 if "!NEEDS_INSTALL!"=="1" set "NEEDS_BUILD=1"
 if "!NEEDS_DATABASE!"=="1" set "NEEDS_BUILD=1"
@@ -317,6 +342,8 @@ echo ==^> Starting OpenNovelWriter at http://localhost:!PORT!
 echo Press Ctrl+C to stop the server.
 call !START_COMMAND!
 set "EXIT_CODE=!ERRORLEVEL!"
+
+:server_stopped
 if not "!EXIT_CODE!"=="0" (
     echo.
     echo Error: Server exited with code !EXIT_CODE!.

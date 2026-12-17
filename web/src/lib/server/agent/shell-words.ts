@@ -17,7 +17,7 @@ export type ShellWord = {
     data: boolean
 }
 
-export type ShellOperator = { kind: 'op'; text: string }
+type ShellOperator = { kind: 'op'; text: string }
 export type ShellToken = ShellWord | ShellOperator
 
 /** Bash operators that redirect: the word after one names a file, or a heredoc delimiter, or here-string data. */

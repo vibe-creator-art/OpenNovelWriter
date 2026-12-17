@@ -29,11 +29,6 @@ export type ContentSelectionTemplateResources = {
     outlineTextByChapterId?: Map<string, string>
 }
 
-export type ContentSelectionTemplateListItem = {
-    text: string
-    value: string
-}
-
 export type ContentSelectionTemplateCollectionKind =
     | 'fullNovel'
     | 'act'

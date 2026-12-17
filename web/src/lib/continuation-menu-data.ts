@@ -6,7 +6,7 @@ import { PROMPTS_CHANGED_EVENT } from '@/lib/prompt-events'
 
 type DefaultsState = Partial<Record<DefaultPromptSelectionCategory, PromptDefaultSelection>>
 
-export type ContinuationMenuData = {
+type ContinuationMenuData = {
     prompts: Prompt[]
     defaults: DefaultsState
     /** Every model of the ready connections; a prompt's own are picked with getPromptModels. */

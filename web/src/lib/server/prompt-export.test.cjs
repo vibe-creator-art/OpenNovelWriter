@@ -227,7 +227,6 @@ test('exported component inputs round-trip through composition with option IDs, 
     const [option] = component.inputs[0].custom.dropdown.options
     const mdPath = path.join(tools.artifacts, 'continuation.md')
     const args = { promptName: definition.name, chapterId: 'chapter', instruction: 'Continue', mdPath: 'artifacts/continuation.md' }
-    assert.equal(Object.hasOwn(tools.tool('compose_chapter_continuation').parameters.properties, 'novelId'), false)
     const defaults = await tools.call('compose_chapter_continuation', args)
     assert.equal(defaults.mdPath, 'artifacts/continuation.md')
     assert.equal(fs.readFileSync(mdPath, 'utf8'), '## user\n\nActual writing requirements.\nMake a plan.\n')

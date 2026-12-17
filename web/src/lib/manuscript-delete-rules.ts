@@ -7,7 +7,7 @@ export const hasBodyText = (html: string | null | undefined) =>
         .split('\n')
         .some((line) => line.trim().length > 0 && !isSectionBreakLine(line))
 
-export const chapterHasBodyContent = (chapter: Pick<Chapter, 'content'>) => hasBodyText(chapter.content)
+const chapterHasBodyContent = (chapter: Pick<Chapter, 'content'>) => hasBodyText(chapter.content)
 
 export const canDeleteChapterDirectly = (chapter: Pick<Chapter, 'content'>) =>
     !chapterHasBodyContent(chapter)

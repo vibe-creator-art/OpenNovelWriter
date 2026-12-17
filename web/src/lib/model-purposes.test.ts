@@ -4,7 +4,6 @@ import { describe, test } from 'node:test'
 import {
     MODEL_PURPOSES,
     canConnectionServePurpose,
-    estimateTokenCount,
     isModelPurposeName,
     purposeOfModelId,
     purposeHasMaxInputTokens,
@@ -55,17 +54,24 @@ describe('model purposes', () => {
         }
     })
 
+    /** The smallest limit that leaves the text whole: the tokens it is counted as. */
+    function countedTokens(text: string) {
+        let limit = 0
+        while (truncateToTokenEstimate(text, limit) !== text) limit += 1
+        return limit
+    }
+
     test('a CJK character is one token, other text four characters per token', () => {
-        assert.equal(estimateTokenCount(''), 0)
-        assert.equal(estimateTokenCount('天地玄黄'), 4)
-        assert.equal(estimateTokenCount('かなカナ한글'), 6)
-        assert.equal(estimateTokenCount('「你好」，世界。'), 8)
-        assert.equal(estimateTokenCount('abcd'), 1)
-        assert.equal(estimateTokenCount('abcde'), 2)
+        assert.equal(countedTokens(''), 0)
+        assert.equal(countedTokens('天地玄黄'), 4)
+        assert.equal(countedTokens('かなカナ한글'), 6)
+        assert.equal(countedTokens('「你好」，世界。'), 8)
+        assert.equal(countedTokens('abcd'), 1)
+        assert.equal(countedTokens('abcde'), 2)
         // Two CJK characters, then six other characters (1.5 tokens), rounded up.
-        assert.equal(estimateTokenCount('他说 hello'), 4)
+        assert.equal(countedTokens('他说 hello'), 4)
         // A character outside the BMP is one character, not two.
-        assert.equal(estimateTokenCount('😀😀😀😀'), 1)
+        assert.equal(countedTokens('😀😀😀😀'), 1)
     })
 
     test('truncation keeps the longest start that fits and never splits a character', () => {
@@ -79,7 +85,6 @@ describe('model purposes', () => {
 
         const cut = truncateToTokenEstimate('风'.repeat(40_000), 32_000)
         assert.equal(cut.length, 32_000)
-        assert.equal(estimateTokenCount(cut), 32_000)
         assert.equal(truncateToTokenEstimate('x'.repeat(200_000), 32_000).length, 128_000)
     })
 })

@@ -25,7 +25,7 @@ const TERM_DIRECTORY_TO_CATEGORY_ID = {
 
 type SupportedNovelCrafterTermDirectory = keyof typeof TERM_DIRECTORY_TO_CATEGORY_ID
 
-export type NovelCrafterImportResult = {
+type NovelCrafterImportResult = {
     novelTitle: string
     authorName?: string
     termState: StoredTerms
@@ -41,12 +41,9 @@ export type NovelCrafterImportResult = {
         }>
         chapters: NovelCrafterChapter[]
     }
-    importedTermCount: number
-    importedSnippetCount: number
-    importedChapterCount: number
 }
 
-export type NovelCrafterChapter = {
+type NovelCrafterChapter = {
     title: string
     actNumber: number
     order: number
@@ -417,9 +414,6 @@ export async function importNovelCrafterProject(
     return {
         novelTitle,
         authorName: authorName || undefined,
-        importedTermCount: termEntries.length,
-        importedSnippetCount: snippets.length,
-        importedChapterCount: manuscript.chapters.length,
         snippets,
         manuscript,
         termState: {

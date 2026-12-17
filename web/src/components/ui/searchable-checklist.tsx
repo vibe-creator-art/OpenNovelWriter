@@ -19,24 +19,17 @@ export type ChecklistItem = {
     group?: string
 }
 
-export type SearchableChecklistProps = {
+type SearchableChecklistProps = {
     items: readonly ChecklistItem[]
     selectedKeys: readonly string[]
     /** The new selection: kept keys in their order, then newly checked keys in list order. */
     onChange: (selectedKeys: string[]) => void
     /** Accessible name of the list. */
     label?: string
-    /** Show the search box. Default: when there are more than 8 items, like the connection page's model list. */
-    searchable?: boolean
     searchPlaceholder?: string
     /** Shown when there are no items at all. */
     emptyText?: string
-    /** Shown when the search matches nothing. */
-    noMatchText?: string
-    autoFocus?: boolean
     className?: string
-    /** Classes of the scrolling box, e.g. another max height. */
-    listClassName?: string
 }
 
 type Section = { group: string | null; items: ChecklistItem[] }
@@ -89,13 +82,9 @@ function SearchableChecklist({
     selectedKeys,
     onChange,
     label,
-    searchable,
     searchPlaceholder,
     emptyText,
-    noMatchText,
-    autoFocus,
     className,
-    listClassName,
 }: SearchableChecklistProps) {
     const t = useTranslations("common.checklist")
     const baseId = React.useId()
@@ -117,7 +106,7 @@ function SearchableChecklist({
     const selected = React.useMemo(() => new Set(selectedKeys), [selectedKeys])
     const visible = React.useMemo(() => filterChecklistItems(items, deferredQuery), [items, deferredQuery])
     const sections = React.useMemo(() => toSections(visible), [visible])
-    const showSearch = searchable ?? items.length > 8
+    const showSearch = items.length > 8
     const indexOf = React.useMemo(() => new Map(items.map((item, index) => [item.key, index])), [items])
 
     // Arrow keys move between checkboxes, as in a listbox; Tab still visits each one.
@@ -155,7 +144,6 @@ function SearchableChecklist({
                     <Input
                         type="search"
                         value={query}
-                        autoFocus={autoFocus}
                         autoComplete="off"
                         aria-label={searchPlaceholder ?? t("search")}
                         aria-controls={`${baseId}-list`}
@@ -183,7 +171,7 @@ function SearchableChecklist({
 
             {items.length === 0 || visible.length === 0 ? (
                 <div className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
-                    {items.length === 0 ? emptyText ?? t("empty") : noMatchText ?? t("noMatch")}
+                    {items.length === 0 ? emptyText ?? t("empty") : t("noMatch")}
                 </div>
             ) : (
                 <div
@@ -191,10 +179,7 @@ function SearchableChecklist({
                     id={`${baseId}-list`}
                     role="group"
                     aria-label={label}
-                    className={cn(
-                        "max-h-[360px] overflow-y-auto overscroll-contain rounded-lg border max-md:max-h-[50dvh]",
-                        listClassName
-                    )}
+                    className="max-h-[360px] overflow-y-auto overscroll-contain rounded-lg border max-md:max-h-[50dvh]"
                     onKeyDown={onListKeyDown}
                 >
                     {sections.map((section, sectionIndex) => {

@@ -25,7 +25,7 @@ export function isHttpUrl(value: string) {
     return /^https?:\/\/\S+$/i.test(value.trim())
 }
 
-export function shortenUrlLabel(url: string) {
+function shortenUrlLabel(url: string) {
     try {
         const parsed = new URL(url)
         const path = parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/$/, '')

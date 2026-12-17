@@ -3,18 +3,18 @@ import { useAiRunUiStore } from '@/lib/ai-run-ui-store'
 import type { ModelOption } from '@/lib/model-refs'
 import { useAuthStore } from '@/lib/store'
 
-export type RunChatMessage = {
+type RunChatMessage = {
     role: 'system' | 'user' | 'assistant'
     content: string
 }
 
-export type ModelTokenUsage = {
+type ModelTokenUsage = {
     inputTokens: number
     outputTokens: number
     totalTokens: number
 }
 
-export type ModelRunResult = {
+type ModelRunResult = {
     text: string
     reasoningText?: string
     usage?: ModelTokenUsage

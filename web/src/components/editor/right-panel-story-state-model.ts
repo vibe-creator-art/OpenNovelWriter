@@ -108,12 +108,12 @@ export function indexStoryState(snapshot: StoryStateSnapshot): StoryStateIndex {
 }
 
 /** The order of the moment looked at; null for now, and for a moment that is no longer there. */
-export function storyMomentOrder(index: StoryStateIndex, atMomentId: string | null): number | null {
+function storyMomentOrder(index: StoryStateIndex, atMomentId: string | null): number | null {
     if (!atMomentId) return null
     return index.momentById.get(atMomentId)?.storyOrder ?? null
 }
 
-export function storyEntryPhase(entry: StoryFactEntry, atOrder: number | null): StoryFactPhase {
+function storyEntryPhase(entry: StoryFactEntry, atOrder: number | null): StoryFactPhase {
     return storyFactPhase({ category: entry.fact.category, fromOrder: entry.fromOrder, toOrder: entry.toOrder }, atOrder)
 }
 
@@ -159,7 +159,7 @@ export function storyFactInterval(entry: StoryFactEntry): StoryFactInterval {
 
 /** The card's extra row for facts about something else that point at this entity (other than relations). */
 export const STORY_CARD_INVOLVED = 'INVOLVED'
-export type StoryCardRowKey = StoredStoryFactCategory | typeof STORY_CARD_INVOLVED
+type StoryCardRowKey = StoredStoryFactCategory | typeof STORY_CARD_INVOLVED
 
 /**
  * How a row shows its facts:
@@ -168,11 +168,11 @@ export type StoryCardRowKey = StoredStoryFactCategory | typeof STORY_CARD_INVOLV
  * - `sentences`: the sentence, a line each, for facts a word cannot carry (知道, 认为 …, and the unfiled).
  * A fact with no short name or value is shown by its sentence in any row.
  */
-export type StoryCardRowDisplay = 'chips' | 'place' | 'sentences'
+type StoryCardRowDisplay = 'chips' | 'place' | 'sentences'
 
 const CHIP_ROWS: ReadonlySet<string> = new Set(['POSSESSION', 'ABILITY', 'RELATION', 'IDENTITY', 'CONDITION'])
 
-export function storyCardRowDisplay(key: StoryCardRowKey): StoryCardRowDisplay {
+function storyCardRowDisplay(key: StoryCardRowKey): StoryCardRowDisplay {
     if (key === 'LOCATION') return 'place'
     return CHIP_ROWS.has(key) ? 'chips' : 'sentences'
 }
@@ -327,7 +327,7 @@ export function splitStoryHighlight(text: string, normalizedQuery: string): Arra
 // The list of entities.
 // ---------------------------------------------------------------------------------------------
 
-export type StoryEntityMatch =
+type StoryEntityMatch =
     | { field: 'name' }
     | { field: 'alias'; alias: string }
     | { field: 'summary' }
@@ -341,7 +341,7 @@ export type StoryEntityListItem = {
     match: StoryEntityMatch | null
 }
 
-export type StoryEntityGroup = { kind: string; items: StoryEntityListItem[] }
+type StoryEntityGroup = { kind: string; items: StoryEntityListItem[] }
 
 function kindRank(kind: string) {
     const rank = (STORY_ENTITY_KINDS as readonly string[]).indexOf(kind)
@@ -457,7 +457,7 @@ export type StoryPendingItem =
     | { kind: 'embedding'; count: number; failed: number }
     | { kind: 'backfill'; withSummary: number; recorded: number }
 
-export type StoryPendingKind = StoryPendingItem['kind']
+type StoryPendingKind = StoryPendingItem['kind']
 
 /** The kinds of problem the badge counts. Backfilling is a suggestion, not a problem. */
 const COUNTED: ReadonlySet<StoryPendingKind> = new Set(['outdated', 'unsourced', 'uncategorized', 'duplicates', 'embedding'])
@@ -478,7 +478,7 @@ export function storyPendingBadge(pending: StoryStatePending): number {
 }
 
 /** The ledger has been written to: then a gap between summaries and what is recorded is worth a word. */
-export function storyLedgerInUse(snapshot: StoryStateSnapshot): boolean {
+function storyLedgerInUse(snapshot: StoryStateSnapshot): boolean {
     return snapshot.facts.length > 0 || snapshot.sources.length > 0
 }
 

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 /** A box in window coordinates. */
-export interface WindowBox {
+interface WindowBox {
     left: number
     top: number
     width: number
@@ -93,7 +93,7 @@ export function measureCover(cover: HTMLElement): CoverPlace {
     }
 }
 
-export interface BookGeometry {
+interface BookGeometry {
     /** Size of the book once it has lifted to the middle of the window. */
     width: number
     height: number

@@ -86,7 +86,6 @@ async function syncNovelChapterRetrievalIndexes(db, novelId) {
 }
 
 module.exports = {
-    chapterHtmlToRetrievalText,
     hashRetrievalText,
     syncChapterRetrievalIndex,
     syncNovelChapterRetrievalIndexes,

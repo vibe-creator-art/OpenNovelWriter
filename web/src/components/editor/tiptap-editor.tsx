@@ -31,8 +31,6 @@ interface TipTapEditorProps {
     content: string
     onChange: (content: string) => void
     placeholder?: string
-    className?: string
-    autoFocus?: boolean
     termMentionMatcher?: TermMentionMatcher | null
     onTermMentionClick?: (termId: string, anchorEl: HTMLElement) => void
     extraExtensions?: AnyExtension[]
@@ -56,7 +54,6 @@ interface TipTapEditorProps {
     commandMenu?: {
         items: EditorCommandMenuItem[]
         onSelect: (id: string, editor: Editor) => void
-        triggerKeys?: Array<'tab' | 'slash'>
     }
 }
 
@@ -140,8 +137,6 @@ export function TipTapEditor({
     content,
     onChange,
     placeholder = '开始写作...',
-    className = '',
-    autoFocus = false,
     termMentionMatcher = null,
     onTermMentionClick,
     extraExtensions,
@@ -187,10 +182,9 @@ export function TipTapEditor({
         immediatelyRender: false, // Fix SSR hydration mismatch
         editorProps: {
             attributes: {
-                class: `max-w-none focus:outline-none min-h-[200px] ${className}`,
+                class: 'max-w-none focus:outline-none min-h-[200px]',
             },
         },
-        autofocus: autoFocus,
         onUpdate: ({ editor }) => {
             if (!isInitializing.current) {
                 onChange(editor.getHTML())
@@ -256,8 +250,6 @@ export function TipTapEditor({
             }
         }
     }, [])
-
-    const commandMenuTriggerKeys = useMemo(() => commandMenu?.triggerKeys ?? ['tab'], [commandMenu?.triggerKeys])
 
     // Sync content when it changes externally (Agent wrote to the chapter, or a save was merged).
     // Typing is not paused for it, and it does not enter the undo history.
@@ -336,21 +328,13 @@ export function TipTapEditor({
                 return
             }
 
-            const wantsTab = commandMenuTriggerKeys.includes('tab') && event.key === 'Tab'
-            const wantsSlash =
-                commandMenuTriggerKeys.includes('slash') &&
-                event.key === '/' &&
-                !event.ctrlKey &&
-                !event.metaKey &&
-                !event.altKey
-
-            if (!wantsTab && !wantsSlash) return
+            if (event.key !== 'Tab') return
 
             event.preventDefault()
             event.stopPropagation()
             openCommandMenu()
         },
-        [commandMenu, commandMenuOpen, commandMenuTriggerKeys, openCommandMenu]
+        [commandMenu, commandMenuOpen, openCommandMenu]
     )
 
     const handleClickCapture = useCallback(

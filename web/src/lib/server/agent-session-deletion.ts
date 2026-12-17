@@ -7,7 +7,7 @@ import { scheduleImageGcSweep } from '@/lib/server/image-gc'
 import { resolveManuscriptEdits } from '@/lib/server/manuscript-edit-actions'
 
 /** What deleting a session did to the manuscript changes it left for review. */
-export type AgentSessionDeletion = {
+type AgentSessionDeletion = {
     /** Pending changes undone: their chapters are back to the text from before them. */
     undoneEdits: number
     /** Pending changes the author has rewritten since. They cannot be undone and stay for review. */

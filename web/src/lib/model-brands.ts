@@ -108,7 +108,7 @@ export type ModelBrandId = keyof typeof MODEL_BRANDS
 /** Every icon file the table uses; the icon component imports exactly these. */
 export type ModelBrandIcon = (typeof MODEL_BRANDS)[ModelBrandId]['icon']
 
-export type ModelBrand = {
+type ModelBrand = {
     id: ModelBrandId
     name: string
     icon: ModelBrandIcon

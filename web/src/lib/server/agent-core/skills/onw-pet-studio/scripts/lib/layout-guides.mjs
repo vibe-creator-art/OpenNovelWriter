@@ -6,8 +6,8 @@
 import { BASE_CELL_HEIGHT, BASE_CELL_WIDTH, LOOK_ROWS, ROWS } from './constants.mjs'
 import { fillRect, filled, strokeRect } from './raster.mjs'
 
-export const SAFE_MARGIN_X = 18
-export const SAFE_MARGIN_Y = 16
+const SAFE_MARGIN_X = 18
+const SAFE_MARGIN_Y = 16
 
 const BACKGROUND = [0xf7, 0xf7, 0xf7]
 const CELL_OUTLINE = [0x11, 0x11, 0x11]

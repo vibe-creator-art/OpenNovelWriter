@@ -21,31 +21,6 @@ interface RouteParams {
 
 const prisma = getPrismaClient({ ensureModel: 'novelWritingDay' })
 
-// GET /api/chapters/[id] - Get a single chapter
-export async function GET(request: NextRequest, { params }: RouteParams) {
-    try {
-        const user = await getCurrentUser(request)
-        if (!user) {
-            return NextResponse.json({ detail: 'Not authenticated' }, { status: 401 })
-        }
-
-        const { id } = await params
-
-        const chapter = await prisma.chapter.findFirst({
-            where: { id, novel: { ownerId: user.userId } },
-        })
-
-        if (!chapter) {
-            return NextResponse.json({ detail: 'Chapter not found' }, { status: 404 })
-        }
-
-        return NextResponse.json(serializeChapter(chapter))
-    } catch (error) {
-        console.error('Get chapter error:', error)
-        return NextResponse.json({ detail: 'Internal server error' }, { status: 500 })
-    }
-}
-
 // PUT /api/chapters/[id] - Update a chapter's title, place, summary, labels and terms (the prose
 // is saved through /api/chapters/[id]/content)
 export async function PUT(request: NextRequest, { params }: RouteParams) {

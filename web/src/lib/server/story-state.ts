@@ -30,8 +30,7 @@ import { getTermStateEntries } from '@/lib/term-state'
 // workspace go through getStoryStateSnapshot; the Agent's queries through queryStoryFacts and
 // getStoryStatePending.
 
-export const STORY_EPISODE_SYNC_STATUSES = ['fresh', 'outdated', 'source_empty', 'inactive'] as const
-export type StoryEpisodeSyncStatus = (typeof STORY_EPISODE_SYNC_STATUSES)[number]
+export type StoryEpisodeSyncStatus = 'fresh' | 'outdated' | 'source_empty' | 'inactive'
 
 /** How many facts one edit or delete call may touch. */
 export const MAX_STORY_FACT_BATCH = 100
@@ -75,7 +74,7 @@ export function storyEpisodeSyncStatus(episode: {
     return hashStoryContent(summary) === episode.contentHash ? 'fresh' : 'outdated'
 }
 
-export function isDriftedStoryEpisodeSyncStatus(status: StoryEpisodeSyncStatus) {
+function isDriftedStoryEpisodeSyncStatus(status: StoryEpisodeSyncStatus) {
     return status === 'outdated' || status === 'source_empty'
 }
 
@@ -101,17 +100,6 @@ export function attachEpisodeSyncStatus<
 /** A fact is sourced while at least one of its sources still counts. */
 export function isSourcedStoryFact(fact: { evidence: Array<{ episode: { inactiveAt: Date | string | null } }> }) {
     return fact.evidence.some((evidence) => !evidence.episode.inactiveAt)
-}
-
-/**
- * A sourced fact is stale when every source that still counts was read from a chapter summary that has
- * changed or been emptied since. The episodes need their `syncStatus` (attachEpisodeSyncStatus).
- */
-export function isStaleStoryFact(fact: {
-    evidence: Array<{ episode: { inactiveAt: Date | string | null; syncStatus: StoryEpisodeSyncStatus } }>
-}) {
-    const active = fact.evidence.filter((evidence) => !evidence.episode.inactiveAt)
-    return active.length > 0 && active.every((evidence) => isDriftedStoryEpisodeSyncStatus(evidence.episode.syncStatus))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -431,7 +419,7 @@ export async function deleteStoryMoment(
 // ---------------------------------------------------------------------------------------------
 // Entities
 
-export type StoryEntityRef = { id: string; name: string; kind: string }
+type StoryEntityRef = { id: string; name: string; kind: string }
 
 const entityWithAliases = { aliases: { orderBy: { createdAt: 'asc' } } } as const
 
@@ -730,7 +718,7 @@ export async function deleteStoryEntity(
  * to create it) or an id; the object likewise, or absent. `objectValue` is a short literal beside or instead of
  * the object. An EVENT happens at `validFromMomentId` and has no `validToMomentId`.
  */
-export type NewStoryFact = {
+type NewStoryFact = {
     subject?: string
     subjectEntityId?: string
     subjectKind?: StoryEntityKind
@@ -748,12 +736,12 @@ export type NewStoryFact = {
 export type StoryFactAssertion = { factId: string } | NewStoryFact
 
 /** Ends a state at a moment because the story moved on. The source that ends it is recorded on the fact. */
-export type StoryFactClosure = {
+type StoryFactClosure = {
     factId: string
     validToMomentId: string
 }
 
-export type StoryEpisodeWriteResult = {
+type StoryEpisodeWriteResult = {
     episodeId: string
     /** A new revision replaced the chapter's source (its summary changed, or it had none). */
     revised: boolean
@@ -1159,7 +1147,7 @@ export async function deactivateStoryEpisodesForChapter(tx: Prisma.TransactionCl
  * One fact's correction. A key that is absent stays as it is; `null` clears it (the object, the value, either
  * moment). `subject` / `object` are names, resolved as entity names are.
  */
-export type StoryFactEdit = {
+type StoryFactEdit = {
     factId: string
     factText?: string
     category?: StoryFactCategory
@@ -1589,7 +1577,7 @@ function buildStoryStatePending(
 }
 
 /** The pending list as the editor views and novel/story-state/pending.md show it. `embedding` is filled elsewhere. */
-export function toStoryStatePending(detail: StoryStatePendingDetail): StoryStatePending {
+function toStoryStatePending(detail: StoryStatePendingDetail): StoryStatePending {
     return {
         outdatedSources: detail.outdatedSources.map(({ sourceId, chapter, syncStatus }) => ({ sourceId, chapter, syncStatus })),
         chapters: detail.chapters,

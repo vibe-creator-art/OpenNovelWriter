@@ -9,7 +9,7 @@ export type NunjucksToken = {
     colno: number
 }
 
-export type NunjucksTokenizer = {
+type NunjucksTokenizer = {
     index: number
     nextToken: () => NunjucksToken | null
 }

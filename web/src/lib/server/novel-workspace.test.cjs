@@ -67,7 +67,7 @@ after(async () => {
 })
 
 function chaptersFolder(novelId = NOVEL) {
-    return workspace.getNovelWorkspaceChaptersPath(OWNER, novelId)
+    return path.join(workspace.getNovelWorkspacePath(OWNER, novelId), 'chapters')
 }
 
 function termsFolder() {

@@ -198,7 +198,7 @@ function iconStyle(asset: IconAsset, color: boolean): CSSProperties {
     return { backgroundColor: 'currentColor', WebkitMask: mask, mask }
 }
 
-export type ModelIconProps = {
+type ModelIconProps = {
     modelId: string
     /** Brand for ids that name no model family, e.g. a ChatGPT connection's models are OpenAI's. */
     providerType?: AgentConnectionType

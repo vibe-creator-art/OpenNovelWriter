@@ -16,10 +16,10 @@ import {
 
 /** Every file of novel/story-state/. Anything else found in that folder is removed when it is written. */
 export const STORY_STATE_PROJECTION_FILES = ['now.md', 'timeline.md', 'entities.md', 'pending.md'] as const
-export type StoryStateProjectionFile = (typeof STORY_STATE_PROJECTION_FILES)[number]
+type StoryStateProjectionFile = (typeof STORY_STATE_PROJECTION_FILES)[number]
 
 /** pending.md lists this many unrecorded chapters, then only counts the rest. */
-export const LISTED_UNRECORDED_CHAPTERS = 50
+const LISTED_UNRECORDED_CHAPTERS = 50
 
 type Ledger = {
     names: Map<string, string>

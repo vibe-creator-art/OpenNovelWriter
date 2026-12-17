@@ -9,10 +9,7 @@ interface CroppedImageProps {
     /** Display aspect ratio as width / height (e.g. cover = 1 / 1.6). */
     aspectRatio: number
     crop?: ImageCrop | null
-    alt?: string
     className?: string
-    /** Class for the rendered image (e.g. to round avatars). */
-    imageClassName?: string
 }
 
 /**
@@ -29,19 +26,17 @@ export function CroppedImage({
     src,
     aspectRatio,
     crop,
-    alt = '',
     className,
-    imageClassName,
 }: CroppedImageProps) {
     return (
         <div className={cn('relative overflow-hidden', className)} style={{ aspectRatio }}>
             {crop ? (
-                <UserImage src={src} alt={alt} style={croppedImageStyle(crop)} className={imageClassName} draggable={false} />
+                <UserImage src={src} alt="" style={croppedImageStyle(crop)} draggable={false} />
             ) : (
                 <UserImage
                     src={src}
-                    alt={alt}
-                    className={cn('absolute inset-0 h-full w-full object-cover', imageClassName)}
+                    alt=""
+                    className="absolute inset-0 h-full w-full object-cover"
                     draggable={false}
                 />
             )}

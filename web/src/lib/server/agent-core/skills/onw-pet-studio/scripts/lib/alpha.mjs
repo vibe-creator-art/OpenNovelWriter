@@ -7,7 +7,7 @@ import sharp from 'sharp'
 import { readImage } from './raster.mjs'
 
 /** Corner pixels may keep this much alpha (faint noise); the final atlas corners must be 0. */
-export const CORNER_ALPHA_LIMIT = 16
+const CORNER_ALPHA_LIMIT = 16
 
 const ASK_AUTHOR = 'keep the original and ask the author before a paid replacement'
 

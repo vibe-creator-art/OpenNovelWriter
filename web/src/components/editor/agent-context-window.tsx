@@ -23,7 +23,7 @@ const USED_PARTS = [
 
 type ContextRowKey = typeof USED_PARTS[number]['key'] | 'used' | 'compactionReserve' | 'free'
 
-export type ContextWindowRow = {
+type ContextWindowRow = {
     key: ContextRowKey
     tokens: number
     /** The colour of the row's mark, here and in the bar. */

@@ -4,33 +4,26 @@ export type RevisionHistoryItem = {
     value: string
 }
 
-export type RevisionHistoryCoerceOptions = {
-    maxItems?: number
-}
-
-export type RecordRevisionHistoryOptions = {
+type RecordRevisionHistoryOptions = {
     now?: number
-    maxItems?: number
     minIntervalMs?: number
     idPrefix?: string
     normalize?: (value: string) => string
     ignoreMinInterval?: boolean
 }
 
-export const DEFAULT_MAX_REVISION_HISTORY_ITEMS = 50
-export const DEFAULT_MIN_REVISION_HISTORY_INTERVAL_MS = 10_000
+const MAX_REVISION_HISTORY_ITEMS = 50
+const DEFAULT_MIN_REVISION_HISTORY_INTERVAL_MS = 10_000
 
-export function createRevisionHistoryId(prefix = 'rev') {
+function createRevisionHistoryId(prefix = 'rev') {
     if (typeof globalThis.crypto !== 'undefined' && 'randomUUID' in globalThis.crypto) {
         return globalThis.crypto.randomUUID()
     }
     return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`
 }
 
-export function coerceRevisionHistoryItems(rawItems: unknown, options?: RevisionHistoryCoerceOptions): RevisionHistoryItem[] {
+export function coerceRevisionHistoryItems(rawItems: unknown): RevisionHistoryItem[] {
     if (!Array.isArray(rawItems)) return []
-
-    const maxItems = options?.maxItems ?? DEFAULT_MAX_REVISION_HISTORY_ITEMS
 
     const items: RevisionHistoryItem[] = []
 
@@ -44,14 +37,14 @@ export function coerceRevisionHistoryItems(rawItems: unknown, options?: Revision
     }
 
     items.sort((a, b) => b.ts - a.ts)
-    return items.slice(0, maxItems)
+    return items.slice(0, MAX_REVISION_HISTORY_ITEMS)
 }
 
-export function safeParseRevisionHistoryJson(raw: string | null | undefined, options?: RevisionHistoryCoerceOptions): RevisionHistoryItem[] {
+export function safeParseRevisionHistoryJson(raw: string | null | undefined): RevisionHistoryItem[] {
     if (!raw) return []
     try {
         const parsed = JSON.parse(raw) as unknown
-        return coerceRevisionHistoryItems(parsed, options)
+        return coerceRevisionHistoryItems(parsed)
     } catch {
         return []
     }
@@ -63,7 +56,6 @@ export function recordRevisionHistory(
     options?: RecordRevisionHistoryOptions
 ): { history: RevisionHistoryItem[]; recorded: boolean; item?: RevisionHistoryItem } {
     const now = options?.now ?? Date.now()
-    const maxItems = options?.maxItems ?? DEFAULT_MAX_REVISION_HISTORY_ITEMS
     const minIntervalMs = options?.minIntervalMs ?? DEFAULT_MIN_REVISION_HISTORY_INTERVAL_MS
     const normalize = options?.normalize ?? ((value: string) => value)
     const idPrefix = options?.idPrefix ?? 'rev'
@@ -79,6 +71,6 @@ export function recordRevisionHistory(
     }
 
     const item: RevisionHistoryItem = { id: createRevisionHistoryId(idPrefix), ts: now, value }
-    const nextHistory = [item, ...history].slice(0, maxItems)
+    const nextHistory = [item, ...history].slice(0, MAX_REVISION_HISTORY_ITEMS)
     return { history: nextHistory, recorded: true, item }
 }

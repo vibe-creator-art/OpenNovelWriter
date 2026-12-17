@@ -61,28 +61,17 @@ export function buildModelSetMembersById(modelSets: readonly ModelSetLike[], all
     return map
 }
 
-/** Sets with at least one member the caller can bind. */
-export function getBindableModelSetIds(modelSets: readonly ModelSetLike[], allowedKeys: ReadonlySet<string>) {
-    const allowedSetIds = new Set<string>()
-    for (const setItem of modelSets) {
-        if (getAllowedMembers(setItem.members, allowedKeys).length > 0) allowedSetIds.add(setItem.id)
-    }
-    return allowedSetIds
-}
-
 /** Appends the model; a set whose members are now all bound is tagged too. */
 export function attachModelRefSelection(params: {
     selection: ModelBindingSelection
     ref: ModelRef
     modelSets: readonly ModelSetLike[]
     setMembersById: ModelSetMembersById
-    allowedKeys?: ReadonlySet<string>
-    allowedSetIds?: ReadonlySet<string>
 }): ModelBindingResult {
     const { modelRefs, modelSetIds } = normalizeSelection(params.selection)
     const ref = normalizeModelRef(params.ref)
     const key = ref ? modelRefKey(ref) : ''
-    if (!ref || hasRef(modelRefs, key) || (params.allowedKeys && !params.allowedKeys.has(key))) {
+    if (!ref || hasRef(modelRefs, key)) {
         return { modelRefs, modelSetIds, changed: false }
     }
 
@@ -91,7 +80,6 @@ export function attachModelRefSelection(params: {
     const nextSetIds = [...modelSetIds]
     for (const setItem of params.modelSets) {
         if (nextSetIds.includes(setItem.id)) continue
-        if (params.allowedSetIds && !params.allowedSetIds.has(setItem.id)) continue
         const members = params.setMembersById.get(setItem.id) ?? []
         if (members.length === 0) continue
         if (members.every((member) => nextKeys.has(modelRefKey(member)))) nextSetIds.push(setItem.id)
@@ -105,12 +93,10 @@ export function attachModelSetSelection(params: {
     selection: ModelBindingSelection
     setId: string
     setMembersById: ModelSetMembersById
-    allowedKeys?: ReadonlySet<string>
-    allowedSetIds?: ReadonlySet<string>
 }): ModelBindingResult {
     const setId = params.setId.trim()
     const { modelRefs, modelSetIds } = normalizeSelection(params.selection)
-    if (!setId || modelSetIds.includes(setId) || (params.allowedSetIds && !params.allowedSetIds.has(setId))) {
+    if (!setId || modelSetIds.includes(setId)) {
         return { modelRefs, modelSetIds, changed: false }
     }
 
@@ -118,7 +104,7 @@ export function attachModelSetSelection(params: {
     const nextKeys = new Set(nextRefs.map(modelRefKey))
     for (const member of params.setMembersById.get(setId) ?? []) {
         const key = modelRefKey(member)
-        if (nextKeys.has(key) || (params.allowedKeys && !params.allowedKeys.has(key))) continue
+        if (nextKeys.has(key)) continue
         nextKeys.add(key)
         nextRefs.push(member)
     }

@@ -23,7 +23,7 @@ export type StoryStatePanelPlace = {
 }
 
 /** The update of the novel's embeddings started from the pending list. It runs on when the tab closes. */
-export type StoryEmbeddingRun =
+type StoryEmbeddingRun =
     | { status: 'running' }
     | { status: 'done'; updated: number }
     | { status: 'failed'; detail: string }

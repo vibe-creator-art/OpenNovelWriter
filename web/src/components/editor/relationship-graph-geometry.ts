@@ -2,7 +2,7 @@
  * The line a relation is drawn along, shared by the layout (which picks where each label sits)
  * and the edge that draws it, so both agree on where a point of the line is.
  */
-export type RelationCurve = {
+type RelationCurve = {
     sourceX: number
     sourceY: number
     targetX: number

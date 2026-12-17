@@ -47,7 +47,7 @@ export type TavernMacroOptions = {
     userName?: string
 }
 
-export type TavernImportLabels = {
+type TavernImportLabels = {
     firstChapterTitle: string
     characterProfileTitle: string
     descriptionLabel: string
@@ -56,7 +56,7 @@ export type TavernImportLabels = {
     loreFallbackTitle: string
 }
 
-export type TavernImportResult = {
+type TavernImportResult = {
     novelTitle: string
     termState: StoredTerms
     snippet: { title: string; content: string } | null

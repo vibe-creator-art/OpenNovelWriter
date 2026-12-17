@@ -81,13 +81,10 @@ export function useIntervalText() {
 }
 
 /** A category's small tinted square. Decorative where its name is written beside it. */
-export function CategoryMark({ category, size = 'md', label }: { category: string; size?: 'sm' | 'md'; label?: string }) {
+export function CategoryMark({ category, size = 'md' }: { category: string; size?: 'sm' | 'md' }) {
     return (
         <span
-            role={label ? 'img' : undefined}
-            aria-label={label}
-            aria-hidden={label ? undefined : true}
-            title={label}
+            aria-hidden
             className={cn(
                 'inline-flex shrink-0 items-center justify-center',
                 size === 'sm' ? 'size-4 rounded-[5px] [&_svg]:size-2.5' : 'size-5 rounded-md [&_svg]:size-3',
@@ -173,7 +170,7 @@ export function FoldButton({
 }
 
 /** A quiet link under a list that shows the rest of it, or folds it back. */
-export function ShowMoreButton({ hidden, open, onToggle }: { hidden: number; open: boolean; onToggle: () => void }) {
+function ShowMoreButton({ hidden, open, onToggle }: { hidden: number; open: boolean; onToggle: () => void }) {
     const { t } = useStoryStateText()
     return (
         <button

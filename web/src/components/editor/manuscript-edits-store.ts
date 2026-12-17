@@ -3,7 +3,7 @@ import { manuscriptEditApi, type ManuscriptEdit } from '@/lib/api'
 import { emitManuscriptEditsChanged } from '@/components/editor/manuscript-edit-events'
 
 /** How a request to resolve several edits ended: `failed` counts those that could not be undone. */
-export type ManuscriptEditsOutcome = { ok: boolean; failed: number; error?: string }
+type ManuscriptEditsOutcome = { ok: boolean; failed: number; error?: string }
 
 type ManuscriptEditsState = {
     novelId: string | null

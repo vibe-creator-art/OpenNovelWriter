@@ -46,8 +46,7 @@ const GLYPHS = {
     '+': ['.....', '..#..', '..#..', '#####', '..#..', '..#..', '.....'],
 }
 
-export const GLYPH_WIDTH = 5
-export const GLYPH_HEIGHT = 7
+const GLYPH_WIDTH = 5
 
 /**
  * Draw text with its top-left corner at (x, y); each font pixel is a `scale` x `scale` square

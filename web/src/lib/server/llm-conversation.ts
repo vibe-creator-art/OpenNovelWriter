@@ -1,6 +1,6 @@
-export type LlmConversationRole = 'system' | 'user' | 'assistant'
+type LlmConversationRole = 'system' | 'user' | 'assistant'
 
-export type LlmConversationBlock = {
+type LlmConversationBlock = {
     role: LlmConversationRole
     content: string
 }

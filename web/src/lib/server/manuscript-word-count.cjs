@@ -108,7 +108,6 @@ async function updateChapterContentWithStats(prisma, chapterId, authorContent, o
 module.exports = {
     calculateManuscriptWordCount,
     getLocalDateKey,
-    getNovelTotalWordCount,
     recordNovelWritingDelta,
     updateChapterContentWithStats,
 }

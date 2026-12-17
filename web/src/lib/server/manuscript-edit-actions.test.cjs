@@ -355,7 +355,7 @@ test('an undone rewrite is reopened once its text is back, and not before', asyn
     assert.deepEqual([novel.edit(id).status, novel.edit(id).afterAnchorHtml], ['pending', '<p>桌上放着一封信。</p>'])
     assert.deepEqual(await novel.reopenManuscriptEdit('owner', 'c1', id), { ok: true, editStatus: 'pending' })
 
-    await novel.acceptManuscriptEdit('owner', id)
+    await novel.resolveManuscriptEdits('owner', 'novel', 'accept', { ids: [id] })
     assert.equal((await novel.reopenManuscriptEdit('owner', 'c1', id)).status, 409)
     assert.equal((await novel.reopenManuscriptEdit('owner', 'c1', 'no-such-edit')).status, 404)
     assert.equal((await novel.reopenManuscriptEdit('owner', 'another-chapter', id)).status, 404)

@@ -14,9 +14,9 @@ import { decodeTextFile } from '@/lib/text-file-decoding'
 // there when they come back.
 
 /** Why a file was not imported. Each has its own message under `infoPanel.materials.import`. */
-export type MaterialImportFailure = 'unsupported' | 'tooLarge' | 'unreadable' | 'empty' | 'network' | 'failed'
+type MaterialImportFailure = 'unsupported' | 'tooLarge' | 'unreadable' | 'empty' | 'network' | 'failed'
 
-export type MaterialImportStage = 'waiting' | 'reading' | 'uploading' | 'failed'
+type MaterialImportStage = 'waiting' | 'reading' | 'uploading' | 'failed'
 
 export interface MaterialImportItem {
     id: string

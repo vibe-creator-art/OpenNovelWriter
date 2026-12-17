@@ -7,7 +7,7 @@ import type { Prompt } from '@/lib/api'
 import { resolveModelRefs } from '@/lib/model-catalog'
 import type { ModelOption } from '@/lib/model-refs'
 
-export type PromptRunDisabledReason = 'missingPrompt' | 'noModelBinding' | 'missingModel'
+type PromptRunDisabledReason = 'missingPrompt' | 'noModelBinding' | 'missingModel'
 
 export function getPromptModels(
     prompt: Pick<Prompt, 'modelRefs'> | null | undefined,

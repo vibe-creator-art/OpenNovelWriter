@@ -71,7 +71,7 @@ const MAJOR_DIAMETER = 52
  * How wide an entity's mark is drawn. The more the story says about it, the larger; people are larger than
  * places, and places than things, so the cast stands out from its props.
  */
-export function storyNodeDiameter(kind: string, weight: number) {
+function storyNodeDiameter(kind: string, weight: number) {
     const root = Math.sqrt(Math.max(1, weight))
     const shape = storyEntityShape(kind)
     if (shape === 'seal') return Math.round(Math.min(84, 26 + 5.6 * root))

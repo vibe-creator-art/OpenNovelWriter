@@ -7,7 +7,6 @@ import {
     buildModelSetMembersById,
     detachModelRefSelection,
     detachModelSetSelection,
-    getBindableModelSetIds,
     setPrimaryModelRefSelection,
     syncModelBindingSelection,
 } from './model-bindings'
@@ -98,7 +97,6 @@ describe('editing bindings', () => {
         assert.deepEqual(next.modelRefs, [modelA, modelB])
         assert.deepEqual(next.modelSetIds, [setA])
         assert.equal(attachModelRefSelection({ selection: next, ref: { ...modelB }, modelSets: sets, setMembersById }).changed, false)
-        assert.equal(attachModelRefSelection({ selection: {}, ref: modelC, modelSets: sets, setMembersById, allowedKeys: keys(modelA) }).changed, false)
     })
 
     test('attaching a set appends its unbound members in member order', () => {
@@ -126,8 +124,7 @@ describe('editing bindings', () => {
         assert.equal(setPrimaryModelRefSelection({ selection: next, ref: modelC }).changed, false)
     })
 
-    test('a set is bindable when one of its members is', () => {
-        assert.deepEqual([...getBindableModelSetIds([...sets, { id: 'gone', members: [modelC] }], keys(modelB))], [setA])
+    test('a set keeps only the members that can be bound', () => {
         assert.deepEqual(buildModelSetMembersById(sets, keys(modelB)).get(setA), [modelB])
     })
 })

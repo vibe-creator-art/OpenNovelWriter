@@ -20,7 +20,7 @@ const ROOMY_BARS = 64
 const DEFAULT_CHAPTER_TITLE = /^(?:Chapter\s+\d+|第\s*\d+\s*章)$/i
 
 /** What a bar stands for, in words: its chapter or chapters, and how often the term comes up there. */
-export type MentionStripReading = {
+type MentionStripReading = {
     chapter: string
     count: string
 }

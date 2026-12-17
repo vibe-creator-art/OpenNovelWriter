@@ -94,7 +94,6 @@ const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$
 const JUMP_CHAPTER_HEAD_GAP = 24
 // Least distance between the caret and the top of the view after a jump to the end of a chapter.
 const JUMP_CARET_MARGIN = 64
-const COMMAND_TRIGGER_KEYS: Array<'tab'> = ['tab']
 const CHAPTER_EDITOR_EXTENSIONS = [ContinuationNode]
 
 /**
@@ -538,7 +537,6 @@ export const ChapterEditor = memo(function ChapterEditor({
     const commandMenu = useMemo(() => ({
         items: editorCommandMenuItems,
         onSelect: handleCommandSelect,
-        triggerKeys: COMMAND_TRIGGER_KEYS,
     }), [editorCommandMenuItems, handleCommandSelect])
 
     const typewriter = useMemo(() => ({ enabled: typewriterMode, smooth: smoothFollow }), [smoothFollow, typewriterMode])

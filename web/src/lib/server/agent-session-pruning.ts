@@ -6,7 +6,7 @@ import { deleteAgentSessionWorkspace } from '@/lib/server/agent-session-workspac
 import { deleteAgentSessionState } from '@/lib/server/agent/paths'
 import { releaseAgentSession } from '@/lib/server/agent/runtime'
 
-export type AgentSessionCleanupResult = {
+type AgentSessionCleanupResult = {
     deletedSessionIds: string[]
 }
 

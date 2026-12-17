@@ -1,5 +1,5 @@
 /** Image APIs with their own request fields, outside the pi-image-gen catalog. */
-export const otherImageModels = [
+const otherImageModels = [
     {
         matches: (id: string) => /(^|\/)agnes-image-/i.test(id),
         properties: {

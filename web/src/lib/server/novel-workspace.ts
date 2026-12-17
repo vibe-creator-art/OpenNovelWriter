@@ -29,11 +29,9 @@ const {
     buildNovelWorkspaceDetailedOutlineMarkdown: (input: NovelWorkspaceDetailedOutlineInput) => string
 }
 const {
-    getNovelWorkspaceTermFileName,
     assignUniqueTermFileNames,
     buildTermProjectionSnapshots,
 } = require('./novel-workspace-terms.cjs') as {
-    getNovelWorkspaceTermFileName: (title: string) => string
     assignUniqueTermFileNames: (terms: Array<{ id: string; title: string }>) => Map<string, string>
     buildTermProjectionSnapshots: (input: {
         language: string | null
@@ -46,8 +44,6 @@ type TermProjectionSnapshot = {
     fileName: string
     markdown: string
 }
-
-export { getNovelWorkspaceTermFileName, assignUniqueTermFileNames }
 
 const OUTLINE_FILE_NAME = 'outline.md'
 const CHAPTER_LIST_FILE_NAME = 'chapters.md'
@@ -151,11 +147,7 @@ export function getNovelWorkspaceOutlinePath(ownerId: string, novelId: string) {
     return getNovelWorkspaceProjectionPath(ownerId, novelId, OUTLINE_FILE_NAME)
 }
 
-export function getNovelWorkspaceChaptersPath(ownerId: string, novelId: string) {
-    return getNovelWorkspaceProjectionPath(ownerId, novelId, CHAPTERS_DIR_NAME)
-}
-
-export function getNovelWorkspaceChapterPath(ownerId: string, novelId: string, chapterId: string) {
+function getNovelWorkspaceChapterPath(ownerId: string, novelId: string, chapterId: string) {
     return getNovelWorkspaceProjectionPath(ownerId, novelId, CHAPTERS_DIR_NAME, `${chapterId}.md`)
 }
 
@@ -163,36 +155,20 @@ export function getNovelWorkspaceTermsPath(ownerId: string, novelId: string) {
     return getNovelWorkspaceProjectionPath(ownerId, novelId, TERMS_DIR_NAME)
 }
 
-export function getNovelWorkspaceSnippetIndexPath(ownerId: string, novelId: string) {
-    return getNovelWorkspaceProjectionPath(ownerId, novelId, SNIPPET_INDEX_FILE_NAME)
-}
-
-export function getNovelWorkspaceSnippetsPath(ownerId: string, novelId: string) {
+function getNovelWorkspaceSnippetsPath(ownerId: string, novelId: string) {
     return getNovelWorkspaceProjectionPath(ownerId, novelId, SNIPPETS_DIR_NAME)
 }
 
-export function getNovelWorkspaceSnippetPath(ownerId: string, novelId: string, snippetId: string) {
+function getNovelWorkspaceSnippetPath(ownerId: string, novelId: string, snippetId: string) {
     return getNovelWorkspaceProjectionPath(ownerId, novelId, SNIPPETS_DIR_NAME, `${snippetId}.md`)
 }
 
-export function getNovelWorkspaceMaterialsPath(ownerId: string, novelId: string) {
+function getNovelWorkspaceMaterialsPath(ownerId: string, novelId: string) {
     return getNovelWorkspaceProjectionPath(ownerId, novelId, NOVEL_WORKSPACE_MATERIALS_DIR)
-}
-
-export function getNovelWorkspaceTermPath(ownerId: string, novelId: string, title: string) {
-    return getNovelWorkspaceProjectionPath(ownerId, novelId, TERMS_DIR_NAME, getNovelWorkspaceTermFileName(title))
 }
 
 export function getNovelWorkspaceDetailedOutlinesPath(ownerId: string, novelId: string) {
     return getNovelWorkspaceProjectionPath(ownerId, novelId, DETAILED_OUTLINE_DIR_NAME)
-}
-
-export function getNovelWorkspaceDetailedOutlineChapterPath(ownerId: string, novelId: string, chapterId: string) {
-    return getNovelWorkspaceProjectionPath(ownerId, novelId, DETAILED_OUTLINE_DIR_NAME, DETAILED_OUTLINE_CHAPTERS_DIR_NAME, `${chapterId}.md`)
-}
-
-export function getNovelWorkspaceDetailedOutlineActPath(ownerId: string, novelId: string, actNumber: number) {
-    return getNovelWorkspaceProjectionPath(ownerId, novelId, DETAILED_OUTLINE_DIR_NAME, DETAILED_OUTLINE_ACTS_DIR_NAME, `${actNumber}.md`)
 }
 
 /**
@@ -304,10 +280,6 @@ export async function removeNovelWorkspaceChapter(ownerId: string, novelId: stri
 
 export async function removeNovelWorkspaceSnippet(ownerId: string, novelId: string, snippetId: string) {
     return withNovelWorkspaceSyncLock(ownerId, novelId, () => removeNovelWorkspaceSnippetUnlocked(ownerId, novelId, snippetId))
-}
-
-export async function removeNovelWorkspaceTerm(ownerId: string, novelId: string, title: string) {
-    return withNovelWorkspaceSyncLock(ownerId, novelId, () => removeNovelWorkspaceTermUnlocked(ownerId, novelId, title))
 }
 
 async function syncNovelWorkspaceOutlineUnlocked(ownerId: string, novelId: string) {
@@ -786,15 +758,7 @@ async function removeNovelWorkspaceSnippetUnlocked(ownerId: string, novelId: str
     return snippetPath
 }
 
-async function removeNovelWorkspaceTermUnlocked(ownerId: string, novelId: string, title: string) {
-    const termPath = getNovelWorkspaceTermPath(ownerId, novelId, title)
-    await fs.rm(termPath, {
-        force: true,
-    })
-    return termPath
-}
-
-export async function writeReadonlyProjectionFile(filePath: string, content: string) {
+async function writeReadonlyProjectionFile(filePath: string, content: string) {
     await fs.mkdir(path.dirname(filePath), { recursive: true })
     await fs.chmod(filePath, 0o644).catch((error) => {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error

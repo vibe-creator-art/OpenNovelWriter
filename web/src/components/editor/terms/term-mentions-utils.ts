@@ -16,7 +16,7 @@ export const EMPTY_TERM_MENTION_MATCHER: TermMentionMatcher = {
     tokenByPhraseKey: new Map(),
 }
 
-export function escapeRegExp(value: string) {
+function escapeRegExp(value: string) {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
@@ -32,7 +32,7 @@ export function splitAliases(raw: string | undefined) {
         .filter(Boolean)
 }
 
-export function getEntryMentionPhrases(entry: TermEntry) {
+function getEntryMentionPhrases(entry: TermEntry) {
     return getMentionPhrasesFromTitleAndAliases(entry.title, entry.aliases)
 }
 
@@ -98,7 +98,7 @@ export function buildTermMentionMatcher(entries: TermEntry[]): TermMentionMatche
     }
 }
 
-export type MentionDecoration = {
+type MentionDecoration = {
     className: string
     style?: string
     reactStyle?: { textDecorationColor: string }

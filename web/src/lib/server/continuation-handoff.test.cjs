@@ -499,7 +499,7 @@ test('continuation sends artifacts only on its first turn; later turns and steer
         },
         '@/lib/server/agent/resources': { expandAgentSkillReferences: async (content) => content },
         '@/lib/server/model-runner': { describeBoundModels: async () => [] },
-        ...Object.fromEntries(['storage', 'agent-artifact-files', 'agent-assistant-text', 'agent-live-messages', 'agent-message-projection', 'agent/sse-heartbeat'].map((name) => [`@/lib/server/${name}`, jiti(`@/lib/server/${name}`)])),
+        ...Object.fromEntries(['storage', 'agent-artifact-files', 'agent-live-messages', 'agent-message-projection', 'agent/sse-heartbeat'].map((name) => [`@/lib/server/${name}`, jiti(`@/lib/server/${name}`)])),
     }
     mocks['@/lib/server/continuation-handoff'] = load('lib/server/continuation-handoff.ts', mocks)
     const route = load('app/api/agent/sessions/[id]/messages/route.ts', mocks, true)

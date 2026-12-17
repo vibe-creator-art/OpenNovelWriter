@@ -31,7 +31,7 @@ export class ModelPurposeError extends Error {
 }
 
 /** Where requests for a connection go. */
-export type ModelPurposeEndpoint = {
+type ModelPurposeEndpoint = {
     /** Without a trailing slash. */
     baseUrl: string
     apiKey: string

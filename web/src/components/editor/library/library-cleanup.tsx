@@ -22,7 +22,7 @@ import { LibraryChip, LibraryMark, LibraryNotice, type LibraryTone } from '@/com
 import { PANEL_HOVER } from '@/components/editor/panel-list'
 
 /** What else deleting an item changes: it is the agent in use, a default prompt, a component a prompt that stays reads. */
-export type LibraryCleanupNote = 'inUse' | 'default' | 'included'
+type LibraryCleanupNote = 'inUse' | 'default' | 'included'
 
 /** One item the clean-up would delete, as its library lists it. */
 export type LibraryCleanupEntry = {

@@ -1,7 +1,7 @@
 import { forEachStatement, nodeChildren, nodeField, type NunjucksNode } from '@/lib/prompt-template-nunjucks'
 
 /** One source as name visibility sees it: the entry's messages together, or one component. */
-export type NameScopeSource = {
+type NameScopeSource = {
     roots: ReadonlyArray<NunjucksNode | null>
     /** Indices of the sources this one includes or imports. */
     includes: readonly number[]

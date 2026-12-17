@@ -18,11 +18,11 @@ export type TemplateTag = {
     closed: boolean
 }
 
-export type TemplatePiece =
+type TemplatePiece =
     | { kind: 'text' | 'raw'; start: number; end: number }
     | { kind: 'tag'; start: number; end: number; tag: TemplateTag }
 
-export type TemplateScanError = {
+type TemplateScanError = {
     message: string
     offset: number
 }

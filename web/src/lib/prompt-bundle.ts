@@ -3,7 +3,7 @@ import type { PromptInputDefinition } from '@/lib/prompt-inputs'
 import { extractStringArgCallsFromMessages } from '@/lib/prompt-template'
 import { scanTemplate } from '@/lib/prompt-template-scan'
 
-export const PROMPT_BUNDLE_CLIPBOARD_PREFIX = 'ONW_PROMPT_BUNDLE:'
+const PROMPT_BUNDLE_CLIPBOARD_PREFIX = 'ONW_PROMPT_BUNDLE:'
 
 /** Bundles of an older format are refused: their templates and content selections do not fit this one. */
 export const PROMPT_BUNDLE_VERSION = 2
@@ -26,7 +26,7 @@ export type PromptBundleV2 = {
     prompts: PromptBundlePromptV2[]
 }
 
-export type PromptBundleParseResult =
+type PromptBundleParseResult =
     | { ok: true; bundle: PromptBundleV2 }
     | { ok: false; detail: string; code?: 'outdated_version' }
 
@@ -102,7 +102,7 @@ export function extractIncludeNamesFromMessages(messages: PromptMessage[]) {
     return unique
 }
 
-export type FlattenIncludesResult = {
+type FlattenIncludesResult = {
     text: string
     missing: string[]
     cycles: string[]

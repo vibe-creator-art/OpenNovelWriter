@@ -13,7 +13,7 @@ import type { ExtensionFactory } from '@earendil-works/pi-coding-agent'
 import { getPrismaClient } from '@/lib/db'
 import { getLocalDateKey } from '@/lib/server/manuscript-word-count'
 
-export type RequestTokens = {
+type RequestTokens = {
     /** Input the provider did not read from its cache. */
     inputTokens: number
     cacheReadTokens: number

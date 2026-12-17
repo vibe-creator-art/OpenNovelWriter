@@ -121,17 +121,13 @@ export function MobileEditorCommands({ editor, items, onSelect }: {
                                 type="button"
                                 variant="ghost"
                                 className="h-auto min-h-12 w-full justify-start gap-3 whitespace-normal px-3 py-3 text-left"
-                                disabled={item.disabled}
                                 onClick={() => {
                                     selectedCommandRef.current = item.id
                                     setOpen(false)
                                 }}
                             >
                                 <span className="shrink-0" aria-hidden>{item.icon}</span>
-                                <span>
-                                    <span className="block">{item.title}</span>
-                                    {item.description && <span className="block text-muted-foreground">{item.description}</span>}
-                                </span>
+                                <span>{item.title}</span>
                             </Button>
                         ))}
                     </div>

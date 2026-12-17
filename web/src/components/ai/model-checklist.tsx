@@ -6,7 +6,7 @@ import { ModelIcon } from '@/components/ai/model-icon'
 import { SearchableChecklist, type ChecklistItem } from '@/components/ui/searchable-checklist'
 import type { ModelOption } from '@/lib/model-refs'
 
-export type ModelChecklistProps = {
+type ModelChecklistProps = {
     options: readonly ModelOption[]
     /** `ModelOption.key`s (`connectionId:modelId`); the caller keeps their order. */
     selectedKeys: readonly string[]

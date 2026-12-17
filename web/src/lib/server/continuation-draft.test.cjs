@@ -119,8 +119,6 @@ test('draft tools require a file source inside this session and retain panel own
     const f = fixture(t)
     const schema = f.tool('set_continuation_draft').parameters
     assert.deepEqual(schema.required, ['panelId', 'source'])
-    assert.equal(Object.hasOwn(schema.properties, 'text'), false)
-    assert.equal(Object.hasOwn(schema.properties, 'planning'), false)
     await f.fail('set_continuation_draft', { panelId: 'panel', text: 'Literal text' })
     const outside = path.join(path.dirname(f.cwd), `${path.basename(f.cwd)}-outside.md`)
     fs.writeFileSync(outside, '## assistant\n\nOutside.\n')

@@ -25,16 +25,16 @@ const EMBEDDING_BATCH_SIZE = 32
 /** How much of a chapter a search result quotes. Ten results stay near 6,000 characters. */
 export const CHAPTER_EXCERPT_CHARACTERS = 600
 
-export type ChapterEmbeddingStatus = 'fresh' | 'stale' | 'missing' | 'error'
+type ChapterEmbeddingStatus = 'fresh' | 'stale' | 'missing' | 'error'
 
-export type ChapterRetrievalStatus = {
+type ChapterRetrievalStatus = {
     chapterId: string
     status: ChapterEmbeddingStatus
     embeddedAt: string | null
     error: string | null
 }
 
-export type HybridChapterSearchResult = {
+type HybridChapterSearchResult = {
     chapterId: string
     chapterTitle: string
     chapterOrder: number
@@ -97,7 +97,7 @@ export const EMBEDDING_STATUS_SELECT = {
 } as const
 
 /** The embedding model's key when the novel uses embedding: what its index rows should have been made with. */
-export async function getExpectedEmbeddingModelKey(
+async function getExpectedEmbeddingModelKey(
     prisma: PrismaClient,
     ownerId: string,
     novel: { retrievalEmbeddingEnabled: boolean }

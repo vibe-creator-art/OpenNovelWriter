@@ -10,7 +10,7 @@ type AgentMeta = {
 
 type AgentPresetOrigin = { presetId: string; revision: number }
 
-export type AgentRecord = {
+type AgentRecord = {
     id: string
     name: string
     enabled: boolean
@@ -34,7 +34,7 @@ const PRESET_ORIGINS_FILE_NAME = '.preset-origins.json'
 export class AgentNotFoundError extends Error {}
 export class DuplicateAgentNameError extends Error {}
 
-export function getAgentsRoot() {
+function getAgentsRoot() {
     return path.join(getOpenNovelWriterDataDir(), 'agents')
 }
 

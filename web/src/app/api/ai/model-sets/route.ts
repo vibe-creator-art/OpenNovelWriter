@@ -4,11 +4,10 @@ import { prisma } from '@/lib/db'
 
 const normalizeName = (value: string) => value.trim().toLocaleLowerCase()
 
-async function hasDuplicateSetName(ownerId: string, name: string, excludeId?: string) {
+async function hasDuplicateSetName(ownerId: string, name: string) {
     const sets = await prisma.aiModelSet.findMany({
         where: {
             ownerId,
-            ...(excludeId ? { id: { not: excludeId } } : {}),
         },
         select: { name: true },
     })

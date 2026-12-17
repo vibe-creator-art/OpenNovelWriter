@@ -41,7 +41,7 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
 /** What the preview reads of a prompt's inputs editor. */
-export type PromptPreviewModel = Pick<
+type PromptPreviewModel = Pick<
     InputsEditorModel,
     'renderedMessages' | 'renderedErrors' | 'renderedWarnings' | 'missingRequiredInputNames' | 'novelLanguage' | 't'
 >

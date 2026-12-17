@@ -9,7 +9,7 @@ import { imageAlt } from './plain-text'
  * `docToMarkdown`. Saving what was just loaded gives the same document back.
  */
 
-export type DocMark = { type: string; attrs?: Record<string, unknown> }
+type DocMark = { type: string; attrs?: Record<string, unknown> }
 export type DocNode = {
     type: string
     attrs?: Record<string, unknown>

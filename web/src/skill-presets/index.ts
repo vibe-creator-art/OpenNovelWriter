@@ -9,7 +9,7 @@ import { parseSkillContent, parseSkillOnwMetadataText } from '@/lib/server/skill
 
 export const BUILTIN_SKILL_PRESET_ASSET_DIR = join(process.cwd(), 'src', 'skill-presets', 'assets')
 
-export interface BuiltinSkillPresetSummary {
+interface BuiltinSkillPresetSummary {
     presetId: string
     name: string
     description: string | null
@@ -24,7 +24,7 @@ export interface BuiltinSkillPresetSummary {
     entrySkillCategory: SkillCategory
 }
 
-export interface BuiltinSkillPresetSource {
+interface BuiltinSkillPresetSource {
     relativePath: string
     directoryPath: string
     name: string
@@ -151,17 +151,7 @@ export function listBuiltinSkillPresetRegistryEntries() {
     return createBuiltinSkillPresetRegistry().map(cloneEntry)
 }
 
-export function listBuiltinSkillPresetSummaries() {
-    return listBuiltinSkillPresetRegistryEntries().map((entry) => entry.summary)
-}
-
 export function loadBuiltinSkillPresetRegistryEntry(presetId: string) {
     const entry = createBuiltinSkillPresetRegistry().find((item) => item.preset.metadata.presetId === presetId) ?? null
     return entry ? cloneEntry(entry) : null
-}
-
-export function requireBuiltinSkillPresetRegistryEntry(presetId: string) {
-    const entry = loadBuiltinSkillPresetRegistryEntry(presetId)
-    if (!entry) throw new Error(`Unknown builtin skill preset "${presetId}".`)
-    return entry
 }

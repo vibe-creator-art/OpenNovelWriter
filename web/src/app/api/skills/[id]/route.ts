@@ -19,23 +19,6 @@ interface RouteParams {
     params: Promise<{ id: string }>
 }
 
-export async function GET(request: NextRequest, { params }: RouteParams) {
-    try {
-        const user = await getCurrentUser(request)
-        if (!user) {
-            return NextResponse.json({ detail: 'Not authenticated' }, { status: 401 })
-        }
-
-        const { id } = await params
-        const skill = await readSkill(user.userId, id)
-        return NextResponse.json({ skill: toSkillDto(skill) })
-    } catch (error) {
-        console.error('Get skill error:', error)
-        const status = error instanceof SkillNotFoundError ? 404 : 500
-        return NextResponse.json({ detail: getSkillValidationErrorDetail(error) }, { status })
-    }
-}
-
 export async function PUT(request: NextRequest, { params }: RouteParams) {
     try {
         const user = await getCurrentUser(request)

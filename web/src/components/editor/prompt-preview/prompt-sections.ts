@@ -5,14 +5,14 @@
 export type PromptTagKind = 'open' | 'close'
 
 /** A top-level `<Name>` … `</Name>` pair, by the lines of its two tags. */
-export type PromptSection = {
+type PromptSection = {
     name: string
     open: number
     close: number
 }
 
 /** Lines `from` up to `to` (not included) outside any section, or one section. */
-export type PromptPart =
+type PromptPart =
     | { kind: 'text'; from: number; to: number }
     | { kind: 'section'; section: number }
 

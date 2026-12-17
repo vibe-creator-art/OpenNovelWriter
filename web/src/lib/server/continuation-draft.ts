@@ -2,7 +2,7 @@ import type { ManuscriptEditChapterContent } from '@/lib/api'
 import { prisma } from '@/lib/db'
 import { deleteAgentSession } from '@/lib/server/agent-session-deletion'
 
-export type ContinuationDraftDto = {
+type ContinuationDraftDto = {
     panelId: string
     novelId: string
     chapterId: string

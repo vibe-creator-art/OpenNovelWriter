@@ -3,9 +3,9 @@ export const SKILL_PRESET_VERSION = 1 as const
 
 const SKILL_PRESET_KEY_RE = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/
 
-export type SkillPresetKey = string
+type SkillPresetKey = string
 
-export interface SkillPresetMetadataV1 {
+interface SkillPresetMetadataV1 {
     presetId: SkillPresetKey
     name: string
     description: string | null

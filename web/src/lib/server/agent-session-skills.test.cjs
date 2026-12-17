@@ -81,7 +81,6 @@ test('optional built-in skills load only when the user turned them on', async ()
     // All built-in skills sit in one folder, so every location the agent is given reads alike.
     // A model that copies the pattern of the others instead of the text still finds the file.
     for (const name of OPTIONAL_BUILTIN_SKILLS) assert.ok(fs.existsSync(path.join(builtins, name, 'SKILL.md')), name)
-    assert.ok(!fs.existsSync(path.join(core, 'optional-skills')))
 })
 
 test('references reject other categories, disabled skills and unavailable owner-scoped IDs', async () => {

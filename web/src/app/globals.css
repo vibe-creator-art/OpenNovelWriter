@@ -28,19 +28,6 @@
   --color-foreground: var(--foreground);
   --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, "Noto Sans", "Liberation Sans", sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -81,15 +68,10 @@
   --color-ss-starts-border: var(--ss-starts-border);
   --color-ss-ends: var(--ss-ends);
   --color-ss-ends-text: var(--ss-ends-text);
-  --color-ss-ends-fill: var(--ss-ends-fill);
   --color-ss-ends-border: var(--ss-ends-border);
   --color-ss-episodes: var(--ss-episodes);
   --color-ss-episodes-text: var(--ss-episodes-text);
-  --color-ss-episodes-fill: var(--ss-episodes-fill);
-  --color-ss-node-bg: var(--ss-node-bg);
   --color-ss-row-selected: var(--ss-row-selected);
-  --color-ss-ink: var(--ss-ink);
-  --color-ss-ink-contrast: var(--ss-ink-contrast);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -122,19 +104,7 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
   --ss-canvas: #f7f8fc;
   --ss-surface: rgb(255 255 255 / 0.86);
   --ss-header: rgb(255 255 255 / 0.82);
@@ -159,11 +129,9 @@
   --ss-starts-border: rgb(5 150 105 / 0.28);
   --ss-ends: #e11d48;
   --ss-ends-text: #be123c;
-  --ss-ends-fill: rgb(244 63 94 / 0.09);
   --ss-ends-border: rgb(225 29 72 / 0.26);
   --ss-episodes: #d97706;
   --ss-episodes-text: #b45309;
-  --ss-episodes-fill: rgb(245 158 11 / 0.1);
   --ss-node-bg: rgb(255 255 255 / 0.92);
   --ss-row-selected: rgb(8 145 178 / 0.07);
   /* Story State's one palette. Ink draws people; each fact category has a pigment, and an entity kind
@@ -185,7 +153,6 @@
   --ss-minimap-bg: #e8ecf6;
   --ss-minimap-mask: rgb(247 248 252 / 0.52);
   --ss-minimap-stroke: #4f46e5;
-  --ss-minimap-node-stroke: rgb(79 70 229 / 0.45);
   --ss-dot: rgb(79 70 229 / 0.2);
   --ss-slider-track: linear-gradient(90deg, rgb(79 70 229 / 0.45), rgb(8 145 178 / 0.55));
   --ss-slider-track-glow: 0 0 12px rgb(79 70 229 / 0.16);
@@ -193,7 +160,6 @@
   --ss-slider-thumb-border: #ffffff;
   --ss-slider-thumb-glow: 0 0 0 1px rgb(8 145 178 / 0.35), 0 0 14px rgb(8 145 178 / 0.35);
   --ss-node-shadow: 0 16px 40px rgb(51 65 130 / 0.12);
-  --ss-node-new-shadow: 0 0 28px rgb(16 185 129 / 0.28);
   --ss-playhead: rgb(8 145 178 / 0.72);
   --ss-playhead-glow: 0 0 14px rgb(8 145 178 / 0.35);
   --ss-moment-dot-glow: 0 0 8px rgb(79 70 229 / 0.35);
@@ -236,19 +202,7 @@
   --border: #ded2be;
   --input: #d8ccb9;
   --ring: #948674;
-  --chart-1: #bd6546;
-  --chart-2: #4e8a82;
-  --chart-3: #5e7185;
   --chart-4: #ba8a3b;
-  --chart-5: #9c6b4c;
-  --sidebar: #f2eadb;
-  --sidebar-foreground: #3b362e;
-  --sidebar-primary: #4a4339;
-  --sidebar-primary-foreground: #fcf8ef;
-  --sidebar-accent: #e9deca;
-  --sidebar-accent-foreground: #3b362e;
-  --sidebar-border: #ded2be;
-  --sidebar-ring: #948674;
   --ss-canvas: #f7f1e3;
   --ss-surface: rgb(252 248 239 / 0.88);
   --ss-header: rgb(252 248 239 / 0.84);
@@ -273,11 +227,9 @@
   --ss-starts-border: rgb(63 138 124 / 0.3);
   --ss-ends: #c45c48;
   --ss-ends-text: #a34b3c;
-  --ss-ends-fill: rgb(196 92 72 / 0.11);
   --ss-ends-border: rgb(196 92 72 / 0.28);
   --ss-episodes: #c4923a;
   --ss-episodes-text: #9a7030;
-  --ss-episodes-fill: rgb(196 146 58 / 0.13);
   --ss-node-bg: rgb(252 248 239 / 0.94);
   --ss-row-selected: rgb(63 138 124 / 0.1);
   --ss-ink: #3b362e;
@@ -297,7 +249,6 @@
   --ss-minimap-bg: #ebe3d0;
   --ss-minimap-mask: rgb(247 241 227 / 0.5);
   --ss-minimap-stroke: #c4923a;
-  --ss-minimap-node-stroke: rgb(91 76 55 / 0.35);
   --ss-dot: rgb(91 76 55 / 0.18);
   --ss-slider-track: linear-gradient(90deg, rgb(91 110 168 / 0.5), rgb(196 146 58 / 0.55));
   --ss-slider-track-glow: 0 0 12px rgb(196 146 58 / 0.18);
@@ -305,7 +256,6 @@
   --ss-slider-thumb-border: #fcf8ef;
   --ss-slider-thumb-glow: 0 0 0 1px rgb(186 138 59 / 0.4), 0 0 14px rgb(196 146 58 / 0.4);
   --ss-node-shadow: 0 16px 36px rgb(91 76 55 / 0.1);
-  --ss-node-new-shadow: 0 0 26px rgb(63 138 124 / 0.26);
   --ss-playhead: rgb(63 138 124 / 0.78);
   --ss-playhead-glow: 0 0 14px rgb(63 138 124 / 0.32);
   --ss-moment-dot-glow: 0 0 8px rgb(91 110 168 / 0.32);
@@ -347,19 +297,7 @@
   --border: rgb(255 255 255 / 12%);
   --input: rgb(255 255 255 / 16%);
   --ring: #75777c;
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: #202124;
-  --sidebar-foreground: #d9d9d6;
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: #e1e1de;
-  --sidebar-accent: #303237;
-  --sidebar-accent-foreground: #e1e1de;
-  --sidebar-border: rgb(255 255 255 / 12%);
-  --sidebar-ring: #75777c;
   --ss-canvas: #020617;
   --ss-surface: rgb(2 6 23 / 0.82);
   --ss-header: rgb(2 6 23 / 0.78);
@@ -384,11 +322,9 @@
   --ss-starts-border: rgb(110 231 183 / 0.2);
   --ss-ends: #fb7185;
   --ss-ends-text: #fecdd3;
-  --ss-ends-fill: rgb(251 113 133 / 0.045);
   --ss-ends-border: rgb(253 164 175 / 0.2);
   --ss-episodes: #fcd34d;
   --ss-episodes-text: #fde68a;
-  --ss-episodes-fill: rgb(252 211 77 / 0.03);
   --ss-node-bg: rgb(2 6 23 / 0.82);
   --ss-row-selected: rgb(103 232 249 / 0.045);
   --ss-ink: #e9e6df;
@@ -408,7 +344,6 @@
   --ss-minimap-bg: #070b1d;
   --ss-minimap-mask: rgb(15 23 42 / 0.32);
   --ss-minimap-stroke: #67e8f9;
-  --ss-minimap-node-stroke: rgb(224 242 254 / 0.8);
   --ss-dot: rgb(148 163 184 / 0.2);
   --ss-slider-track: linear-gradient(90deg, rgb(99 102 241 / 0.45), rgb(103 232 249 / 0.55));
   --ss-slider-track-glow: 0 0 12px rgb(99 102 241 / 0.22);
@@ -416,7 +351,6 @@
   --ss-slider-thumb-border: rgb(15 23 42);
   --ss-slider-thumb-glow: 0 0 0 1px rgb(165 243 252 / 0.65), 0 0 18px rgb(34 211 238 / 0.72);
   --ss-node-shadow: 0 18px 55px rgb(2 6 23 / 0.42);
-  --ss-node-new-shadow: 0 0 34px rgb(52 211 153 / 0.5);
   --ss-playhead: rgb(103 232 249 / 0.7);
   --ss-playhead-glow: 0 0 16px rgb(103 232 249 / 0.8);
   --ss-moment-dot-glow: 0 0 10px rgb(129 140 248 / 0.8);
@@ -1807,7 +1741,7 @@
   transition: box-shadow 200ms ease, translate 200ms ease;
 }
 
-.agent-pet-bubble:is([data-status="ready"], [data-tone="ready"]),
+.agent-pet-bubble[data-status="ready"],
 .agent-pet-count[data-status="ready"],
 .agent-pet-row[data-status="ready"] {
   --pet-tone: var(--ss-starts);
@@ -2141,11 +2075,9 @@
   --ss-starts-border: rgb(47 125 95 / 0.3);
   --ss-ends: #8d8982;
   --ss-ends-text: #6f6c66;
-  --ss-ends-fill: rgb(40 34 24 / 0.05);
   --ss-ends-border: rgb(40 34 24 / 0.17);
   --ss-episodes: #b07a1e;
   --ss-episodes-text: #8a5f12;
-  --ss-episodes-fill: rgb(176 122 30 / 0.1);
   --ss-node-bg: #ffffff;
   --ss-row-selected: color-mix(in srgb, var(--onw-vermilion) 6%, transparent);
   --ss-edge: rgb(40 34 24 / 0.17);
@@ -2153,7 +2085,6 @@
   --ss-minimap-bg: #ecebe6;
   --ss-minimap-mask: rgb(246 245 241 / 0.6);
   --ss-minimap-stroke: var(--onw-vermilion);
-  --ss-minimap-node-stroke: transparent;
   --ss-dot: rgb(40 34 24 / 0.13);
   --ss-slider-track: rgb(40 34 24 / 0.16);
   --ss-slider-track-glow: none;
@@ -2161,7 +2092,6 @@
   --ss-slider-thumb-border: #ffffff;
   --ss-slider-thumb-glow: 0 0 0 1px rgb(40 34 24 / 0.1), 0 1px 4px rgb(40 34 24 / 0.25);
   --ss-node-shadow: 0 1px 2px rgb(40 34 24 / 0.16), 0 5px 14px rgb(40 34 24 / 0.07);
-  --ss-node-new-shadow: 0 0 0 3px color-mix(in srgb, var(--ss-starts) 30%, transparent);
   --ss-playhead: var(--onw-vermilion);
   --ss-playhead-glow: none;
   --ss-moment-dot-glow: none;
@@ -2198,11 +2128,9 @@
   --ss-starts-border: rgb(47 122 96 / 0.3);
   --ss-ends: #948674;
   --ss-ends-text: #756b5e;
-  --ss-ends-fill: rgb(91 76 55 / 0.07);
   --ss-ends-border: rgb(91 76 55 / 0.22);
   --ss-episodes: #b07a1e;
   --ss-episodes-text: #86601a;
-  --ss-episodes-fill: rgb(176 122 30 / 0.12);
   --ss-node-bg: #fcf8ef;
   --ss-edge: rgb(91 76 55 / 0.22);
   --ss-edge-strong: rgb(91 76 55 / 0.5);
@@ -2241,11 +2169,9 @@
   --ss-starts-border: rgb(108 195 160 / 0.3);
   --ss-ends: #77746e;
   --ss-ends-text: #9d9a93;
-  --ss-ends-fill: rgb(255 255 255 / 0.05);
   --ss-ends-border: rgb(255 255 255 / 0.16);
   --ss-episodes: #d9a94e;
   --ss-episodes-text: #e6c078;
-  --ss-episodes-fill: rgb(217 169 78 / 0.1);
   --ss-node-bg: #232427;
   --ss-row-selected: color-mix(in srgb, var(--onw-vermilion) 9%, transparent);
   --ss-edge: rgb(255 255 255 / 0.16);

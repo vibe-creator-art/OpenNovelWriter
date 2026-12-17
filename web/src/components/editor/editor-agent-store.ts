@@ -40,7 +40,7 @@ import { readAgentQueue, writeAgentQueue, type QueuedAgentMessage } from '@/comp
 
 export type { QueuedAgentMessage }
 
-export const EDITOR_AGENT_FALLBACK_NOVEL_ID = '__default__'
+const EDITOR_AGENT_FALLBACK_NOVEL_ID = '__default__'
 
 type AgentNovelSessionState = {
     selectedSessionId: string | null
@@ -51,7 +51,7 @@ type AgentNovelSessionState = {
 }
 
 /** A run waiting to try the provider again. `retryAt` is the epoch ms when the next attempt starts. */
-export type AgentRetryNotice = { attempt: number; maxAttempts: number; retryAt: number; detail: string }
+type AgentRetryNotice = { attempt: number; maxAttempts: number; retryAt: number; detail: string }
 
 export class AgentSendError extends Error {
     constructor(error: unknown, readonly accepted: boolean) {

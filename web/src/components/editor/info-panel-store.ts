@@ -4,7 +4,7 @@ export const INFO_PANEL_TABS = ['agent', 'materials', 'storyState'] as const
 export type InfoPanelTab = (typeof INFO_PANEL_TABS)[number]
 
 /** Text on its way into one novel's Agent message box. */
-export type AgentComposerInsert = { novelId: string; text: string }
+type AgentComposerInsert = { novelId: string; text: string }
 
 type InfoPanelState = {
     activeTab: InfoPanelTab

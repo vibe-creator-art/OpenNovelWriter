@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenNovelWriter</title>
+<style>
+:root {
+    color-scheme: light dark;
+    --page: light-dark(#f7f7f5, #191a1c);
+    --card: light-dark(#fff, #212225);
+    --hover: light-dark(#f5f5f3, #292a2e);
+    --selected: light-dark(#efefec, #303136);
+    --text: light-dark(#1c1c1b, #d9d9d6);
+    --muted: light-dark(#686865, #9b9b98);
+    --line: light-dark(#e5e5e1, #37383c);
+    --control: light-dark(#cfcfca, #4a4b50);
+    --accent: light-dark(#c4472d, #e8765a);
+    --info: light-dark(#1f5f9e, #a9cdf2);
+    --info-soft: light-dark(#e7f0fa, #22384e);
+    --warn: light-dark(#85500a, #f3c57a);
+    --warn-soft: light-dark(#fbf0dc, #46361a);
+    --bad: light-dark(#a32d2d, #f3b0b0);
+    --bad-soft: light-dark(#fcebeb, #4b2626);
+    --good: light-dark(#3a6b14, #b6d896);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box }
+body { margin: 0; padding: 32px 16px 48px; background: var(--page); color: var(--text); font: 14px/1.55 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif }
+main { max-width: 800px; margin: 0 auto }
+header { display: flex; align-items: baseline; gap: 10px; padding: 0 4px 14px; flex-wrap: wrap }
+h1 { font-size: 18px; font-weight: 600; margin: 0 }
+h2 { font-size: 14px; font-weight: 600; margin: 0 }
+p { margin: 0 }
+[hidden] { display: none !important }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px }
+.bar { display: flex; align-items: center; gap: 8px; padding: 12px 16px; flex-wrap: wrap }
+.grow { flex: 1; min-width: 0 }
+.sub { font-size: 12.5px; color: var(--muted) }
+.hint { display: flex; justify-content: space-between; gap: 12px; padding: 7px 16px; border-top: 1px solid var(--line) }
+button, select, input[type=text] { font: inherit; font-size: 13px; color: inherit; height: 32px; padding: 0 12px; border: 1px solid var(--control); border-radius: 8px; background: transparent }
+select { max-width: 190px; background: var(--card) }
+input[type=text] { width: 150px }
+button { cursor: pointer; white-space: nowrap }
+button:hover { background: var(--hover) }
+button:focus-visible, select:focus-visible, input:focus-visible, .row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+button.main { background: var(--text); color: var(--card); border-color: var(--text); padding: 0 20px; height: 36px }
+button.main:hover { opacity: .88 }
+button.main:disabled { opacity: .4; cursor: default }
+button.plain { border: 0; height: auto; padding: 2px 6px; color: var(--muted) }
+button.small { width: 28px; height: 28px; padding: 0; color: var(--muted) }
+button.small:disabled { opacity: .3; cursor: default }
+.row { display: grid; grid-template-columns: 14px 18px 18px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); cursor: pointer }
+.row:hover { background: var(--hover) }
+.row.selected { background: var(--selected) }
+.row.off .name { color: var(--muted) }
+.row.over { box-shadow: inset 0 2px 0 var(--accent) }
+.row.under { box-shadow: inset 0 -2px 0 var(--accent) }
+.row.dragged { opacity: .45 }
+.grip { color: var(--muted); cursor: grab; user-select: none }
+.row input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent) }
+.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.tags { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end }
+.tag { font-size: 12px; padding: 1px 8px; border-radius: 6px; white-space: nowrap; background: var(--selected); color: var(--muted) }
+.tag.info { background: var(--info-soft); color: var(--info) }
+.tag.warn { background: var(--warn-soft); color: var(--warn) }
+.tag.bad { background: var(--bad-soft); color: var(--bad) }
+.moves { display: flex; gap: 4px }
+#details { border-top: 1px solid var(--line); padding: 14px 16px }
+.place { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 6px; padding: 6px 0; overflow-wrap: anywhere }
+code, pre { font-family: var(--mono); font-size: 12.5px }
+.mark-warn { color: var(--warn) } .mark-info { color: var(--info) } .mark-good { color: var(--good) } .mark-bad { color: var(--bad) }
+.notice { padding: 10px 16px; border-top: 1px solid var(--line); background: var(--warn-soft); color: var(--warn); overflow-wrap: anywhere }
+.notice.bad { background: var(--bad-soft); color: var(--bad) }
+footer { position: sticky; bottom: 0; border-top: 1px solid var(--line); background: var(--card); border-radius: 0 0 12px 12px }
+#empty { padding: 36px 16px; text-align: center; border-top: 1px solid var(--line) }
+#run { padding: 22px 24px }
+.step { display: flex; gap: 10px; padding: 5px 0; color: var(--muted) }
+.step.now { color: var(--text); font-weight: 600 }
+.step b { width: 18px; font-weight: 400; text-align: center }
+pre { margin: 12px 0; padding: 12px; background: var(--page); border: 1px solid var(--line); border-radius: 8px; max-height: 340px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere }
+.actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap }
+@media (max-width: 560px) { .row { grid-template-columns: 18px 18px minmax(0, 1fr) auto } .grip { display: none } .tags { grid-column: 3 / -1; justify-content: flex-start } }
+</style>
+</head>
+<body>
+<main>
+    <header><h1 id="title"></h1><span class="sub" id="version"></span><span class="grow"></span><button class="plain" id="language"></button></header>
+    <section class="card" id="manager" hidden>
+        <div class="bar">
+            <h2 id="heading"></h2><span class="sub" id="count"></span><span class="grow"></span>
+            <select id="lists"></select>
+            <input id="list-name" type="text" maxlength="40" autocomplete="off">
+            <button id="save"></button>
+            <button id="remove" hidden></button>
+        </div>
+        <div class="notice bad" id="list-error" hidden role="alert"></div>
+        <div class="hint sub"><span id="order-hint"></span><code id="command"></code></div>
+        <div class="notice" id="notice" hidden role="status"></div>
+        <div id="rows"></div>
+        <div id="empty" class="sub" hidden></div>
+        <div id="details" hidden></div>
+        <footer class="bar"><span class="grow sub" id="status" role="status"></span><button class="main" id="launch" disabled></button></footer>
+    </section>
+    <section class="card" id="run" hidden aria-live="polite"></section>
+</main>
+<script>
+const ZH = {
+    title: 'OpenNovelWriter 插件', heading: '加载顺序', count: (on, all) => `已启用 ${on} / ${all}`,
+    version: (id, date, dirty) => `${id} · ${date}${dirty ? ' · 含本地改动' : ''}`,
+    current: '当前组合', listName: '列表名称', save: '保存列表', remove: '删除列表', chooseList: '读取列表',
+    orderHint: '从上到下加载，越靠下优先级越高', badName: '列表名称要有 1 到 40 个字，不能有 " % ! < > | & ^ \\', saved: '列表已保存', removed: '列表已删除',
+    empty: (dir) => `还没有插件。把插件文件夹放进 ${dir}，再刷新这个页面。`,
+    example: '示例', invalid: '不能启用', lost: '部分被覆盖', wins: '覆盖别的插件', missing: '缺少这个插件', forget: '从列表移除',
+    enable: (name) => `启用 ${name}`, up: (name) => `上移 ${name}`, down: (name) => `下移 ${name}`,
+    by: (who) => `作者 ${who}`, base: (id, date) => `基于 ${id}${date ? `（${date}）` : ''}`,
+    changes: '改动的位置', noChanges: '不改动 ONW 原有的代码', off: '未启用', clear: '没有重叠', topLevel: (line) => `第 ${line} 行附近`,
+    lostTo: (who) => `被下面的「${who}」覆盖，这处不生效`, winsOver: (who) => `覆盖上面的「${who}」`,
+    shares: (who) => `和${who.map((name) => `「${name}」`).join('、')}改了同一个函数的不同位置，都保留`,
+    added: (n) => `新增 ${n} 个文件`, packages: 'npm 包', why: '不能启用的原因', copyFix: '复制给 AI 的修复说明', copied: '已复制',
+    skipped: (names) => `${names.map((name) => `「${name}」`).join('、')}不适合当前版本，已取消启用。选中它可以看到原因。`,
+    conflict: (name, a, b, specs) => `「${a}」和「${b}」需要 ${name} 的不同版本（${specs[0]} 和 ${specs[1]}），停用其中一个才能启动。`,
+    needsBuild: '组合有变化，启动前会重新构建', built: '和上次构建相同，直接启动', launch: '启动',
+    steps: { source: '准备源码', packages: '安装插件的 npm 包', build: '构建', start: '启动 OpenNovelWriter' },
+    seconds: (n) => `${n} 秒`, launching: '正在启动', ready: 'OpenNovelWriter 已启动', open: '打开 OpenNovelWriter', closeHint: '这个页面可以关掉。想换插件时，在终端按 Ctrl+C 停掉，再重新运行。',
+    failed: '启动失败', from: (who) => `出错的代码来自「${who}」`, disableRetry: (who) => `停用「${who}」再试`, copyError: '复制错误信息', back: '返回',
+    gone: '和启动器的连接断开了，请回到终端查看。',
+    problems: {
+        manifest: { missing: '缺少 plugin.json', json: 'plugin.json 读不出来', dependencies: 'plugin.json 的 dependencies 写错了', id: '文件夹名只能用小写字母、数字和连字符' },
+        forbidden: { database: '插件不能改数据库，数据要存成自己的文件', packages: 'npm 包要写进 plugin.json 的 dependencies', launcher: '启动脚本从主目录运行，插件改了也没有作用', outside: '这不是项目的源码文件', link: '插件里不能有链接' },
+        exists: 'ONW 已经有这个文件，要用补丁修改', missing: '当前版本已经没有这个文件', changed: '要改的代码在当前版本已经变了', patch: '补丁读不出来，请用 plugin.sh 重新保存',
+        dependency: (p) => `需要 ${p.package} ${p.wanted}，ONW 用的是 ${p.installed ?? '别的版本'}。要用另一个版本，请写成 npm 别名`,
+    },
+    fix: (plugin, lines, tool) => `OpenNovelWriter 的插件「${plugin.name}」（plugins/${plugin.id}）不适合当前版本了，请修好它。\n\n原因：\n${lines.join('\n')}\n\n步骤：\n1. 先读仓库根目录的 PLUGINS.md。\n2. 在仓库根目录运行 ${tool} dev ${plugin.id}。它把插件放到当前版本上，冲突处会留下冲突标记。\n3. 在 .plugin-dev/${plugin.id}/ 里解决冲突，保持插件原来的功能。\n4. 运行 ${tool} save ${plugin.id}，再运行 ${tool} check ${plugin.id} 确认。`,
+}
+const EN = {
+    title: 'OpenNovelWriter plugins', heading: 'Load order', count: (on, all) => `${on} of ${all} on`,
+    version: (id, date, dirty) => `${id} · ${date}${dirty ? ' · with local changes' : ''}`,
+    current: 'Current selection', listName: 'List name', save: 'Save list', remove: 'Delete list', chooseList: 'Load a list',
+    orderHint: 'Loaded from top to bottom; the lower one wins', badName: 'A list name has 1 to 40 characters and none of " % ! < > | & ^ \\', saved: 'List saved', removed: 'List deleted',
+    empty: (dir) => `No plugins yet. Put a plugin folder into ${dir}, then reload this page.`,
+    example: 'Example', invalid: 'Cannot be enabled', lost: 'Partly overridden', wins: 'Overrides others', missing: 'Plugin not found', forget: 'Remove from list',
+    enable: (name) => `Enable ${name}`, up: (name) => `Move ${name} up`, down: (name) => `Move ${name} down`,
+    by: (who) => `by ${who}`, base: (id, date) => `made on ${id}${date ? ` (${date})` : ''}`,
+    changes: 'What it changes', noChanges: 'Changes none of ONW\'s own code', off: 'Not enabled', clear: 'No overlap', topLevel: (line) => `near line ${line}`,
+    lostTo: (who) => `Overridden by "${who}" below: not in effect here`, winsOver: (who) => `Overrides "${who}" above`,
+    shares: (who) => `${who.map((name) => `"${name}"`).join(', ')} ${who.length > 1 ? 'change' : 'changes'} another part of the same function; all are kept`,
+    added: (n) => `${n} new file${n === 1 ? '' : 's'}`, packages: 'npm packages', why: 'Why it cannot be enabled', copyFix: 'Copy repair instructions for an AI', copied: 'Copied',
+    skipped: (names) => `${names.map((name) => `"${name}"`).join(', ')} ${names.length > 1 ? 'do' : 'does'} not fit this version and ${names.length > 1 ? 'were' : 'was'} turned off. Select it to see why.`,
+    conflict: (name, a, b, specs) => `"${a}" and "${b}" need different versions of ${name} (${specs[0]} and ${specs[1]}). Turn one of them off to launch.`,
+    needsBuild: 'The selection changed and will be built first', built: 'Same as the last build, starts right away', launch: 'Launch',
+    steps: { source: 'Preparing the source', packages: 'Installing the plugins\' npm packages', build: 'Building', start: 'Starting OpenNovelWriter' },
+    seconds: (n) => `${n} s`, launching: 'Launching', ready: 'OpenNovelWriter is running', open: 'Open OpenNovelWriter', closeHint: 'You can close this page. To change plugins, press Ctrl+C in the terminal and run the launcher again.',
+    failed: 'Could not start', from: (who) => `The failing code comes from "${who}"`, disableRetry: (who) => `Turn "${who}" off and retry`, copyError: 'Copy the error', back: 'Back',
+    gone: 'The connection to the launcher is lost. Check the terminal.',
+    problems: {
+        manifest: { missing: 'plugin.json is missing', json: 'plugin.json cannot be read', dependencies: 'plugin.json has a wrong entry in "dependencies"', id: 'The folder name may only have lower-case letters, digits and hyphens' },
+        forbidden: { database: 'A plugin cannot change the database; it keeps its data in files of its own', packages: 'npm packages go into "dependencies" of plugin.json', launcher: 'The start scripts run from the project folder, so a plugin has no effect on them', outside: 'This is not a source file of the project', link: 'Links are not allowed in a plugin' },
+        exists: 'ONW already has this file, so it has to be changed with a patch', missing: 'The current version no longer has this file', changed: 'The code it changes is different in the current version', patch: 'The patch cannot be read; save it again with plugin.sh',
+        dependency: (p) => `Needs ${p.package} ${p.wanted}, and ONW has ${p.installed ?? 'another version'}. For a second version, use an npm alias`,
+    },
+    fix: (plugin, lines, tool) => `The OpenNovelWriter plugin "${plugin.name}" (plugins/${plugin.id}) no longer fits the current version. Please repair it.\n\nReasons:\n${lines.join('\n')}\n\nSteps:\n1. Read PLUGINS.md in the repository root first.\n2. In the repository root, run ${tool} dev ${plugin.id}. It puts the plugin on the current version and leaves conflict markers where both changed.\n3. Resolve the conflicts in .plugin-dev/${plugin.id}/ and keep what the plugin does.\n4. Run ${tool} save ${plugin.id}, then ${tool} check ${plugin.id} to confirm.`,
+}
+const $ = (id) => document.getElementById(id)
+const KEY = new URLSearchParams(location.search).get('key') ?? ''
+let chinese = (localStorage.getItem('language') ?? navigator.language).toLowerCase().startsWith('zh')
+let T
+/** Plugin names and code come from files of others: they only ever become text nodes. */
+function el(tag, props = {}, ...children) {
+    const node = document.createElement(tag)
+    for (const [name, value] of Object.entries(props)) {
+        if (value === undefined || value === false || value === null) continue
+        if (name.startsWith('on')) node.addEventListener(name.slice(2), value)
+        else if (name === 'class') node.className = value
+        else if (name in node && typeof value === 'boolean') node[name] = value
+        else node.setAttribute(name, value)
+    }
+    node.append(...children.flat().filter((child) => child !== null && child !== undefined && child !== false))
+    return node
+}
+
+async function api(method, path, body) {
+    const response = await fetch(path, { method, headers: { 'x-onw-key': KEY }, body: body === undefined ? undefined : JSON.stringify(body) })
+    const json = await response.json()
+    if (!response.ok) throw new Error(json.error)
+    return json
+}
+
+let state, byId, order, enabled, selected = null, plan = null, planRun = 0, dragged = null, status = ''
+const nameOf = (id) => byId.get(id)?.name ?? id
+const isValid = (id) => byId.has(id) && byId.get(id).problems.length === 0
+const selection = () => ({ order, enabled: order.filter((id) => enabled.has(id)) })
+
+function useSelection({ order: wantedOrder, enabled: wantedOn }) {
+    const gone = new Set(wantedOn.filter((id) => !byId.has(id)))
+    // A plugin that was deleted stays in view only while the list still wants it on.
+    order = [...wantedOrder.filter((id) => byId.has(id) || gone.has(id)), ...state.plugins.map((plugin) => plugin.id).filter((id) => !wantedOrder.includes(id))]
+    enabled = new Set(wantedOn.filter((id) => !byId.has(id) || isValid(id)))
+    const skipped = wantedOn.filter((id) => byId.has(id) && !isValid(id))
+    $('notice').hidden = skipped.length === 0
+    $('notice').textContent = skipped.length > 0 ? T.skipped(skipped.map(nameOf)) : ''
+    if (!order.includes(selected)) selected = skipped[0] ?? order[0] ?? null
+    return refresh()
+}
+
+async function refresh() {
+    status = ''
+    render()
+    const run = ++planRun
+    try {
+        const next = await api('POST', '/api/plan', selection())
+        if (run !== planRun) return
+        plan = next
+    } catch (error) {
+        status = error instanceof TypeError ? T.gone : error.message
+    }
+    render()
+}
+
+function tagsOf(id) {
+    const plugin = byId.get(id)
+    if (!plugin) return [el('span', { class: 'tag bad' }, T.missing)]
+    const rows = enabled.has(id) ? plan?.reports[id] ?? [] : []
+    return [
+        plugin.problems.length > 0 && el('span', { class: 'tag bad' }, T.invalid),
+        rows.some((row) => row.lost.length > 0) && el('span', { class: 'tag warn' }, T.lost),
+        rows.some((row) => row.wins.length > 0) && el('span', { class: 'tag info' }, T.wins),
+        plugin.example && el('span', { class: 'tag' }, T.example),
+    ].filter(Boolean)
+}
+
+function move(id, to) {
+    const from = order.indexOf(id)
+    if (from < 0 || to < 0 || to >= order.length || from === to) return
+    order.splice(from, 1)
+    order.splice(to, 0, id)
+    selected = id
+    refresh()
+}
+
+function renderRow(id, index) {
+    const plugin = byId.get(id)
+    const name = nameOf(id)
+    const place = (event) => {
+        const box = event.currentTarget.getBoundingClientRect()
+        return event.clientY > box.top + box.height / 2 ? 'under' : 'over'
+    }
+    const clearMarks = () => document.querySelectorAll('.over, .under').forEach((row) => row.classList.remove('over', 'under'))
+    return el('div', {
+        class: `row${id === selected ? ' selected' : ''}${enabled.has(id) ? '' : ' off'}`, draggable: 'true', tabindex: '0', 'data-id': id,
+        onclick: (event) => {
+            if (event.target.closest('button, input')) return
+            selected = id
+            render()
+            $('details').scrollIntoView({ block: 'nearest' })
+        },
+        onkeydown: (event) => {
+            if (event.target !== event.currentTarget || event.key !== 'Enter') return
+            selected = id
+            render()
+        },
+        ondragstart: (event) => {
+            dragged = id
+            event.dataTransfer.effectAllowed = 'move'
+            event.dataTransfer.setData('text/plain', id)
+            event.currentTarget.classList.add('dragged')
+        },
+        ondragend: () => { dragged = null; render() },
+        ondragover: (event) => {
+            if (!dragged) return
+            event.preventDefault()
+            clearMarks()
+            if (dragged !== id) event.currentTarget.classList.add(place(event))
+        },
+        ondrop: (event) => {
+            event.preventDefault()
+            if (!dragged || dragged === id) return
+            const target = index + (place(event) === 'under' ? 1 : 0)
+            move(dragged, order.indexOf(dragged) < target ? target - 1 : target)
+        },
+    },
+        el('span', { class: 'grip', 'aria-hidden': 'true' }, '⠿'),
+        el('span', { class: 'sub' }, String(index + 1)),
+        el('input', {
+            type: 'checkbox', checked: enabled.has(id), disabled: plugin !== undefined && !isValid(id), 'aria-label': T.enable(name),
+            onchange: (event) => {
+                if (event.target.checked) enabled.add(id)
+                else enabled.delete(id)
+                selected = id
+                if (!plugin) order = order.filter((item) => item !== id)
+                refresh()
+            },
+        }),
+        el('div', { class: 'grow' },
+            el('div', { class: 'name' }, name, ' ', el('span', { class: 'sub' }, plugin?.version ?? '')),
+            plugin?.description && el('div', { class: 'about sub' }, plugin.description)),
+        el('div', { class: 'tags' }, tagsOf(id)),
+        el('div', { class: 'moves' },
+            el('button', { class: 'small', disabled: index === 0, 'aria-label': T.up(name), onclick: () => move(id, index - 1) }, '↑'),
+            el('button', { class: 'small', disabled: index === order.length - 1, 'aria-label': T.down(name), onclick: () => move(id, index + 1) }, '↓')))
+}
+
+const line = (mark, kind, ...content) => el('div', { class: 'place' }, el('span', { class: `mark-${kind}`, 'aria-hidden': 'true' }, mark), el('div', {}, content))
+const placeName = ({ file, symbol, line: number }) => [
+    el('code', {}, symbol ?? file.split('/').pop()), ' ',
+    el('span', { class: 'sub' }, symbol ? file : `${file}${number ? ` · ${T.topLevel(number)}` : ''}`),
+]
+
+function problemText(problem) {
+    const texts = T.problems
+    if (problem.kind === 'dependency') return texts.dependency(problem)
+    const text = typeof texts[problem.kind] === 'string' ? texts[problem.kind] : texts[problem.kind][problem.detail ?? problem.reason]
+    return problem.message ? `${text}: ${problem.message}` : text
+}
+
+function fixText(plugin) {
+    const lines = plugin.problems.map((problem) => `- ${[problem.file, problem.symbol].filter(Boolean).join(' › ')}${problem.file ? '：' : ''}${problemText(problem)}${problem.text ? ` (${problem.text})` : ''}`)
+    return T.fix(plugin, lines, state.windows ? 'plugin.bat' : 'bash plugin.sh')
+}
+
+async function copy(button, text) {
+    const label = button.textContent
+    await navigator.clipboard.writeText(text)
+    button.textContent = T.copied
+    setTimeout(() => { button.textContent = label }, 1500)
+}
+
+function renderDetails() {
+    const plugin = byId.get(selected)
+    $('details').hidden = !plugin
+    if (!plugin) return
+    const about = [plugin.author && T.by(plugin.author), plugin.base && T.base(plugin.base, plugin.baseDate), plugin.added.length > 0 && T.added(plugin.added.length)].filter(Boolean)
+    const rows = enabled.has(plugin.id) ? plan?.reports[plugin.id] : null
+    const parts = [
+        el('h2', {}, plugin.name),
+        plugin.description && el('p', {}, plugin.description),
+        about.length > 0 && el('p', { class: 'sub' }, about.join(' · ')),
+        plugin.packages.length > 0 && el('p', { class: 'sub' }, `${T.packages}: `, el('code', {}, plugin.packages.join(', '))),
+    ]
+    if (plugin.problems.length > 0) {
+        parts.push(el('h2', { style: 'margin-top:12px' }, T.why), plugin.problems.map((problem) => line('△', 'bad',
+            problem.file && el('div', {}, placeName({ symbol: null, line: null, ...problem })),
+            el('div', { class: problem.file ? 'sub' : '' }, problemText(problem)),
+            problem.text && el('code', { class: 'sub' }, problem.text))))
+        const button = el('button', { onclick: () => copy(button, fixText(plugin)) }, T.copyFix)
+        parts.push(el('div', { class: 'actions' }, button))
+    } else {
+        parts.push(el('h2', { style: 'margin-top:12px' }, T.changes))
+        const places = rows ?? plugin.places.map((place) => ({ ...place, lost: [], wins: [], shares: [] }))
+        if (places.length === 0) parts.push(el('p', { class: 'sub' }, T.noChanges))
+        for (const row of places) {
+            const unique = (items) => [...new Map(items.map((item) => [item.id + item.text, item])).values()]
+            const notes = [
+                ...unique(row.lost).map((item) => line('↓', 'warn', T.lostTo(nameOf(item.id)), item.text && el('div', {}, el('code', { class: 'sub' }, item.text)))),
+                ...unique(row.wins).map((item) => line('↑', 'info', T.winsOver(nameOf(item.id)), item.text && el('div', {}, el('code', { class: 'sub' }, item.text)))),
+                ...(row.shares.length > 0 ? [line('✓', 'good', T.shares(row.shares.map(nameOf)))] : []),
+            ]
+            if (notes.length === 0) notes.push(line(rows ? '✓' : '·', rows ? 'good' : 'info', el('span', { class: 'sub' }, rows ? T.clear : T.off)))
+            parts.push(el('div', { style: 'padding-top:6px' }, el('div', {}, placeName(row)), notes))
+        }
+    }
+    $('details').replaceChildren(...parts.flat().filter(Boolean))
+}
+
+function renderLists() {
+    const current = $('lists').value
+    $('lists').replaceChildren(new Option(T.current, ''), ...Object.keys(state.lists).map((name) => new Option(name, name)))
+    $('lists').value = Object.hasOwn(state.lists, current) ? current : ''
+    showList()
+}
+
+function showList() {
+    const name = $('lists').value
+    $('remove').hidden = !name
+    const quoted = /\s|'/.test(name) ? `"${name}"` : name
+    $('command').textContent = name ? `${state.windows ? 'launcher.bat' : 'bash launcher.sh'} plugins ${quoted}` : ''
+}
+
+function render() {
+    const focused = document.activeElement?.closest?.('.row')?.dataset.id
+    const active = document.activeElement?.getAttribute('aria-label')
+    $('rows').replaceChildren(...order.map(renderRow))
+    if (focused) {
+        const row = [...$('rows').children].find((item) => item.dataset.id === focused)
+        const again = active && [...(row?.querySelectorAll('[aria-label]') ?? [])].find((item) => item.getAttribute('aria-label') === active)
+        ;(again || row)?.focus({ preventScroll: true })
+    }
+    $('count').textContent = T.count(order.filter((id) => enabled.has(id) && byId.has(id)).length, state.plugins.length)
+    $('empty').hidden = order.length > 0
+    renderDetails()
+    const conflict = plan?.conflicts[0]
+    $('status').className = `grow ${conflict ? 'mark-bad' : 'sub'}`
+    $('status').textContent = status || (conflict ? T.conflict(conflict.package, nameOf(conflict.plugins[0]), nameOf(conflict.plugins[1]), conflict.specs) : plan ? (plan.needsBuild ? T.needsBuild : T.built) : '')
+    $('launch').disabled = !plan || Boolean(conflict)
+}
+
+async function load() {
+    state = await api('GET', '/api/state')
+    byId = new Map(state.plugins.map((plugin) => [plugin.id, plugin]))
+    $('manager').hidden = false
+    await useSelection(state.last)
+    applyLanguage()
+}
+
+/** Everything on the page that is not drawn by render(). */
+function applyLanguage() {
+    T = chinese ? ZH : EN
+    document.documentElement.lang = chinese ? 'zh-CN' : 'en'
+    document.title = T.title
+    $('language').textContent = chinese ? 'English' : '中文'
+    $('title').textContent = T.title
+    $('heading').textContent = T.heading
+    $('order-hint').textContent = T.orderHint
+    $('save').textContent = T.save
+    $('remove').textContent = T.remove
+    $('launch').textContent = T.launch
+    $('lists').setAttribute('aria-label', T.chooseList)
+    $('list-name').placeholder = T.listName
+    $('list-name').setAttribute('aria-label', T.listName)
+    if (!state) return
+    $('version').textContent = T.version(state.version[0], state.version[1], state.dirty)
+    $('empty').textContent = T.empty(state.pluginsDir)
+    renderLists()
+    render()
+}
+
+$('language').addEventListener('click', () => {
+    chinese = !chinese
+    localStorage.setItem('language', chinese ? 'zh' : 'en')
+    $('notice').hidden = true
+    $('list-error').hidden = true
+    applyLanguage()
+})
+applyLanguage()
+
+// ---- lists ----
+
+$('lists').addEventListener('change', () => {
+    const name = $('lists').value
+    $('list-name').value = name
+    $('list-error').hidden = true
+    showList()
+    if (name) useSelection(state.lists[name])
+})
+$('list-name').addEventListener('input', () => { $('list-error').hidden = true })
+$('list-name').addEventListener('keydown', (event) => { if (event.key === 'Enter') $('save').click() })
+$('save').addEventListener('click', async () => {
+    const name = $('list-name').value.trim()
+    try {
+        state.lists = await api('POST', '/api/lists', { name, selection: selection() })
+        renderLists()
+        $('lists').value = name
+        showList()
+        $('status').textContent = T.saved
+    } catch (error) {
+        $('list-error').textContent = error.message === 'name' ? T.badName : error instanceof TypeError ? T.gone : error.message
+        $('list-error').hidden = false
+    }
+})
+$('remove').addEventListener('click', async () => {
+    state.lists = await api('DELETE', '/api/lists', { name: $('lists').value })
+    $('list-name').value = ''
+    renderLists()
+    $('status').textContent = T.removed
+})
+
+// ---- start ----
+
+$('launch').addEventListener('click', () => launch())
+
+async function launch() {
+    $('launch').disabled = true
+    await api('POST', '/api/launch', selection())
+    $('manager').hidden = true
+    $('run').hidden = false
+    watch()
+}
+
+async function watch() {
+    let progress
+    try {
+        progress = await api('GET', '/api/progress')
+    } catch {
+        $('run').replaceChildren(el('h2', {}, T.gone))
+        return
+    }
+    if (progress.step === 'ready') return finish(progress.onwUrl)
+    if (progress.step === 'failed') return showFailure(progress)
+    const steps = ['source', ...(Object.keys(plan?.packages ?? {}).length > 0 || progress.step === 'packages' ? ['packages'] : []), 'build', 'start']
+    const now = steps.indexOf(progress.step)
+    $('run').replaceChildren(
+        el('h2', {}, T.launching, ' ', el('span', { class: 'sub', style: 'font-weight:400' }, T.seconds(Math.round(progress.elapsed / 1000)))),
+        el('div', { style: 'margin-top:10px' }, steps.map((step, index) => el('div', { class: `step${index === now ? ' now' : ''}` }, el('b', {}, index < now ? '✓' : index === now ? '›' : '·'), T.steps[step]))))
+    setTimeout(watch, 600)
+}
+
+async function finish(url) {
+    $('run').replaceChildren(
+        el('h2', {}, T.ready),
+        el('p', { class: 'sub', style: 'margin-top:6px' }, T.closeHint),
+        el('div', { class: 'actions' }, el('a', { href: url }, T.open)))
+    api('POST', '/api/leave').catch(() => {})
+    // Behind an SSH tunnel ONW may not be reachable at this address: then the link stays.
+    const reachable = await fetch(url, { mode: 'no-cors' }).then(() => true, () => false)
+    if (reachable) location.href = url
+}
+
+function showFailure(progress) {
+    const { plugin, file, line: number, excerpt = [], message } = progress
+    const back = () => {
+        $('run').hidden = true
+        $('manager').hidden = false
+        refresh()
+    }
+    const where = file ? `${file}:${number}` : ''
+    const text = [message, where, plugin && T.from(nameOf(plugin)), '', ...excerpt].filter((item) => item !== null && item !== undefined).join('\n')
+    const copyButton = el('button', { onclick: () => copy(copyButton, text) }, T.copyError)
+    $('run').replaceChildren(...[
+        el('h2', {}, T.failed),
+        el('p', { style: 'margin-top:6px' }, message),
+        where && el('p', {}, el('code', {}, where)),
+        plugin && el('p', {}, T.from(nameOf(plugin))),
+        excerpt.length > 0 && el('pre', {}, excerpt.join('\n')),
+        el('div', { class: 'actions' },
+            plugin && el('button', {
+                class: 'main',
+                onclick: () => {
+                    enabled.delete(plugin)
+                    selected = plugin
+                    launch()
+                },
+            }, T.disableRetry(nameOf(plugin))),
+            copyButton,
+            el('button', { onclick: back }, T.back)),
+    ].filter(Boolean))
+}
+
+load().catch((error) => {
+    $('run').hidden = false
+    $('run').replaceChildren(el('h2', {}, error instanceof TypeError ? T.gone : error.message))
+})
+</script>
+</body>
+</html>

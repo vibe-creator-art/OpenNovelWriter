@@ -5,9 +5,9 @@ export const PROMPT_PRESET_VERSION = 1 as const
 
 const PROMPT_PRESET_KEY_RE = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/
 
-export type PromptPresetKey = string
+type PromptPresetKey = string
 
-export interface PromptPresetMetadataV1 {
+interface PromptPresetMetadataV1 {
     presetId: PromptPresetKey
     name: string
     description: string | null

@@ -21,7 +21,7 @@ type SkillChangeOperation =
     | { action: 'update'; id: string; expectedUpdatedAt: string; directory: string; enabled?: boolean }
     | { action: 'delete'; id: string; expectedUpdatedAt: string }
 
-export type SkillChangePlanItem = {
+type SkillChangePlanItem = {
     action: 'create' | 'update' | 'delete'
     id: string | null
     name: string

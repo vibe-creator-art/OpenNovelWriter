@@ -396,7 +396,6 @@ function isChineseLanguage(language) {
 }
 
 module.exports = {
-    buildGeneratedMarkdownHeader,
     buildNovelWorkspaceOutlineMarkdown,
     buildNovelWorkspaceChapterListMarkdown,
     buildNovelWorkspaceChapterMarkdown,

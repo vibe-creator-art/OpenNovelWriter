@@ -78,7 +78,7 @@ export function LibrarySidebar({ toolbar, error, footer, children }: {
  * Folds its content away with a short slide. The content stays in the page while folded, so it is
  * made inert there: nothing in it can be reached by Tab.
  */
-export function LibraryCollapse({ open, children }: { open: boolean; children: ReactNode }) {
+function LibraryCollapse({ open, children }: { open: boolean; children: ReactNode }) {
     return (
         <div
             inert={!open}
@@ -230,7 +230,7 @@ export function LibraryDetail({ children }: { children: ReactNode }) {
 }
 
 /** How wide the item's column runs: `doc` for a page of text, `wide` for a workbench of panels. */
-export type LibraryWidth = 'doc' | 'wide'
+type LibraryWidth = 'doc' | 'wide'
 
 /** The `doc` column in pixels: a line of about 45 Chinese characters, or 90 of English. */
 const DOC_COLUMN = 720
@@ -241,7 +241,7 @@ const WIDTH_CLASS: Record<LibraryWidth, string> = {
 }
 
 /** The centred column the header and the body both sit in, so a title lines up with what is under it. */
-export function LibraryColumn({ width, className, children }: {
+function LibraryColumn({ width, className, children }: {
     width: LibraryWidth
     className?: string
     children: ReactNode
@@ -389,7 +389,7 @@ export function LibraryPresetSource({ label, hint, cloneLabel, onClone, updateLa
     )
 }
 
-export type LibraryTabItem<Tab extends string> = {
+type LibraryTabItem<Tab extends string> = {
     id: Tab
     label: string
     count?: number

@@ -15,12 +15,12 @@ export type HeatColumn = {
 }
 
 /** A run of columns of one act. */
-export type HeatAct = { key: string; number: number; x: number; width: number }
+type HeatAct = { key: string; number: number; x: number; width: number }
 
 /** A chapter number under the grid, centred on `x`. */
-export type HeatTick = { key: string; x: number; label: string }
+type HeatTick = { key: string; x: number; label: string }
 
-export type HeatLayout = {
+type HeatLayout = {
     columns: HeatColumn[]
     acts: HeatAct[]
     ticks: HeatTick[]

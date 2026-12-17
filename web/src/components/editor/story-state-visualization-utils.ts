@@ -284,9 +284,6 @@ export type StoryNodeChip = {
     value: string | null
 }
 
-/** At most this many chips are shown on a node; the rest is a "+N". */
-export const STORY_NODE_CHIP_LIMIT = 3
-
 /** The chips of every entity, from the states among `facts` that stay on their subject's node. */
 export function storyNodeChips(facts: StoryFactView[]): Map<string, StoryNodeChip[]> {
     const byEntity = new Map<string, Map<string, StoryFactView[]>>()
@@ -307,11 +304,6 @@ export function storyNodeChips(facts: StoryFactView[]): Map<string, StoryNodeChi
         })).sort((a, b) => storyCategoryRank(a.category) - storyCategoryRank(b.category)))
     }
     return chips
-}
-
-/** How many facts a node's chips stand for beyond the ones shown. */
-export function storyNodeOverflow(chips: StoryNodeChip[]) {
-    return chips.slice(STORY_NODE_CHIP_LIMIT).reduce((sum, chip) => sum + chip.factIds.length, 0)
 }
 
 /**
@@ -467,7 +459,7 @@ export function searchStoryState(
 // ---------------------------------------------------------------------------------------------
 
 /** Which `editor.storyState.interval.*` message says when a fact holds or happened, with its values. */
-export type StoryIntervalWords =
+type StoryIntervalWords =
     | { key: 'since'; from: string }
     | { key: 'between'; from: string; to: string }
     | { key: 'until'; to: string }
@@ -571,8 +563,8 @@ export function storyTimelineLanes(index: StoryStateIndex, facts: StoryFactView[
 // ---------------------------------------------------------------------------------------------
 
 export type StoryPoint = { x: number; y: number }
-export type StoryLayoutNode = { id: string; width: number; height: number }
-export type StoryLayoutLink = { source: string; target: string; weight: number }
+type StoryLayoutNode = { id: string; width: number; height: number }
+type StoryLayoutLink = { source: string; target: string; weight: number }
 
 /** Room kept free around every node. */
 const LAYOUT_GAP = 14

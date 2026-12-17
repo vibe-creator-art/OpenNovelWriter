@@ -7,7 +7,6 @@ const require = createRequire(import.meta.url)
 type RetrievalDatabase = PrismaClient | Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 
 const implementation = require('./chapter-retrieval-index.cjs') as {
-    chapterHtmlToRetrievalText: (html: string) => string
     hashRetrievalText: (text: string) => string
     syncChapterRetrievalIndex: (
         db: RetrievalDatabase,
@@ -19,7 +18,6 @@ const implementation = require('./chapter-retrieval-index.cjs') as {
     ) => Promise<{ chapterCount: number; updated: number }>
 }
 
-export const chapterHtmlToRetrievalText = implementation.chapterHtmlToRetrievalText
 export const hashRetrievalText = implementation.hashRetrievalText
 export const syncChapterRetrievalIndex = implementation.syncChapterRetrievalIndex
 export const syncNovelChapterRetrievalIndexes = implementation.syncNovelChapterRetrievalIndexes

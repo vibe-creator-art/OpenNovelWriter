@@ -13,7 +13,7 @@ type PendingQuestion = {
 }
 
 /** A run's SSE stream, told when a question appears or goes away. */
-export type AgentUserInputListener = {
+type AgentUserInputListener = {
     onRequest: (request: AgentUserInputRequest) => void
     onResolved: (id: string) => void
 }

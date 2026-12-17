@@ -58,7 +58,8 @@ export class ApiError extends Error {
     }
 }
 
-async function fetchApi<T>(
+/** One request to the API, with the author signed in. Plugins call their own routes with it. */
+export async function fetchApi<T>(
     endpoint: string,
     options: RequestInit = {},
     requiresAuth: boolean = true
@@ -200,9 +201,9 @@ export const novelApi = {
     },
 }
 
-export type ChapterEmbeddingStatus = 'fresh' | 'stale' | 'missing' | 'error'
-export type StoryStateEmbeddingSourceKind = 'ENTITY' | 'FACT' | 'EPISODE'
-export type EmbeddingStatusCounts = Record<ChapterEmbeddingStatus, number>
+type ChapterEmbeddingStatus = 'fresh' | 'stale' | 'missing' | 'error'
+type StoryStateEmbeddingSourceKind = 'ENTITY' | 'FACT' | 'EPISODE'
+type EmbeddingStatusCounts = Record<ChapterEmbeddingStatus, number>
 
 export type RetrievalStatusResponse = {
     embeddingEnabled: boolean
@@ -354,8 +355,6 @@ export interface ChapterListItem {
 export const chapterApi = {
     /** The novel's chapters in reading order, without their prose or other fields (see `get`). */
     list: (novelId: string) => fetchApi<ChapterListItem[]>(`/novels/${novelId}/chapters`),
-
-    get: (id: string) => fetchApi<Chapter>(`/chapters/${id}`),
 
     /** `content` and `summary` create a finished chapter; its prose counts as written today, as a save would. */
     create: (novelId: string, data: { title?: string; content?: string; summary?: string; actNumber?: number; order?: number }) =>
@@ -564,7 +563,7 @@ export interface ManuscriptEditChapterPlace {
     chapterTitle: string
 }
 
-export type ManuscriptEditBulkResult = {
+type ManuscriptEditBulkResult = {
     ok: boolean
     processed: number
     failed: { id: string; error: string }[]
@@ -638,7 +637,7 @@ export const outlineApi = {
 }
 
 // Terms API (server-backed term state)
-export type NovelTermsStateResponse = {
+type NovelTermsStateResponse = {
     exists: boolean
     state: StoredTerms
     updatedAt: string | null
@@ -831,13 +830,13 @@ export interface BuiltinPromptPreset {
     entryPromptCategory: PromptCategory | string
 }
 
-export interface PromptPresetPublishResult {
+interface PromptPresetPublishResult {
     presetId: string
     revision: number
     preset: PromptPresetAssetV1
 }
 
-export interface PromptPresetAssetV1 {
+interface PromptPresetAssetV1 {
     schema: 'open-novel-writer/prompt-preset'
     version: 1
     metadata: {
@@ -850,7 +849,7 @@ export interface PromptPresetAssetV1 {
     bundle: PromptBundleV2
 }
 
-export interface PromptPresetListResponse {
+interface PromptPresetListResponse {
     authoringEnabled: boolean
     presets: BuiltinPromptPreset[]
 }
@@ -871,8 +870,6 @@ export const promptDefaultsApi = {
 
 export const presetApi = {
     list: () => fetchApi<PromptPresetListResponse>('/presets'),
-
-    get: (presetId: string) => fetchApi<{ preset: PromptPresetAssetV1 }>(`/presets/${encodeURIComponent(presetId)}`),
 
     clone: (presetId: string, data?: { overwriteExisting?: boolean }) =>
         fetchApi<{ presetId: string; prompts: Prompt[] }>(`/presets/${encodeURIComponent(presetId)}/clone`, {
@@ -909,9 +906,6 @@ export const skillApi = {
         const query = params?.category ? `?category=${encodeURIComponent(params.category)}` : ''
         return fetchApi<{ skills: Skill[] }>(`/skills${query}`)
     },
-
-    get: (id: string) =>
-        fetchApi<{ skill: Skill }>(`/skills/${encodeURIComponent(id)}`),
 
     create: (data: { name: string; category: SkillCategory }) =>
         fetchApi<{ skill: Skill }>('/skills', {
@@ -973,12 +967,12 @@ export interface BuiltinSkillPreset {
     entrySkillCategory: SkillCategory | string
 }
 
-export interface SkillPresetListResponse {
+interface SkillPresetListResponse {
     authoringEnabled: boolean
     presets: BuiltinSkillPreset[]
 }
 
-export interface SkillPresetPublishResult {
+interface SkillPresetPublishResult {
     presetId: string
     revision: number
     preset: SkillPresetAssetV1
@@ -986,8 +980,6 @@ export interface SkillPresetPublishResult {
 
 export const skillPresetApi = {
     list: () => fetchApi<SkillPresetListResponse>('/skills/presets'),
-
-    get: (presetId: string) => fetchApi<{ preset: SkillPresetAssetV1 }>(`/skills/presets/${encodeURIComponent(presetId)}`),
 
     clone: (presetId: string, data?: { overwriteExisting?: boolean }) =>
         fetchApi<{ presetId: string; skills: Skill[] }>(`/skills/presets/${encodeURIComponent(presetId)}/clone`, {
@@ -1028,12 +1020,12 @@ export interface BuiltinAgentPreset {
     exportedAt: string
 }
 
-export interface AgentPresetListResponse {
+interface AgentPresetListResponse {
     authoringEnabled: boolean
     presets: BuiltinAgentPreset[]
 }
 
-export interface AgentPresetPublishResult {
+interface AgentPresetPublishResult {
     presetId: string
     revision: number
     preset: AgentPresetAssetV1
@@ -1042,9 +1034,6 @@ export interface AgentPresetPublishResult {
 export const agentApi = {
     list: () =>
         fetchApi<{ agents: Agent[] }>('/agents'),
-
-    get: (id: string) =>
-        fetchApi<{ agent: Agent }>(`/agents/${encodeURIComponent(id)}`),
 
     create: (data: { name: string }) =>
         fetchApi<{ agent: Agent }>('/agents', {
@@ -1076,8 +1065,6 @@ export const agentApi = {
 
 export const agentPresetApi = {
     list: () => fetchApi<AgentPresetListResponse>('/agents/presets'),
-
-    get: (presetId: string) => fetchApi<{ preset: AgentPresetAssetV1 }>(`/agents/presets/${encodeURIComponent(presetId)}`),
 
     clone: (presetId: string, data?: { overwriteExisting?: boolean }) =>
         fetchApi<{ presetId: string; agents: Agent[] }>(`/agents/presets/${encodeURIComponent(presetId)}/clone`, {
@@ -1158,7 +1145,7 @@ export type AgentConnectionInput = {
     shownModelIds: string[]
 }
 
-export type ChatGptLoginAction =
+type ChatGptLoginAction =
     | { action: 'start'; method: ChatGptLoginMethod }
     | { action: 'code'; code: string }
     | { action: 'cancel' }
@@ -1176,8 +1163,6 @@ export interface AgentRateLimits {
         hasCredits?: boolean
         unlimited?: boolean
     } | null
-    limitName?: string | null
-    limitId?: string | null
     planType?: string | null
     primary?: AgentRateLimitWindow | null
     secondary?: AgentRateLimitWindow | null
@@ -1228,7 +1213,7 @@ export type AgentSessionCleanupResult = {
     deletedSessionIds: string[]
 }
 
-export type AgentSessionStatus = 'idle' | 'running' | 'error'
+type AgentSessionStatus = 'idle' | 'running' | 'error'
 export type AgentReasoningEffort = AgentThinkingLevel
 
 export type AgentSessionMessage = AgentWorkMetadata & {
@@ -1248,7 +1233,7 @@ export type AgentSessionMessage = AgentWorkMetadata & {
     createdAt: string
 }
 
-export type AgentTokenUsage = {
+type AgentTokenUsage = {
     inputTokens: number
     cachedInputTokens: number
     outputTokens: number
@@ -1618,7 +1603,7 @@ export const agentSessionApi = {
         postAgentSessionStream(id, 'compact', { stream: true }, options),
 }
 
-export type ContinuationDraft = {
+type ContinuationDraft = {
     panelId: string
     novelId: string
     chapterId: string
@@ -1669,9 +1654,6 @@ export const agentConnectionApi = {
             catalogs: Record<AgentBuiltinConnectionType, AgentCatalogModel[]>
             defaultModels: AgentDefaultModels
         }>('/agent/connections'),
-
-    getConnection: (id: string) =>
-        fetchApi<{ connection: AgentConnectionSummary; login: ChatGptLoginStatus | null }>(`/agent/connections/${encodeURIComponent(id)}`),
 
     createConnection: (data: AgentConnectionInput) =>
         fetchApi<{ connection: AgentConnectionSummary }>('/agent/connections', {

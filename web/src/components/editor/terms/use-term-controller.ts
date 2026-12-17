@@ -57,7 +57,7 @@ type TermState = {
     sortBy: TermEntrySortBy
 }
 
-export type TermEntryFilters = {
+type TermEntryFilters = {
     hasRelations: boolean
     hasNotes: boolean
     hasDescription: boolean
@@ -186,10 +186,9 @@ export function useTermController({
             id: c.id as TermCategoryId,
             label: c.label,
             icon: (c.icon ?? ({ type: 'lucide', name: 'shapes' } as const)) as CustomCategoryIcon,
-            isCustom: true as const,
         }))
 
-        return [...defaultCategories.map((c) => ({ ...c, isCustom: false as const })), ...custom]
+        return [...defaultCategories, ...custom]
     }, [defaultCategories, termState.customCategories])
 
     const categoryById = useMemo(() => {

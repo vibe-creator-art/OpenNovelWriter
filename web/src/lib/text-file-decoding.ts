@@ -4,9 +4,9 @@
  * every way that could fit and the reading that looks most like Chinese text wins.
  */
 
-export type TextFileEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'gb18030' | 'big5'
+type TextFileEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'gb18030' | 'big5'
 
-export interface DecodedTextFile {
+interface DecodedTextFile {
     text: string
     encoding: TextFileEncoding
 }

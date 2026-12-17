@@ -2,7 +2,7 @@
 // not a clone of what the official presets ship now is deleted. The client uses these rules to
 // list what would go; the server applies them again before it deletes anything.
 
-export const LIBRARY_KINDS = ['prompts', 'skills', 'agents'] as const
+const LIBRARY_KINDS = ['prompts', 'skills', 'agents'] as const
 export type LibraryKind = (typeof LIBRARY_KINDS)[number]
 
 export function isLibraryKind(value: unknown): value is LibraryKind {

@@ -21,7 +21,7 @@ import type { BashSpawnHook, ExtensionFactory } from '@earendil-works/pi-coding-
 
 import { BASH_REDIRECTIONS, UNKNOWN, scanBash, scanPowerShell, type ShellToken, type ShellWord } from '@/lib/server/agent/shell-words'
 
-export type WorkspaceScope = {
+type WorkspaceScope = {
     /** The session workspace, every tool's working directory. */
     workspace: string
     /** The novel's projection, which the links under novel/ point into. Read-only. */
@@ -85,7 +85,7 @@ export function resolveToolPath(raw: string, cwd: string) {
  * Where `target` really is, every link followed. A path that does not exist yet resolves through its
  * nearest existing folder; a dangling link resolves to where writing through it would create a file.
  */
-export function realTarget(target: string, linkHops = 0): string {
+function realTarget(target: string, linkHops = 0): string {
     try {
         return fs.realpathSync.native(target)
     } catch {

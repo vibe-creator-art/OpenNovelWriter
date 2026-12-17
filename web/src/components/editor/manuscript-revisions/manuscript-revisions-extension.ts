@@ -5,7 +5,6 @@
 
 import { Extension, createDocument, type Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode, Schema } from 'prosemirror-model'
-import type { EditorState } from 'prosemirror-state'
 import type { ManuscriptEdit } from '@/lib/api'
 import type { ManuscriptRevisionLabels } from './manuscript-revisions-decorations'
 import {
@@ -15,13 +14,13 @@ import {
     undoRevisionsTransaction,
     type ManuscriptRevisionsHandlers,
 } from './manuscript-revisions-plugin'
-import { pendingRevisionIds, type RevisionContent } from './manuscript-revisions-state'
+import { type RevisionContent } from './manuscript-revisions-state'
 
 export type { ManuscriptRevisionLabels } from './manuscript-revisions-decorations'
 export type { ManuscriptRevisionsHandlers, ManuscriptRevisionsMeta, ManuscriptRevisionsPluginState } from './manuscript-revisions-plugin'
 export { manuscriptRevisionsKey }
 
-export type ManuscriptRevisionsStorage = {
+type ManuscriptRevisionsStorage = {
     /** Read when a handler is due, so the component can swap them without rebuilding the editor. */
     handlers: ManuscriptRevisionsHandlers | null
 }
@@ -74,7 +73,7 @@ function parseBlocks(schema: Schema, html: string): ProseMirrorNode[] {
 }
 
 /** The edits as the plugin takes them, parsed with the editor's schema. Browser only: it parses HTML with the DOM. */
-export function parseManuscriptRevisions(schema: Schema, edits: ManuscriptEdit[]): RevisionContent[] {
+function parseManuscriptRevisions(schema: Schema, edits: ManuscriptEdit[]): RevisionContent[] {
     return edits.map((edit) => ({
         id: edit.id,
         after: parseBlocks(schema, edit.afterHtml),
@@ -97,15 +96,4 @@ export function undoManuscriptRevisions(editor: Editor, ids?: string[]): boolean
     if (!tr) return false
     editor.view.dispatch(tr)
     return true
-}
-
-/** Ids of the edits the document currently shows as pending. */
-export function pendingManuscriptRevisionIds(state: EditorState): string[] {
-    const plugin = manuscriptRevisionsKey.getState(state)
-    return plugin ? pendingRevisionIds(plugin.revisions) : []
-}
-
-/** Ids of listed edits the document does not hold, so nothing marks them in the editor. */
-export function unplacedManuscriptRevisionIds(state: EditorState): string[] {
-    return manuscriptRevisionsKey.getState(state)?.revisions.unplaced.map((edit) => edit.id) ?? []
 }

@@ -1,6 +1,6 @@
-export const RETRIEVAL_RRF_K = 60
-export const RETRIEVAL_BM25_K1 = 1.2
-export const RETRIEVAL_BM25_B = 0.75
+const RETRIEVAL_RRF_K = 60
+const RETRIEVAL_BM25_K1 = 1.2
+const RETRIEVAL_BM25_B = 0.75
 
 const CJK_RUN = /[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+/gu
 const LATIN_WORD = /[\p{L}\p{N}]+/gu

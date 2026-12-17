@@ -12,7 +12,7 @@ import { componentFrameGroups, componentGroupImage, connectedComponents } from '
 import { alphaBBox, alphaComposite, blank, clearTransparentRgb, crop, edgeAlphaCount, paste, pyRound, resizeLanczos } from './raster.mjs'
 
 /** Drop components (alpha > 16, 4-connected) under `minPixels`, keeping every component of the largest size. */
-export function removeSmallDetachedComponents(image, minPixels) {
+function removeSmallDetachedComponents(image, minPixels) {
     const { labels, components } = connectedComponents(image)
     const output = { width: image.width, height: image.height, data: Uint8Array.from(image.data) }
     if (components.length === 0) return output
@@ -104,7 +104,7 @@ export function normalizationScale(cells, target, geometry) {
 }
 
 /** Resize one pose crop once by `scale` and set it on the target anchor and baseline. */
-export async function normalizeCellToGeometry(cell, target, scale, geometry) {
+async function normalizeCellToGeometry(cell, target, scale, geometry) {
     const bbox = alphaBBox(cell)
     if (!bbox) return cell
     const source = cellGeometry(cell)
@@ -171,7 +171,7 @@ export function baseNeutralCell(atlas, geometry) {
 }
 
 /** An empty 11-row atlas holding rows 0-8 of `base`. */
-export function extendedCanvas(base, geometry) {
+function extendedCanvas(base, geometry) {
     const atlas = blank(geometry.atlasWidth, geometry.atlasHeight(EXTENDED_ROW_COUNT))
     alphaComposite(atlas, crop(base, 0, 0, geometry.atlasWidth, geometry.atlasHeight(STANDARD_ROW_COUNT)), 0, 0)
     return atlas

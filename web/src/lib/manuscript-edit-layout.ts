@@ -32,7 +32,7 @@ export type PlacedEdit<T> = {
     before: T[]
 }
 
-export type RebasedEdit<T> = PlacedEdit<T> & {
+type RebasedEdit<T> = PlacedEdit<T> & {
     /** Other edits a change ran across together with this one. They are part of it now. */
     absorbed: string[]
     /**
@@ -45,7 +45,7 @@ export type RebasedEdit<T> = PlacedEdit<T> & {
 }
 
 /** A run of blocks that differs between two versions: `prev[start, end)` became `next[nextStart, nextEnd)`. */
-export type BlockChange = { start: number; end: number; nextStart: number; nextEnd: number }
+type BlockChange = { start: number; end: number; nextStart: number; nextEnd: number }
 
 type Key<T> = (block: T) => string
 

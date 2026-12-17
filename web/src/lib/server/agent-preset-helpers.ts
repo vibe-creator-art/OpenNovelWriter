@@ -21,7 +21,7 @@ function normalizeNameKey(value: string) {
     return value.trim().toLowerCase()
 }
 
-export type BuiltOwnedAgentPreset = {
+type BuiltOwnedAgentPreset = {
     preset: AgentPresetAssetV1
     content: string
 }

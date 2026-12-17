@@ -3,17 +3,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { cn } from '@/lib/utils'
 import { findMentionsInText, getMentionDecoration, toMentionPhraseKey, type TermMentionMatcher } from '@/components/editor/terms/term-mentions-utils'
-import { htmlToMarkdown } from '@/lib/html-to-markdown'
 
 type TermMentionsHighlightTextareaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value'> & {
     value: string
     matcher?: TermMentionMatcher | null
     onTermMentionClick?: (termId: string, anchorEl: HTMLElement) => void
     containerClassName?: string
-    overlayClassName?: string
     textareaClassName?: string
-    autoResize?: boolean
-    pasteRichTextAsMarkdown?: boolean
 }
 
 function isPointWithinRect(rect: DOMRect, clientX: number, clientY: number) {
@@ -94,15 +90,11 @@ export function TermMentionsHighlightTextarea({
     matcher = null,
     onTermMentionClick,
     containerClassName,
-    overlayClassName,
     textareaClassName,
     className,
     value,
-    autoResize = true,
-    pasteRichTextAsMarkdown = false,
     onScroll,
     onChange,
-    onPaste,
     onPointerUp: onPointerUpProp,
     wrap = 'soft',
     ...props
@@ -132,15 +124,15 @@ export function TermMentionsHighlightTextarea({
     }, [])
 
     useLayoutEffect(() => {
-        if (autoResize) resizeTextarea()
+        resizeTextarea()
         syncOverlayTransform()
-    }, [value, autoResize, resizeTextarea, syncOverlayTransform])
+    }, [value, resizeTextarea, syncOverlayTransform])
 
     // Its width can change with the page (a sidebar opening, the window resized): the text wraps
     // anew, so the height is fitted again.
     useEffect(() => {
         const textarea = textareaRef.current
-        if (!autoResize || !textarea || typeof ResizeObserver === 'undefined') return
+        if (!textarea || typeof ResizeObserver === 'undefined') return
 
         let width = textarea.clientWidth
         const observer = new ResizeObserver(() => {
@@ -150,7 +142,7 @@ export function TermMentionsHighlightTextarea({
         })
         observer.observe(textarea)
         return () => observer.disconnect()
-    }, [autoResize, resizeTextarea])
+    }, [resizeTextarea])
 
     return (
         <div className={cn('relative w-full min-w-0', containerClassName)}>
@@ -159,7 +151,6 @@ export function TermMentionsHighlightTextarea({
                 className={cn(
                     'absolute inset-0 min-w-0 max-w-full overflow-hidden pointer-events-none whitespace-pre-wrap break-words [overflow-wrap:anywhere]',
                     className,
-                    overlayClassName,
                     'bg-transparent'
                 )}
             >
@@ -179,31 +170,6 @@ export function TermMentionsHighlightTextarea({
                 onScroll={(e) => {
                     syncOverlayTransform()
                     onScroll?.(e)
-                }}
-                onPaste={(event) => {
-                    onPaste?.(event)
-                    if (event.defaultPrevented) return
-                    if (!pasteRichTextAsMarkdown) return
-
-                    const html = event.clipboardData?.getData('text/html') ?? ''
-                    if (!html.trim()) return
-
-                    const markdown = htmlToMarkdown(html)
-                    if (!markdown) return
-
-                    const textarea = textareaRef.current
-                    if (!textarea) return
-
-                    event.preventDefault()
-
-                    const start = textarea.selectionStart ?? 0
-                    const end = textarea.selectionEnd ?? start
-                    textarea.focus()
-                    textarea.setRangeText(markdown, start, end, 'end')
-                    textarea.dispatchEvent(new Event('input', { bubbles: true }))
-
-                    if (autoResize) resizeTextarea()
-                    syncOverlayTransform()
                 }}
                 onPointerUp={(event) => {
                     onPointerUpProp?.(event)
@@ -232,7 +198,7 @@ export function TermMentionsHighlightTextarea({
                 }}
                 onChange={(e) => {
                     onChange?.(e)
-                    if (autoResize) resizeTextarea()
+                    resizeTextarea()
                 }}
                 className={cn(
                     'relative z-10 w-full min-w-0 max-w-full caret-foreground overflow-hidden whitespace-pre-wrap break-words [overflow-wrap:anywhere]',

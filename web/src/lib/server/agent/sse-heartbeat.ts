@@ -1,5 +1,5 @@
 /** How often an open Agent stream gets a comment line, so a proxy does not cut it as idle. */
-export const SSE_HEARTBEAT_MS = 15_000
+const SSE_HEARTBEAT_MS = 15_000
 
 const encoder = new TextEncoder()
 

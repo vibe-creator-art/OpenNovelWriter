@@ -7,7 +7,7 @@ import { getAgentSessionWorkspacePath } from '@/lib/server/agent-session-workspa
 import { deleteImage, saveImageBuffer } from '@/lib/server/storage'
 import { getTermStateEntries } from '@/lib/term-state'
 
-export type TermGalleryItem = { id: string; url: string }
+type TermGalleryItem = { id: string; url: string }
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const IMAGE_EXTENSIONS = new Set(['.jpeg', '.jpg', '.png', '.gif', '.webp'])

@@ -22,7 +22,7 @@ import {
     FloatingPanelFooterButton,
     FloatingPanelTitleInput,
 } from '@/components/editor/floating-panel'
-import type { TermCategoryView, TermEntry, TermEntryAiContextPolicy } from '@/components/editor/terms/types'
+import type { TermCategory, TermEntry, TermEntryAiContextPolicy } from '@/components/editor/terms/types'
 import type { TermEntryPanelTab } from '@/components/editor/terms/term-entry-events'
 import { TERM_ENTRY_COLOR_IDS, getTermEntryColorClasses, getTermEntryColorId } from '@/components/editor/terms/term-entry-colors'
 import { countWords, normalizeTagKey, normalizeTagList, parseTagsInput, renderIconSpec } from '@/components/editor/terms/utils'
@@ -58,8 +58,8 @@ type TermEntryPanelProps = {
     entry: TermEntry
     entries: TermEntry[]
     manuscriptChapters?: Chapter[]
-    category: TermCategoryView
-    categories: TermCategoryView[]
+    category: TermCategory
+    categories: TermCategory[]
     allTags: string[]
     initialTab?: TermEntryPanelTab
     onClose: () => void
@@ -288,7 +288,7 @@ export function TermEntryPanel({
     const manuscriptMentionDetails = useMemo(() => {
         if (activeTab !== 'mentions') return { totalCount: mentionCounts.totalCount, groups: [] }
         if (!manuscriptChapters?.length) return { totalCount: mentionCounts.totalCount, groups: [] }
-        return scanEntryManuscriptMentions(entry.title, entry.aliases, manuscriptChapters, { includeSnippets: true })
+        return scanEntryManuscriptMentions(entry.title, entry.aliases, manuscriptChapters)
     }, [activeTab, entry.title, entry.aliases, manuscriptChapters, mentionCounts.totalCount])
 
     const summaryMentionData = useMemo(() => {

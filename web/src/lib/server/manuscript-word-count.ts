@@ -23,7 +23,6 @@ export type DroppedAgentChange = { beforeHtml: string; afterHtml: string; start:
 const implementation = require('./manuscript-word-count.cjs') as {
     calculateManuscriptWordCount: (content: string) => number
     getLocalDateKey: (date?: Date) => string
-    getNovelTotalWordCount: (db: unknown, novelId: string) => Promise<number>
     recordNovelWritingDelta: (db: unknown, novelId: string, delta: number, dateKey?: string) => Promise<number>
     updateChapterContentWithStats: (
         prisma: PrismaClient,
@@ -35,6 +34,5 @@ const implementation = require('./manuscript-word-count.cjs') as {
 
 export const calculateManuscriptWordCount = implementation.calculateManuscriptWordCount
 export const getLocalDateKey = implementation.getLocalDateKey
-export const getNovelTotalWordCount = implementation.getNovelTotalWordCount
 export const recordNovelWritingDelta = implementation.recordNovelWritingDelta
 export const updateChapterContentWithStats = implementation.updateChapterContentWithStats

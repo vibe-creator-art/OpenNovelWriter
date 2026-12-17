@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 
-export type OptionColorPaletteItem = {
+type OptionColorPaletteItem = {
     id: string
     label: string
     hex: string
@@ -28,7 +28,7 @@ for (const item of OPTION_COLOR_PALETTE) {
     optionColorPaletteById.set(item.id, item)
 }
 
-export function getOptionColorPaletteItem(colorId: string | null | undefined) {
+function getOptionColorPaletteItem(colorId: string | null | undefined) {
     if (!colorId) return null
     return optionColorPaletteById.get(colorId) ?? null
 }

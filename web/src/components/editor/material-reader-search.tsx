@@ -204,7 +204,7 @@ export function useMaterialSearch({ materialId, initialTarget, enabled, from, on
     }
 }
 
-export type MaterialSearch = ReturnType<typeof useMaterialSearch>
+type MaterialSearch = ReturnType<typeof useMaterialSearch>
 
 interface MaterialSearchBarProps {
     search: MaterialSearch
