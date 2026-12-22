@@ -4,8 +4,8 @@ import { prisma } from '@/lib/db'
 import { calculateManuscriptWordCount, updateChapterContentWithStats } from '@/lib/server/manuscript-word-count'
 import { withChapterWriteLock } from '@/lib/server/chapter-write-lock'
 import {
-    removeNovelWorkspaceChapter,
     syncNovelWorkspaceChapter,
+    syncNovelWorkspaceChapterFiles,
     syncNovelWorkspaceDetailedOutlines,
     syncNovelWorkspaceOutline,
     syncNovelWorkspaceStoryState,
@@ -138,7 +138,7 @@ export function createManuscriptTools(context: OnwToolContext): OnwToolSpec[] {
                         items: {
                             type: 'object',
                             properties: {
-                                chapterId: { type: 'string', description: 'The chapter id (from a `<!-- chapter_id: ... -->` comment).' },
+                                chapterId: { type: 'string', description: 'The chapter id from novel/chapters.md.' },
                                 summary: { type: 'string', description: 'The new chapter summary as a literal string. Use an empty string to clear it. Omit this when using `source`.' },
                                 source: LLM_REPLY_SOURCE_SCHEMA,
                             },
@@ -211,18 +211,19 @@ export function createManuscriptTools(context: OnwToolContext): OnwToolSpec[] {
         {
             name: 'edit_chapter_content',
             description: [
-                'Edit the prose body (Content/正文) of one chapter with search/replace hunks; not for summaries, titles or workspace files. Read the chapter in novel/chapters/<chapter_id>.md first.',
+                'Edit the prose body (Content/正文) of one chapter with search/replace hunks; not for summaries, titles or workspace files. Read the chapter in novel/chapters/<chapter_id>.md first; to append, what get_writing_context shows is enough.',
                 '- Each hunk replaces `old_text` with `new_text`. Copy `old_text` exactly from the chapter\'s Content section, punctuation and **bold** / *italic* markers included, and make it unique within the chapter by adding context. An empty `old_text` appends to the end of the chapter, which is also how to write into an empty chapter. An empty `new_text` deletes the match. Separate paragraphs with a blank line; **bold** and *italic* are the only formatting.',
                 '- A line `* * *` in the chapter is a section break: a divider between two parts of the chapter, which counts no words. To add one, put `* * *` on a line of its own, with a blank line before and after it; to remove one, include it in `old_text` and leave it out of `new_text`.',
                 '- Put every change to a chapter into one call. Keep each hunk small and unrelated changes in separate hunks, so `old_text` stays unique and one failure does not take the others with it. Hunks apply in order: a later `old_text` must match the text as the earlier hunks left it.',
                 '- To insert a long model-written passage (such as a continuation), use an empty `old_text` plus `source`, so the prose comes straight from the run_llm artifact instead of being retyped.',
-                '- A success is already saved and shown to the author as pending changes they accept or reject; you cannot confirm for them. The result gives `regions` (each place this call changed, with characters removed and added), `chapterWordCount` (the chapter\'s length now) and `failed`. Do not re-read the file to verify, and do not quote the new prose back in your reply. When `failed` is not empty the other hunks are saved: fix and resend only the failed ones, because resending an append that worked writes it twice.',
+                '- A success is already saved and shown to the author as pending changes they accept or reject; you cannot confirm for them. The result gives `regions` (each place this call changed, with characters removed and added), `chapterWordCount` (the chapter\'s length now), `wordCountChange` (what this call added or took away) and `failed`. Do not re-read the file to verify, and do not quote the new prose back in your reply. When `failed` is not empty the other hunks are saved: fix and resend only the failed ones, because resending an append that worked writes it twice.',
+                '- When the author asks for a length, write the prose straight into this call and read `wordCountChange`; only when it is far off, add or cut with another call. Do not count words with a script and do not write a draft to a file first.',
             ].join('\n'),
             direct: true,
             parameters: {
                 type: 'object',
                 properties: {
-                    chapterId: { type: 'string', description: 'The chapter id from novel/chapters.md or the chapter file (<!-- chapter_id: ... -->).' },
+                    chapterId: { type: 'string', description: 'The chapter id from novel/chapters.md; the chapter\'s file is named by it.' },
                     edits: {
                         type: 'array',
                         minItems: 1,
@@ -281,7 +282,7 @@ export function createManuscriptTools(context: OnwToolContext): OnwToolSpec[] {
         },
         {
             name: 'create_chapter',
-            description: 'Add a new chapter to a given act of an OpenNovelWriter novel and return its chapter id. Pass `actNumber` (the 1-based act the chapter belongs to; the act must already exist — create it with create_act first); by default the new chapter goes after the last chapter of that act. Pass `afterChapterId` (a `<!-- chapter_id: ... -->` from novel/chapters.md) to insert it right after that chapter, or `position: "start"` to put it first in the act; the chapters after it in the act shift down by one. The new chapter starts empty; write its prose with edit_chapter_content afterwards. Optionally set `title`; when omitted it gets the positional default title ("章 N" / "Chapter N", matching manual chapter creation), and the placeholder titles of the chapters it pushed down are renumbered to stay in order. Returns the new chapterId.',
+            description: 'Add a new chapter to a given act of an OpenNovelWriter novel and return its chapter id. Pass `actNumber` (the 1-based act the chapter belongs to; the act must already exist — create it with create_act first); by default the new chapter goes after the last chapter of that act. Pass `afterChapterId` (a chapter id from novel/chapters.md) to insert it right after that chapter, or `position: "start"` to put it first in the act; the chapters after it in the act shift down by one. The new chapter starts empty; write its prose with edit_chapter_content afterwards. Optionally set `title`; when omitted it gets the positional default title ("第 N 章" / "Chapter N", matching manual chapter creation), and the placeholder titles of the chapters it pushed down are renumbered to stay in order. Returns the new chapterId.',
             keywords: '新建章节、新增章、插入章节、添加一章',
             parameters: {
                 type: 'object',
@@ -337,7 +338,7 @@ export function createManuscriptTools(context: OnwToolContext): OnwToolSpec[] {
             parameters: {
                 type: 'object',
                 properties: {
-                    chapterId: { type: 'string', description: 'The chapter id to delete (from a `<!-- chapter_id: ... -->` comment). The chapter must be empty.' },
+                    chapterId: { type: 'string', description: 'The id of the chapter to delete, from novel/chapters.md. The chapter must be empty.' },
                 },
                 required: ['chapterId'],
                 additionalProperties: false,
@@ -361,7 +362,7 @@ export function createManuscriptTools(context: OnwToolContext): OnwToolSpec[] {
                     await deactivateStoryEpisodesForChapter(tx, chapterId)
                     await tx.chapter.delete({ where: { id: chapterId } })
                 })
-                await removeNovelWorkspaceChapter(ownerId, novelId, chapterId)
+                await syncNovelWorkspaceChapterFiles(ownerId, novelId)
                 // Renumber the placeholder "第 N 章" titles the deletion shifted, like the app's manual delete.
                 const changedIds = await syncDefaultChapterTitles(novelId, novel.language)
                 await Promise.all([
@@ -474,6 +475,7 @@ async function editChapterContent(context: OnwToolContext, args: ToolArgs) {
             chapterId,
             regions: ownRegions.map((region) => ({ removedChars: region.beforeText.length, addedChars: region.afterText.length })),
             chapterWordCount: saved.chapter.wordCount,
+            wordCountChange: saved.delta,
             failed,
             note: 'Saved. The author sees these as pending changes to accept or reject.',
         }, {

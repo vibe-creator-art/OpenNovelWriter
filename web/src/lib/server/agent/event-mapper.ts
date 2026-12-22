@@ -346,8 +346,8 @@ function toTokenUsage(input: number, cacheRead: number, cacheWrite: number, outp
 /** Tool title: name plus its key argument, e.g. `bash: ls -la`, `read: novel/terms/林月.md`. */
 function toolTitle(toolName: string, args: unknown) {
     const record = args && typeof args === 'object' ? args as Record<string, unknown> : {}
-    const key = ['command', 'path', 'pattern', 'query', 'url', 'name']
-        .map((field) => record[field])
+    const names = Array.isArray(record.names) ? record.names.filter((name) => typeof name === 'string').join('、') : undefined
+    const key = [...['command', 'path', 'pattern', 'query', 'url', 'name', 'focus'].map((field) => record[field]), names]
         .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
     if (!key) return toolName
     const firstLine = key.trim().split('\n')[0] ?? ''

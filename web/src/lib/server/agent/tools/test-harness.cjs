@@ -14,7 +14,18 @@ const src = path.resolve(__dirname, '../../../..')
 const jiti = createJiti(__filename, { alias: { '@': src } })
 
 /** Pure modules the tools may use as they are. */
-const DEFAULT_REAL = ['@/lib/agent-tools', '@/lib/server/llm-conversation', '@/lib/continuation-inputs', '@/lib/prompt-inputs', '@/lib/model-refs', '@/lib/model-purposes', '@/lib/server/chapter-write-lock', '@/lib/story-state-model']
+const DEFAULT_REAL = ['@/lib/agent-tools', '@/lib/server/llm-conversation', '@/lib/server/chapter-excerpt', '@/lib/short-id.cjs', '@/lib/continuation-inputs', '@/lib/prompt-inputs', '@/lib/model-refs', '@/lib/model-purposes', '@/lib/server/chapter-write-lock', '@/lib/story-state-model', '@/lib/server/story-state-coverage', '@/lib/server/novel-workspace-projection.cjs']
+
+const SHORT_ID_SOURCE = '@/lib/server/novel-short-ids'
+
+/** In place of tools/ids.ts: tools are tested with the full ids they work with. ids.test.cjs covers the conversion. */
+const FULL_IDS_ONLY = {
+    resolveIdArguments: async (_novelId, args) => args,
+    resolveIdItems: async (_novelId, items) => items.map((item) => ({ item })),
+    loadShortIds: async () => new Map(),
+    createIdShortener: () => ({ text: async (text) => text, json: async (payload) => JSON.stringify(payload) }),
+    lengthWithShortIds: (payload) => (typeof payload === 'string' ? payload : JSON.stringify(payload)).length,
+}
 
 function stubModule(name) {
     return new Proxy({}, {
@@ -30,6 +41,8 @@ function stubModule(name) {
 
 function createLoader({ mocks = {}, real = [] } = {}) {
     const realModules = new Set([...DEFAULT_REAL, ...real])
+    const convertsIds = realModules.has(SHORT_ID_SOURCE) || Object.hasOwn(mocks, SHORT_ID_SOURCE)
+    const idsModule = path.join(__dirname, 'ids.ts')
     const cache = new Map()
 
     function load(file) {
@@ -45,9 +58,11 @@ function createLoader({ mocks = {}, real = [] } = {}) {
             if (Object.hasOwn(mocks, name)) return mocks[name]
             // Pi's package is ESM-only (no require entry); tools reach it only through mocks.
             if (name === '@earendil-works/pi-coding-agent') return stubModule(name)
+            if (!convertsIds && name === '@/lib/server/agent/tools/ids') return FULL_IDS_ONLY
             if (name.startsWith('@/')) return realModules.has(name) ? jiti(name) : stubModule(name)
             if (name.startsWith('.')) {
                 const base = path.resolve(path.dirname(file), name)
+                if (!convertsIds && `${base}.ts` === idsModule) return FULL_IDS_ONLY
                 for (const candidate of [`${base}.ts`, path.join(base, 'index.ts')]) {
                     if (fs.existsSync(candidate)) return load(candidate)
                 }

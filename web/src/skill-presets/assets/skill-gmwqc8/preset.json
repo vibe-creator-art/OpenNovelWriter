@@ -5,7 +5,7 @@
     "presetId": "skill-gmwqc8",
     "name": "预设-使用提示词进行章节续写",
     "description": "在普通 Agent 聊天中，使用已有续写提示词生成章节正文。适用于续写较长段落，或将细纲中的剧情展开成正文。",
-    "revision": 2.4,
+    "revision": 2.5,
     "enabled": true,
     "exportedAt": "2026-12-13T12:00:00.000Z"
   },

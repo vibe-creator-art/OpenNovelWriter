@@ -3,7 +3,7 @@ import { prisma } from '@/lib/db'
 import { getCurrentUser } from '@/lib/auth'
 import { countMarkdownWords } from '@/lib/markdown/plain-text'
 import { recordRevisionHistory, safeParseRevisionHistoryJson } from '@/lib/revision-history'
-import { removeNovelWorkspaceSnippet, syncNovelWorkspaceSnippet } from '@/lib/server/novel-workspace'
+import { syncNovelWorkspaceSnippet, syncNovelWorkspaceSnippets } from '@/lib/server/novel-workspace'
 
 interface RouteParams {
     params: Promise<{ id: string }>
@@ -133,7 +133,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
         }
 
         await prisma.snippet.delete({ where: { id } })
-        await removeNovelWorkspaceSnippet(user.userId, existing.novelId, existing.id)
+        await syncNovelWorkspaceSnippets(user.userId, existing.novelId)
 
         return NextResponse.json({ message: 'Snippet deleted successfully' })
     } catch (error) {

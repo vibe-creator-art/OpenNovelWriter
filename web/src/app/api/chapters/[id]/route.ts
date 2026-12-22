@@ -5,9 +5,9 @@ import { serializeChapter } from '@/lib/chapters'
 import { normalizeLabelIds } from '@/lib/labels'
 import { normalizeTermIds } from '@/lib/term-ids'
 import {
-    removeNovelWorkspaceChapter,
     syncNovelWorkspaceChapter,
     syncNovelWorkspaceOutline,
+    syncNovelWorkspaceChapterFiles,
     syncNovelWorkspaceDetailedOutlines,
     syncNovelWorkspaceStoryState,
 } from '@/lib/server/novel-workspace'
@@ -146,7 +146,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
         })
         await Promise.all([
             syncNovelWorkspaceOutline(user.userId, existing.novelId),
-            removeNovelWorkspaceChapter(user.userId, existing.novelId, existing.id),
+            syncNovelWorkspaceChapterFiles(user.userId, existing.novelId),
             syncNovelWorkspaceDetailedOutlines(user.userId, existing.novelId),
             syncNovelWorkspaceStoryState(user.userId, existing.novelId),
         ])

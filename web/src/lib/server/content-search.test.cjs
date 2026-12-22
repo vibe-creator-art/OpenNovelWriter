@@ -49,10 +49,11 @@ function fixture(t) {
         fs.writeFileSync(filePath, text)
     }
     write('outline.md', buildNovelWorkspaceOutlineMarkdown(novel))
-    for (const chapter of novel.chapters) write(`chapters/${chapter.id}.md`, buildNovelWorkspaceChapterMarkdown({ ...chapter, language: novel.language }))
-    write('DetailedOutline/acts/2.md', buildNovelWorkspaceDetailedOutlineMarkdown({ language: novel.language, kind: 'act', outlineId: 'outline-act', actNumber: 2, title: '重逢之路', content: '卷纲' }))
-    write('DetailedOutline/chapters/chapter-a.md', buildNovelWorkspaceDetailedOutlineMarkdown({ language: novel.language, kind: 'chapter', outlineId: 'outline-chapter', chapterId: 'chapter-a', chapterNumber: 1, title: '重逢', content: '章纲' }))
-    write('snippets/snippet.md', buildNovelWorkspaceSnippetMarkdown({ language: novel.language, snippet: novel.snippets[0] }))
+    // Files are named by short ids: chapter-a is pter-a.
+    for (const chapter of novel.chapters) write(`chapters/${chapter.id.slice(-6)}.md`, buildNovelWorkspaceChapterMarkdown({ ...chapter, language: novel.language }))
+    write('DetailedOutline/acts/2.md', buildNovelWorkspaceDetailedOutlineMarkdown({ language: novel.language, kind: 'act', actNumber: 2, title: '重逢之路', content: '卷纲' }))
+    write('DetailedOutline/chapters/pter-a.md', buildNovelWorkspaceDetailedOutlineMarkdown({ language: novel.language, kind: 'chapter', chapterId: 'chapter-a', chapterNumber: 1, title: '重逢', content: '章纲' }))
+    write('snippets/nippet.md', buildNovelWorkspaceSnippetMarkdown({ language: novel.language, snippet: novel.snippets[0] }))
     for (const item of buildTermProjectionSnapshots({ language: novel.language, state: { entries: terms } })) write(`terms/${item.fileName}`, item.markdown)
     const search = (args = {}, novelId = novel.id) => searchContent({ prisma, ownerId: 'owner', novelId, workspaceRoot }, { query: '重逢', ...args })
     return { directory, workspaceRoot, novelPath, sessionPath, novel, prisma, queries, search, write }
@@ -77,10 +78,10 @@ test('search returns what the item is, where it sits, the target to pass on and 
     // A chapter's context says where it sits; its own id and title are in target and title.
     assert.deepEqual(find('chapter', 'chapter-b'), {
         kind: 'chapter', title: '重逢', context: { actNumber: 2, actTitle: '重逢之路', chapterNumber: 2 },
-        target: { kind: 'chapter', chapterId: 'chapter-b' }, relativePath: 'novel/chapters/chapter-b.md',
+        target: { kind: 'chapter', chapterId: 'chapter-b' }, relativePath: 'novel/chapters/pter-b.md',
     })
     assert.deepEqual(find('chapter_outline', 'chapter-a').context, { actNumber: 2, actTitle: '重逢之路', chapterNumber: 1 })
-    assert.equal(find('chapter_outline', 'chapter-a').relativePath, 'novel/DetailedOutline/chapters/chapter-a.md')
+    assert.equal(find('chapter_outline', 'chapter-a').relativePath, 'novel/DetailedOutline/chapters/pter-a.md')
     // An outline record whose file was never written is still found.
     assert.equal(find('chapter_outline', 'chapter-b').relativePath, null)
     assert.equal(find('label').relativePath, null)
@@ -142,18 +143,18 @@ test('ownership, invalid inputs and unavailable files do not become false existe
     for (const field of ['content', 'summary']) assert.equal(Object.hasOwn(f.queries[0].select.chapters.select, field), false)
 })
 
-test('the search_content tool is direct, read-only and searches the session\'s novel only', async (t) => {
+test('the search_content tool is loaded on demand, read-only and searches the session\'s novel only', async (t) => {
     const f = fixture(t)
     const workspace = createSessionWorkspace(t)
     const load = createLoader({ mocks: {
         '@/lib/db': { prisma: f.prisma },
-        '@/lib/server/hybrid-retrieval': { CHAPTER_EXCERPT_CHARACTERS: 600 },
+        '@/lib/server/hybrid-retrieval': {},
         '@/lib/server/novel-workspace': { getNovelWorkspacesRoot: () => path.dirname(f.workspaceRoot) },
     } })
     const retrieval = load('lib/server/agent/tools/retrieval.ts')
     const tools = createToolRunner(load, workspace.context, retrieval.createRetrievalTools)
     const tool = tools.tool('search_content')
-    assert.equal(tool.exposure, 'direct')
+    assert.equal(tool.exposure, 'deferred')
     assert.equal(tool.annotations.readOnlyHint, true)
     assert.equal(tool.executionMode, 'parallel')
     const payload = await tools.call('search_content', { query: '重逢', kinds: ['term'], match: 'exact' })

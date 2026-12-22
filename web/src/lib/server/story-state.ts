@@ -3,7 +3,8 @@ import { createRequire } from 'node:module'
 
 import type { Prisma, PrismaClient } from '@/generated/prisma/client'
 import { syncNovelStoryRetrievalIndexes } from '@/lib/server/story-retrieval-index'
-import { slimStoryFact, storyFactSourcing } from '@/lib/server/story-shapes'
+import { storyFactSourcing } from '@/lib/server/story-shapes'
+import { storyStateCoverage, type StoryStateCoverage } from '@/lib/server/story-state-coverage'
 import {
     MAX_STORY_OBJECT_VALUE_LENGTH,
     STORED_STORY_FACT_CATEGORIES,
@@ -27,8 +28,8 @@ import { getTermStateEntries } from '@/lib/term-state'
 
 // The server side of Story State. Every exported write takes the owner and the novel, checks that the novel is
 // the owner's, and brings the search index in line afterwards. Reads for the editor views and the Agent's
-// workspace go through getStoryStateSnapshot; the Agent's queries through queryStoryFacts and
-// getStoryStatePending.
+// workspace go through getStoryStateSnapshot; the Agent's queries through findStoryEntities, listStoryEntities,
+// queryStoryFacts, getStoryStateCoverage, getStoryStateBeforeChapter and getStoryStatePending.
 
 export type StoryEpisodeSyncStatus = 'fresh' | 'outdated' | 'source_empty' | 'inactive'
 
@@ -171,22 +172,31 @@ async function requireNovelMoment(db: StoryDatabase, novelId: string, momentId: 
     return moment
 }
 
-/** storyOrder of each of these moments; any that is not in the novel is an error. */
-async function momentOrders(db: StoryDatabase, novelId: string, momentIds: Iterable<string | null | undefined>) {
-    const ids = [...new Set([...momentIds].filter((id): id is string => Boolean(id)))]
-    if (ids.length === 0) return new Map<string, number>()
+/** storyOrder of each of these moments that is in the novel. */
+async function loadMomentOrders(db: StoryDatabase, novelId: string, momentIds: string[]) {
+    if (momentIds.length === 0) return new Map<string, number>()
     const moments = await db.storyMoment.findMany({
-        where: { novelId, id: { in: ids } },
+        where: { novelId, id: { in: momentIds } },
         select: { id: true, storyOrder: true },
     })
-    const orders = new Map(moments.map((moment) => [moment.id, moment.storyOrder]))
+    return new Map(moments.map((moment) => [moment.id, moment.storyOrder]))
+}
+
+function distinctIds(ids: Iterable<string | null | undefined>) {
+    return [...new Set([...ids].filter((id): id is string => Boolean(id)))]
+}
+
+/** storyOrder of each of these moments; any that is not in the novel is an error. */
+async function momentOrders(db: StoryDatabase, novelId: string, momentIds: Iterable<string | null | undefined>) {
+    const ids = distinctIds(momentIds)
+    const orders = await loadMomentOrders(db, novelId, ids)
     const missing = ids.filter((id) => !orders.has(id))
     if (missing.length > 0) throw new Error(`Story moment ${missing.join(', ')} was not found in this novel.`)
     return orders
 }
 
 async function requireNovelEntities(db: StoryDatabase, novelId: string, entityIds: Iterable<string | null | undefined>) {
-    const ids = [...new Set([...entityIds].filter((id): id is string => Boolean(id)))]
+    const ids = distinctIds(entityIds)
     if (ids.length === 0) return
     const found = await db.storyEntity.findMany({ where: { novelId, id: { in: ids } }, select: { id: true } })
     const known = new Set(found.map((entity) => entity.id))
@@ -423,30 +433,31 @@ type StoryEntityRef = { id: string; name: string; kind: string }
 
 const entityWithAliases = { aliases: { orderBy: { createdAt: 'asc' } } } as const
 
-/** Entities whose name or one of whose aliases is exactly this normalized name. */
-async function findEntitiesByName(db: StoryDatabase, novelId: string, normalizedName: string) {
+/** An entity names are matched against. One that a write is about to create has no id ('') until it is written. */
+type KnownStoryEntity = StoryEntityRef & { normalizedName: string; aliases: Array<{ alias: string; normalizedAlias: string }> }
+
+async function loadKnownEntities(db: StoryDatabase, novelId: string): Promise<KnownStoryEntity[]> {
     return db.storyEntity.findMany({
-        where: {
-            novelId,
-            OR: [{ normalizedName }, { aliases: { some: { normalizedAlias: normalizedName } } }],
-        },
-        select: { id: true, name: true, kind: true },
+        where: { novelId },
+        select: { id: true, name: true, kind: true, normalizedName: true, aliases: { select: { alias: true, normalizedAlias: true }, orderBy: { createdAt: 'asc' } } },
         orderBy: { createdAt: 'asc' },
     })
 }
 
+function namesOf(entity: KnownStoryEntity) {
+    return [entity.normalizedName, ...entity.aliases.map((alias) => alias.normalizedAlias)]
+}
+
+/** Entities whose name or one of whose aliases is exactly this normalized name. */
+function entitiesNamed(known: KnownStoryEntity[], normalizedName: string) {
+    return known.filter((entity) => namesOf(entity).includes(normalizedName))
+}
+
 /** Up to five entities whose name or alias contains the text, or is contained in it. */
-async function nearStoryEntities(db: StoryDatabase, novelId: string, normalizedName: string) {
-    const entities = await db.storyEntity.findMany({
-        where: { novelId },
-        select: { id: true, name: true, kind: true, normalizedName: true, aliases: { select: { normalizedAlias: true } } },
-        orderBy: { createdAt: 'asc' },
-    })
-    return entities
-        .filter((entity) => [entity.normalizedName, ...entity.aliases.map((alias) => alias.normalizedAlias)]
-            .some((key) => key.includes(normalizedName) || normalizedName.includes(key)))
+function entitiesNamedLike(known: KnownStoryEntity[], normalizedName: string) {
+    return known
+        .filter((entity) => entity.id && namesOf(entity).some((key) => key.includes(normalizedName) || normalizedName.includes(key)))
         .slice(0, 5)
-        .map(({ id, name, kind }) => ({ id, name, kind }))
 }
 
 function listEntities(entities: StoryEntityRef[]) {
@@ -454,41 +465,46 @@ function listEntities(entities: StoryEntityRef[]) {
 }
 
 /**
- * The entity a name in a fact stands for: the one entity whose name or alias it is; a new one when none is and
- * a kind came with the name; otherwise an error that names the candidates. Runs inside the write's transaction,
- * so an error leaves no entity behind. New entities are added to `created`.
+ * The entity a name in a fact stands for: the one entity whose name or alias it is; one still to be created
+ * (saveEntity) when none is and a kind came with the name; otherwise an error that names the candidates.
+ * Writes nothing. The caller adds an entity still to be created to `known`, so the next use of the name finds it.
  */
-async function resolveStoryEntity(
-    tx: Prisma.TransactionClient,
-    novelId: string,
+function matchStoryEntity(
+    known: KnownStoryEntity[],
     target: { name: string; kind?: StoryEntityKind; field: string; idField: string; kindField: string },
-    created: StoryEntityRef[],
-) {
+): KnownStoryEntity {
     const name = requiredText(target.name, target.field)
     const normalizedName = searchableName(name, target.field)
-    const matches = await findEntitiesByName(tx, novelId, normalizedName)
-    if (matches.length === 1) return matches[0].id
+    const matches = entitiesNamed(known, normalizedName)
+    if (matches.length === 1) return matches[0]
     if (matches.length > 1) {
         throw new Error(`${target.field} "${name}" names ${matches.length} entities: ${listEntities(matches)}. Pass ${target.idField} with one of these ids.`)
     }
-    if (target.kind) {
-        const entity = await tx.storyEntity.create({
-            data: { novelId, name, normalizedName, kind: requireEntityKind(target.kind, target.kindField) },
-            select: { id: true, name: true, kind: true },
-        })
-        created.push(entity)
-        return entity.id
-    }
-    const near = await nearStoryEntities(tx, novelId, normalizedName)
+    if (target.kind) return { id: '', name, normalizedName, kind: requireEntityKind(target.kind, target.kindField), aliases: [] }
+    const near = entitiesNamedLike(known, normalizedName)
     throw new Error(near.length > 0
         ? `${target.field}: no entity is named "${name}". Pass ${target.idField} for one of these: ${listEntities(near)}; or pass ${target.kindField} to create "${name}".`
         : `${target.field}: no entity is named "${name}" or anything like it. Pass ${target.kindField} to create it.`)
+}
+
+/** The entity's id, after creating it when matchStoryEntity said it is still to be created. New ones are added to `created`. */
+async function saveEntity(tx: Prisma.TransactionClient, novelId: string, entity: KnownStoryEntity, created: StoryEntityRef[]) {
+    if (!entity.id) {
+        const saved = await tx.storyEntity.create({
+            data: { novelId, name: entity.name, normalizedName: entity.normalizedName, kind: entity.kind },
+            select: { id: true, name: true, kind: true },
+        })
+        entity.id = saved.id
+        created.push(saved)
+    }
+    return entity.id
 }
 
 /**
  * Updates the entity `entityId` names, changing only what is passed. Without `entityId`, `name` finds the
  * entity whose name or alias it is (and is not changed on it); with no such entity, `kind` creates one.
  * `aliases.remove` takes alias texts, matched the way names are; removing one that is not there is no error.
+ * `created` says whether the entity is new.
  */
 export async function upsertStoryEntity(
     prisma: PrismaClient,
@@ -519,8 +535,9 @@ export async function upsertStoryEntity(
         ...(input.termId !== undefined ? { termId: input.termId || null } : {}),
     }
 
-    const entity = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
         let entityId = input.entityId || null
+        let created = false
         if (entityId) {
             const found = await tx.storyEntity.findFirst({ where: { id: entityId, novelId: input.novelId }, select: { id: true } })
             if (!found) throw new Error('Story entity not found.')
@@ -531,7 +548,7 @@ export async function upsertStoryEntity(
             if (Object.keys(changes).length > 0) await tx.storyEntity.update({ where: { id: entityId }, data: changes })
         } else {
             if (name === undefined || normalizedName === undefined) throw new Error('Pass entityId, or name to find or create the entity.')
-            const matches = await findEntitiesByName(tx, input.novelId, normalizedName)
+            const matches = entitiesNamed(await loadKnownEntities(tx, input.novelId), normalizedName)
             if (matches.length > 1) {
                 throw new Error(`"${name}" names ${matches.length} entities: ${listEntities(matches)}. Pass entityId with one of these ids.`)
             }
@@ -545,6 +562,7 @@ export async function upsertStoryEntity(
                     select: { id: true },
                 })
                 entityId = createdEntity.id
+                created = true
             }
         }
 
@@ -561,10 +579,10 @@ export async function upsertStoryEntity(
                 update: { alias: alias.alias },
             })
         }
-        return tx.storyEntity.findUniqueOrThrow({ where: { id: entityId }, include: entityWithAliases })
+        return { entity: await tx.storyEntity.findUniqueOrThrow({ where: { id: entityId }, include: entityWithAliases }), created }
     })
     await syncNovelStoryRetrievalIndexes(prisma, input.novelId)
-    return entity
+    return result
 }
 
 function storyFactIdentity(fact: {
@@ -900,20 +918,26 @@ async function writeEpisodeFacts(
     const createdFactIds: string[] = []
     const createdEntities: StoryEntityRef[] = []
     const attached = new Set<string>()
+    const known = plan.planned.some((fact) => fact.kind === 'new') ? await loadKnownEntities(tx, novelId) : []
+    const entityIdOf = async (
+        named: { entityId: string } | { name: string; kind?: StoryEntityKind },
+        fields: { field: string; idField: string; kindField: string },
+    ) => {
+        if ('entityId' in named) return named.entityId
+        const entity = matchStoryEntity(known, { ...named, ...fields })
+        if (!entity.id) known.push(entity)
+        return saveEntity(tx, novelId, entity, createdEntities)
+    }
     for (const fact of plan.planned) {
         let factId: string
         if (fact.kind === 'existing') {
             factId = fact.factId
         } else {
             const field = `facts[${fact.index}]`
-            const subjectEntityId = 'entityId' in fact.subject
-                ? fact.subject.entityId
-                : await resolveStoryEntity(tx, novelId, { ...fact.subject, field: `${field}.subject`, idField: 'subjectEntityId', kindField: 'subjectKind' }, createdEntities)
-            const objectEntityId = !fact.object
-                ? null
-                : 'entityId' in fact.object
-                    ? fact.object.entityId
-                    : await resolveStoryEntity(tx, novelId, { ...fact.object, field: `${field}.object`, idField: 'objectEntityId', kindField: 'objectKind' }, createdEntities)
+            const subjectEntityId = await entityIdOf(fact.subject, { field: `${field}.subject`, idField: 'subjectEntityId', kindField: 'subjectKind' })
+            const objectEntityId = fact.object
+                ? await entityIdOf(fact.object, { field: `${field}.object`, idField: 'objectEntityId', kindField: 'objectKind' })
+                : null
             const saved = await createOrReuseFact(tx, novelId, {
                 subjectEntityId,
                 category: fact.category,
@@ -1194,10 +1218,100 @@ function annotateStoryFact(fact: StoryFactRow): QueriedStoryFact {
     return { ...fact, evidence, sourced, stale }
 }
 
+type FactToEdit = { id: string; category: string; validFromMomentId: string | null; validToMomentId: string | null }
+
+/** What the edits of one call are checked against, read once before anything is written. */
+type EditableLedger = {
+    facts: Map<string, FactToEdit>
+    orders: Map<string, number>
+    entities: KnownStoryEntity[]
+    /** Facts an earlier edit of the call changes. */
+    edited: Set<string>
+}
+
+/** One edit as it will be written. The entities are the ones its names stand for, perhaps still to be created. */
+type PlannedFactEdit = {
+    factId: string
+    data: Prisma.StoryFactUncheckedUpdateInput
+    subject: KnownStoryEntity | null
+    object: KnownStoryEntity | null
+}
+
 /**
- * Corrects facts, all or nothing: at most MAX_STORY_FACT_BATCH, each once. Setting category EVENT clears the
- * end (an event has none); writing the end in any way clears which source had ended it. Returns the edited
- * facts as the Agent sees them and the entities that names created.
+ * Checks one edit and says what it changes. Throws what is wrong with it, without its place in the call. Adds to
+ * `ledger` only when the edit is fine, so a refused one leaves no trace: not on the facts, not among the entities.
+ */
+function planFactEdit(edit: StoryFactEdit, ledger: EditableLedger): PlannedFactEdit {
+    const fact = ledger.facts.get(edit.factId)
+    if (!fact) throw new Error(`factId: story fact ${edit.factId} was not found in this novel.`)
+    if (ledger.edited.has(fact.id)) throw new Error('factId: an earlier edit of this call already changes this fact. Put all its changes in one edit.')
+    for (const field of ['subjectEntityId', 'objectEntityId'] as const) {
+        const entityId = edit[field]
+        if (entityId && !ledger.entities.some((entity) => entity.id === entityId)) {
+            throw new Error(`${field}: story entity ${entityId} was not found in this novel.`)
+        }
+    }
+    for (const field of ['validFromMomentId', 'validToMomentId'] as const) {
+        const momentId = edit[field]
+        if (momentId && !ledger.orders.has(momentId)) throw new Error(`${field}: story moment ${momentId} was not found in this novel.`)
+    }
+
+    const data: Prisma.StoryFactUncheckedUpdateInput = {}
+    if (edit.factText !== undefined) data.factText = requiredText(edit.factText, 'factText')
+    if (edit.category !== undefined) data.category = requireWritableCategory(edit.category, 'category')
+    if (edit.subject !== undefined && edit.subjectEntityId !== undefined) {
+        throw new Error('Pass subject (a name) or subjectEntityId, not both.')
+    }
+    if (edit.subjectEntityId !== undefined) data.subjectEntityId = requiredText(edit.subjectEntityId, 'subjectEntityId')
+    if (edit.object && edit.objectEntityId) throw new Error('Pass object (a name) or objectEntityId, not both.')
+    if (edit.objectEntityId) data.objectEntityId = edit.objectEntityId
+    else if (edit.object === null || edit.objectEntityId === null) data.objectEntityId = null
+    if (edit.objectValue !== undefined) data.objectValue = objectValueOf(edit.objectValue, 'objectValue')
+    if (edit.validFromMomentId !== undefined) data.validFromMomentId = edit.validFromMomentId || null
+
+    const category = (data.category as string | undefined) ?? fact.category
+    if (edit.validToMomentId !== undefined) {
+        if (edit.validToMomentId && isStoryEvent({ category })) {
+            throw new Error('An EVENT happens at validFromMomentId and has no validToMomentId.')
+        }
+        data.validToMomentId = edit.validToMomentId || null
+    } else if (isStoryEvent({ category }) && fact.validToMomentId) {
+        data.validToMomentId = null
+    }
+    if (data.validToMomentId !== undefined) data.closedByEpisodeId = null
+
+    const fromId = data.validFromMomentId !== undefined ? data.validFromMomentId as string | null : fact.validFromMomentId
+    const toId = data.validToMomentId !== undefined ? data.validToMomentId as string | null : fact.validToMomentId
+    if (fromId && toId && ledger.orders.get(fromId)! >= ledger.orders.get(toId)!) {
+        throw new Error('validToMomentId must come after validFromMomentId.')
+    }
+    if (Object.keys(data).length === 0 && edit.subject === undefined && !edit.object) {
+        throw new Error('It changes nothing: pass the fields to change.')
+    }
+
+    const created: KnownStoryEntity[] = []
+    const entityOf = (target: Parameters<typeof matchStoryEntity>[1]) => {
+        const entity = matchStoryEntity([...ledger.entities, ...created], target)
+        if (!entity.id && !ledger.entities.includes(entity) && !created.includes(entity)) created.push(entity)
+        return entity
+    }
+    const subject = edit.subject === undefined
+        ? null
+        : entityOf({ name: edit.subject, kind: edit.subjectKind, field: 'subject', idField: 'subjectEntityId', kindField: 'subjectKind' })
+    const object = !edit.object || edit.objectEntityId
+        ? null
+        : entityOf({ name: edit.object, kind: edit.objectKind, field: 'object', idField: 'objectEntityId', kindField: 'objectKind' })
+    ledger.entities.push(...created)
+    ledger.edited.add(fact.id)
+    return { factId: fact.id, data, subject, object }
+}
+
+/**
+ * Corrects facts: at most MAX_STORY_FACT_BATCH, each once. Every edit is checked on its own before anything is
+ * written; those that are fine are written together, and the others come back in `failed`, by their place in
+ * `edits`, with what is wrong. A refused edit does not throw, so the caller has to look at `failed`.
+ * Setting category EVENT clears the end (an event has none); writing the end in any way clears which source had
+ * ended it. `createdEntities` are the entities that names created.
  */
 export async function editStoryFacts(
     prisma: PrismaClient,
@@ -1205,87 +1319,39 @@ export async function editStoryFacts(
 ) {
     if (input.edits.length === 0) throw new Error('Pass at least one edit.')
     if (input.edits.length > MAX_STORY_FACT_BATCH) throw new Error(`Pass at most ${MAX_STORY_FACT_BATCH} edits at a time.`)
-    const factIds = uniqueIds(input.edits.map((edit) => edit.factId), 'edits')
     await requireOwnedNovel(prisma, input.ownerId, input.novelId)
 
-    const createdEntities: StoryEntityRef[] = []
-    await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
         const facts = await tx.storyFact.findMany({
-            where: { novelId: input.novelId, id: { in: factIds } },
+            where: { novelId: input.novelId, id: { in: distinctIds(input.edits.map((edit) => edit.factId)) } },
             select: { id: true, category: true, validFromMomentId: true, validToMomentId: true },
         })
-        const byId = new Map(facts.map((fact) => [fact.id, fact]))
-        const missing = factIds.filter((id) => !byId.has(id))
-        if (missing.length > 0) throw new Error(`Story fact ${missing.join(', ')} was not found in this novel.`)
-
-        await requireNovelEntities(tx, input.novelId, input.edits.flatMap((edit) => [edit.subjectEntityId, edit.objectEntityId]))
-        const orders = await momentOrders(tx, input.novelId, [
-            ...input.edits.flatMap((edit) => [edit.validFromMomentId, edit.validToMomentId]),
-            ...facts.flatMap((fact) => [fact.validFromMomentId, fact.validToMomentId]),
-        ])
-
-        const updates: Array<{ factId: string; index: number; edit: StoryFactEdit; data: Prisma.StoryFactUncheckedUpdateInput }> = []
+        const ledger: EditableLedger = {
+            facts: new Map(facts.map((fact) => [fact.id, fact])),
+            orders: await loadMomentOrders(tx, input.novelId, distinctIds([...input.edits, ...facts].flatMap((item) => [item.validFromMomentId, item.validToMomentId]))),
+            entities: await loadKnownEntities(tx, input.novelId),
+            edited: new Set(),
+        }
+        const planned: PlannedFactEdit[] = []
+        const failed: Array<{ index: number; error: string }> = []
         for (const [index, edit] of input.edits.entries()) {
-            const field = `edits[${index}]`
-            const fact = byId.get(edit.factId)!
-            const data: Prisma.StoryFactUncheckedUpdateInput = {}
-            if (edit.factText !== undefined) data.factText = requiredText(edit.factText, `${field}.factText`)
-            if (edit.category !== undefined) data.category = requireWritableCategory(edit.category, `${field}.category`)
-            if (edit.subject !== undefined && edit.subjectEntityId !== undefined) {
-                throw new Error(`${field}: pass subject (a name) or subjectEntityId, not both.`)
+            try {
+                planned.push(planFactEdit(edit, ledger))
+            } catch (error) {
+                failed.push({ index, error: error instanceof Error ? error.message : String(error) })
             }
-            if (edit.subjectEntityId !== undefined) data.subjectEntityId = requiredText(edit.subjectEntityId, `${field}.subjectEntityId`)
-            if (edit.object && edit.objectEntityId) throw new Error(`${field}: pass object (a name) or objectEntityId, not both.`)
-            if (edit.objectEntityId) data.objectEntityId = edit.objectEntityId
-            else if (edit.object === null || edit.objectEntityId === null) data.objectEntityId = null
-            if (edit.objectValue !== undefined) data.objectValue = objectValueOf(edit.objectValue, `${field}.objectValue`)
-            if (edit.validFromMomentId !== undefined) data.validFromMomentId = edit.validFromMomentId || null
-
-            const category = (data.category as string | undefined) ?? fact.category
-            if (edit.validToMomentId !== undefined) {
-                if (edit.validToMomentId && isStoryEvent({ category })) {
-                    throw new Error(`${field}: an EVENT happens at validFromMomentId and has no validToMomentId.`)
-                }
-                data.validToMomentId = edit.validToMomentId || null
-            } else if (isStoryEvent({ category }) && fact.validToMomentId) {
-                data.validToMomentId = null
-            }
-            if (data.validToMomentId !== undefined) data.closedByEpisodeId = null
-
-            const fromId = data.validFromMomentId !== undefined ? data.validFromMomentId as string | null : fact.validFromMomentId
-            const toId = data.validToMomentId !== undefined ? data.validToMomentId as string | null : fact.validToMomentId
-            if (fromId && toId && orders.get(fromId)! >= orders.get(toId)!) {
-                throw new Error(`${field}: validToMomentId must come after validFromMomentId.`)
-            }
-            if (Object.keys(data).length === 0 && edit.subject === undefined && !edit.object) {
-                throw new Error(`${field} changes nothing.`)
-            }
-            updates.push({ factId: fact.id, index, edit, data })
         }
 
-        for (const { factId, index, edit, data } of updates) {
-            const field = `edits[${index}]`
-            if (edit.subject !== undefined) {
-                data.subjectEntityId = await resolveStoryEntity(tx, input.novelId, {
-                    name: edit.subject, kind: edit.subjectKind, field: `${field}.subject`, idField: 'subjectEntityId', kindField: 'subjectKind',
-                }, createdEntities)
-            }
-            if (edit.object && !edit.objectEntityId) {
-                data.objectEntityId = await resolveStoryEntity(tx, input.novelId, {
-                    name: edit.object, kind: edit.objectKind, field: `${field}.object`, idField: 'objectEntityId', kindField: 'objectKind',
-                }, createdEntities)
-            }
+        const createdEntities: StoryEntityRef[] = []
+        for (const { factId, data, subject, object } of planned) {
+            if (subject) data.subjectEntityId = await saveEntity(tx, input.novelId, subject, createdEntities)
+            if (object) data.objectEntityId = await saveEntity(tx, input.novelId, object, createdEntities)
             await tx.storyFact.update({ where: { id: factId }, data })
         }
+        return { editedFactIds: planned.map((edit) => edit.factId), failed, createdEntities }
     })
-
-    const rows = await prisma.storyFact.findMany({ where: { id: { in: factIds } }, include: storyFactInclude })
-    const byId = new Map(rows.map((row) => [row.id, row]))
-    await syncNovelStoryRetrievalIndexes(prisma, input.novelId)
-    return {
-        facts: factIds.map((id) => slimStoryFact(annotateStoryFact(byId.get(id)!))),
-        createdEntities,
-    }
+    if (result.editedFactIds.length > 0) await syncNovelStoryRetrievalIndexes(prisma, input.novelId)
+    return result
 }
 
 /** Deletes facts with their links to sources, all or nothing: at most MAX_STORY_FACT_BATCH. */
@@ -1312,11 +1378,48 @@ export async function deleteStoryFacts(
 // Reading facts
 
 /**
+ * The entities each name stands for: those whose name or alias it is, or, when there is none (`exact: false`), those
+ * whose name or alias contains it, the closest first.
+ */
+export async function findStoryEntities(prisma: PrismaClient, input: NovelScope & { names: string[] }) {
+    await requireOwnedNovel(prisma, input.ownerId, input.novelId)
+    const known = await loadKnownEntities(prisma, input.novelId)
+    return input.names.map((name, index) => {
+        const normalizedName = searchableName(name, `names[${index}]`)
+        const exact = entitiesNamed(known, normalizedName)
+        const containing = () => known
+            .flatMap((entity) => {
+                const lengths = namesOf(entity).filter((key) => key.includes(normalizedName)).map((key) => key.length)
+                return lengths.length > 0 ? [{ entity, length: Math.min(...lengths) }] : []
+            })
+            .sort((left, right) => left.length - right.length)
+            .map(({ entity }) => entity)
+        return {
+            name,
+            exact: exact.length > 0,
+            entities: (exact.length > 0 ? exact : containing()).map(({ id, name, kind, aliases }) => ({ id, name, kind, aliases: aliases.map(({ alias }) => alias) })),
+        }
+    })
+}
+
+/** Every entity with the names it goes by and the term it is linked to. */
+export async function listStoryEntities(prisma: PrismaClient, input: NovelScope) {
+    await requireOwnedNovel(prisma, input.ownerId, input.novelId)
+    const entities = await prisma.storyEntity.findMany({
+        where: { novelId: input.novelId },
+        select: { id: true, name: true, kind: true, termId: true, aliases: { select: { alias: true }, orderBy: { createdAt: 'asc' } } },
+        orderBy: { createdAt: 'asc' },
+    })
+    return entities.map(({ aliases, ...entity }) => ({ ...entity, aliases: aliases.map(({ alias }) => alias) }))
+}
+
+/**
  * Facts for the Agent, newest first. By default: sourced states that hold now. `category: 'EVENT'` asks for
  * events instead. `atMomentId`: states that hold at that moment and events that happen at it. `includeEnded`:
  * no time filter at all. `includeUnsourced`: facts without a source too (`sourced: false`). `entityId` /
  * `entityIds`: facts where one of them is subject or object. `episodeId`: the facts read from that source,
  * active or not, whenever they hold (no time filter unless `atMomentId` is passed too), unsourced ones included.
+ * `knownFromChapterIds`: only facts that one of these chapters, or the author, told of.
  * `limit` cuts the list; `total` is its length before.
  */
 export async function queryStoryFacts(
@@ -1327,6 +1430,7 @@ export async function queryStoryFacts(
         category?: StoredStoryFactCategory | null
         atMomentId?: string | null
         episodeId?: string | null
+        knownFromChapterIds?: string[]
         includeEnded?: boolean
         includeUnsourced?: boolean
         limit?: number | null
@@ -1351,7 +1455,13 @@ export async function queryStoryFacts(
                 ? { OR: [{ subjectEntityId: { in: entityIds } }, { objectEntityId: { in: entityIds } }] }
                 : {}),
             ...(input.category ? { category: input.category } : {}),
-            ...(input.episodeId ? { evidence: { some: { episodeId: input.episodeId } } } : {}),
+            AND: [
+                ...(input.episodeId ? [{ evidence: { some: { episodeId: input.episodeId } } }] : []),
+                ...(input.knownFromChapterIds ? [{ evidence: { some: { episode: {
+                    inactiveAt: null,
+                    OR: [{ sourceChapterId: null }, { sourceChapterId: { in: input.knownFromChapterIds } }],
+                } } } }] : []),
+            ],
         },
         include: storyFactInclude,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -1380,6 +1490,84 @@ function chapterRefsOf(chapters: Array<{ id: string; title: string; actNumber: n
     const ordered = [...chapters].sort((left, right) =>
         left.actNumber - right.actNumber || left.order - right.order || left.id.localeCompare(right.id))
     return new Map<string, StoryStateChapterRef>(ordered.map((chapter, index) => [chapter.id, { id: chapter.id, title: chapter.title, number: index + 1 }]))
+}
+
+/** Counted over the chapters as they are read here; `refs` has their book-wide numbers. */
+function coverageOf(
+    chapters: Array<{ id: string; wordCount: number; summary: string | null }>,
+    refs: ReadonlyMap<string, StoryStateChapterRef>,
+    recordedChapterIds: ReadonlySet<string>,
+) {
+    return storyStateCoverage(chapters
+        .map((chapter) => ({
+            number: refs.get(chapter.id)!.number,
+            wordCount: chapter.wordCount,
+            hasSummary: Boolean(chapter.summary?.trim()),
+            recorded: recordedChapterIds.has(chapter.id),
+        }))
+        .sort((left, right) => left.number - right.number))
+}
+
+/** How far the ledger reaches and how much is in it, without reading the ledger itself. */
+export async function getStoryStateCoverage(prisma: PrismaClient, input: NovelScope): Promise<StoryStateCoverage & { entityCount: number; factCount: number }> {
+    await requireOwnedNovel(prisma, input.ownerId, input.novelId)
+    const { novelId } = input
+    const [chapters, sources, entityCount, factCount] = await Promise.all([
+        prisma.chapter.findMany({ where: { novelId }, select: { id: true, title: true, actNumber: true, order: true, wordCount: true, summary: true } }),
+        prisma.storyEpisode.findMany({
+            where: { novelId, sourceKind: 'CHAPTER_SUMMARY', inactiveAt: null, sourceChapterId: { not: null } },
+            select: { sourceChapterId: true },
+        }),
+        prisma.storyEntity.count({ where: { novelId } }),
+        prisma.storyFact.count({ where: { novelId } }),
+    ])
+    const recorded = new Set(sources.flatMap((source) => source.sourceChapterId ?? []))
+    return { ...coverageOf(chapters, chapterRefsOf(chapters), recorded), entityCount, factCount }
+}
+
+/**
+ * What the ledger can tell about the story as it stands when a chapter begins. `lastRecorded` is the last recorded
+ * chapter before it, `unrecorded` how many chapters with prose lie between the two. `recordedLater`: this chapter or a
+ * later one is recorded, so what holds "now" may not have happened yet; `moment` is then the time to look at, the last
+ * one the nearest recorded chapter before this one tells of. Not the last of all chapters before it: an early chapter
+ * may look far ahead.
+ */
+export async function getStoryStateBeforeChapter(prisma: PrismaClient, input: NovelScope & { chapterId: string }) {
+    await requireOwnedNovel(prisma, input.ownerId, input.novelId)
+    const { novelId } = input
+    const [chapters, sources, moments] = await Promise.all([
+        prisma.chapter.findMany({ where: { novelId }, select: { id: true, title: true, actNumber: true, order: true, wordCount: true, summary: true } }),
+        prisma.storyEpisode.findMany({
+            where: { novelId, sourceKind: 'CHAPTER_SUMMARY', inactiveAt: null, sourceChapterId: { not: null } },
+            select: { sourceChapterId: true, referenceMoment: { select: { id: true, label: true, storyOrder: true } } },
+        }),
+        prisma.storyMoment.findMany({ where: { novelId, sourceChapterId: { not: null } }, select: { id: true, label: true, storyOrder: true, sourceChapterId: true } }),
+    ])
+    const refs = chapterRefsOf(chapters)
+    const target = refs.get(input.chapterId)
+    if (!target) throw new Error(`Chapter ${input.chapterId} was not found in this novel.`)
+    const recordedIds = new Set(sources.flatMap((source) => source.sourceChapterId ?? []))
+    const recorded = chapters
+        .filter((chapter) => chapter.summary?.trim() && recordedIds.has(chapter.id))
+        .map((chapter) => refs.get(chapter.id)!)
+        .sort((left, right) => right.number - left.number)
+    const before = recorded.filter((chapter) => chapter.number < target.number)
+    const lastRecorded = before[0]?.number ?? null
+    const momentsOf = (chapterId: string) => [
+        ...moments.filter((moment) => moment.sourceChapterId === chapterId),
+        ...sources.flatMap((source) => (source.sourceChapterId === chapterId && source.referenceMoment ? [source.referenceMoment] : [])),
+    ].sort((left, right) => right.storyOrder - left.storyOrder)
+    const moment = before.map((chapter) => momentsOf(chapter.id)[0]).find(Boolean)
+    return {
+        coverage: coverageOf(chapters, refs, recordedIds),
+        lastRecorded,
+        unrecorded: chapters.filter((chapter) => {
+            const { number } = refs.get(chapter.id)!
+            return chapter.wordCount > 0 && number > (lastRecorded ?? 0) && number < target.number
+        }).length,
+        recordedLater: before.length < recorded.length,
+        moment: moment ? { id: moment.id, label: moment.label } : null,
+    }
 }
 
 /** Groups of entities that share a name or alias exactly, each group in the order the entities are listed. */
@@ -1412,7 +1600,7 @@ async function loadStoryStateRows(prisma: PrismaClient, novelId: string) {
     const [chapters, moments, entities, episodes, facts, evidence] = await Promise.all([
         prisma.chapter.findMany({
             where: { novelId },
-            select: { id: true, title: true, actNumber: true, order: true, summary: true },
+            select: { id: true, title: true, actNumber: true, order: true, wordCount: true, summary: true },
         }),
         prisma.storyMoment.findMany({
             where: { novelId },
@@ -1503,7 +1691,7 @@ export type StoryStatePendingDetail = {
         /** Facts read from this source. */
         factCount: number
     }>
-    chapters: StoryStatePending['chapters']
+    chapters: StoryStateCoverage
     /** Chapters with a summary and no source of it, in book order. */
     unrecordedChapters: StoryStateChapterRef[]
     unsourcedFacts: Array<{
@@ -1552,10 +1740,7 @@ function buildStoryStatePending(
     const entityById = new Map(rows.entities.map((entity) => [entity.id, entity]))
     return {
         outdatedSources,
-        chapters: {
-            withSummary: withSummary.length,
-            recorded: withSummary.filter((chapter) => recordedChapters.has(chapter.id)).length,
-        },
+        chapters: coverageOf(rows.chapters, rows.chapterRefs, recordedChapters),
         unrecordedChapters: withSummary
             .filter((chapter) => !recordedChapters.has(chapter.id))
             .map((chapter) => rows.chapterRefs.get(chapter.id)!)
@@ -1580,7 +1765,7 @@ function buildStoryStatePending(
 function toStoryStatePending(detail: StoryStatePendingDetail): StoryStatePending {
     return {
         outdatedSources: detail.outdatedSources.map(({ sourceId, chapter, syncStatus }) => ({ sourceId, chapter, syncStatus })),
-        chapters: detail.chapters,
+        chapters: { withSummary: detail.chapters.withSummary, recorded: detail.chapters.recorded },
         unsourcedFactCount: detail.unsourcedFacts.length,
         uncategorizedFactCount: detail.uncategorizedFactCount,
         duplicateEntityGroups: detail.duplicateEntities.map((group) => group.map((entity) => entity.id)),

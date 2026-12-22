@@ -37,9 +37,8 @@ import {
     type OnwToolSpec,
     type ToolArgs,
 } from './context'
+import { lengthWithShortIds, resolveIdItems } from './ids'
 
-/** query_story_state: how many of the latest moments come back unless the call asks otherwise. */
-const DEFAULT_MOMENTS = 40
 const MAX_MOMENTS = 500
 const MAX_FACT_LIMIT = 200
 /** How many entities a name search, and a query with no filter, return at most. */
@@ -49,12 +48,12 @@ const OVERVIEW_ENTITIES = 200
  * Room for a result that lists facts. A longer list is shortened here, so the model gets whole JSON and a
  * factTotal instead of a result cut off in the middle by defineOnwTool.
  */
-const RESULT_BUDGET = MAX_RESULT_CHARS - 500
+export const RESULT_BUDGET = MAX_RESULT_CHARS - 500
 
 // ---------------------------------------------------------------------------------------------
 // Arguments
 
-const id = z.string().trim().min(1)
+export const id = z.string().trim().min(1)
 const name = z.string().trim().min(1)
 const entityKind = z.enum(STORY_ENTITY_KINDS, { error: `must be one of ${STORY_ENTITY_KINDS.join(', ')}.` })
 const writableCategory = z.enum(STORY_FACT_CATEGORIES, {
@@ -98,11 +97,16 @@ function issuePath(at: string, path: PropertyKey[]) {
     return text || 'input'
 }
 
-/** Parses with zod and throws one message naming every field that is wrong, as `facts[2].category: …`. */
-function parse<T extends z.ZodType>(schema: T, value: unknown, at = ''): z.infer<T> {
+/** One message naming every field that is wrong, as `facts[2].category: …`. */
+function describeIssues(error: z.ZodError, at = '') {
+    return error.issues.map((issue) => `${issuePath(at, issue.path)}: ${issue.message}`).join('; ')
+}
+
+/** Parses with zod, or throws what describeIssues says. */
+export function parse<T extends z.ZodType>(schema: T, value: unknown, at = ''): z.infer<T> {
     const parsed = schema.safeParse(value)
     if (!parsed.success) {
-        throw new Error(parsed.error.issues.map((issue) => `${issuePath(at, issue.path)}: ${issue.message}`).join('; '))
+        throw new Error(describeIssues(parsed.error, at))
     }
     return parsed.data
 }
@@ -131,7 +135,7 @@ function positionOf(input: { afterMomentId?: string | null; position?: string })
 // ---------------------------------------------------------------------------------------------
 // Schemas the model reads
 
-function objectSchema(properties: Record<string, unknown>, required: string[] = []): JsonSchemaObject {
+export function objectSchema(properties: Record<string, unknown>, required: string[] = []): JsonSchemaObject {
     return { type: 'object', properties, ...(required.length ? { required } : {}), additionalProperties: false }
 }
 
@@ -209,7 +213,7 @@ function fitFacts(facts: unknown[], total: number, build: (facts: unknown[], fac
     let shown = facts.length
     const make = (count: number) => build(facts.slice(0, count), count < total ? total : undefined)
     let result = make(shown)
-    while (shown > 0 && JSON.stringify(result).length > RESULT_BUDGET) {
+    while (shown > 0 && lengthWithShortIds(result) > RESULT_BUDGET) {
         shown = Math.floor(shown * 0.9)
         result = make(shown)
     }
@@ -238,6 +242,28 @@ function pendingDetail(pending: StoryStatePendingDetail) {
     }
 }
 
+/** The lists that have something in them. A write's result leaves out what did not happen. */
+function present<T extends Record<string, unknown[]>>(lists: T): Partial<T> {
+    return Object.fromEntries(Object.entries(lists).filter(([, items]) => items.length > 0)) as Partial<T>
+}
+
+/** `{ closedCount: 2 }`, or nothing when the list is empty. */
+function counted(name: string, items: unknown[]) {
+    return items.length > 0 ? { [name]: items.length } : {}
+}
+
+/** Edits that were not made, in the order they were passed. An error that came before is not spelt out again. */
+function reportFailedEdits(edits: unknown[], failed: Array<{ index: number; error: string }>) {
+    const firstWith = new Map<string, number>()
+    return [...failed].sort((left, right) => left.index - right.index).map(({ index, error }) => {
+        const first = firstWith.get(error)
+        if (first === undefined) firstWith.set(error, index)
+        const edit = edits[index]
+        const factId = edit && typeof edit === 'object' && 'factId' in edit && typeof edit.factId === 'string' ? edit.factId : undefined
+        return { index, ...(factId ? { factId } : {}), error: first === undefined ? error : `Same as index ${first}.` }
+    })
+}
+
 function slimMoment(moment: { id: string; label: string; storyOrder: number; sourceChapterId: string | null }) {
     return {
         id: moment.id,
@@ -251,7 +277,8 @@ function slimMoment(moment: { id: string; label: string; storyOrder: number; sou
 // Tools
 
 /**
- * The Story State tools: one to read, eleven to write. Every write refreshes novel/story-state/ and asks
+ * The Story State tools that look after the ledger: one to inspect it, eleven to write. What the Agent asks while
+ * writing goes through query_story_state (story-state-query.ts). Every write refreshes novel/story-state/ and asks
  * for the changed rows to be embedded in the background.
  */
 export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
@@ -277,7 +304,7 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
         }
     }
 
-    const queryInput = z.object({
+    const inspectInput = z.object({
         query: z.string().optional(),
         entityId: id.optional(),
         category: storedCategory.optional(),
@@ -287,6 +314,7 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
         includeUnsourced: z.boolean().optional(),
         factLimit: z.number().int().min(1).max(MAX_FACT_LIMIT).optional(),
         momentLimit: z.number().int().min(0).max(MAX_MOMENTS).optional(),
+        brief: z.boolean().optional(),
         pendingOnly: z.boolean().optional(),
     }).strict()
 
@@ -305,32 +333,33 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
 
     return [
         {
-            name: 'query_story_state',
+            name: 'inspect_story_ledger',
             description: [
-                'Read the Story State ledger: people and things (entities), the story\'s own timeline (moments) and the facts about them, with what needs repair. Read-only. For one or two facts it is cheaper to search novel/story-state/now.md (what holds now) or timeline.md (what happened when); use this tool to filter, to look at another moment, or for what those files leave out.',
-                '- By default `facts` are the states that hold now and have a source. Events and ended states are left out. `atMomentId` looks at that moment instead: the states that hold then and the events that happen at it. `category: "EVENT"` lists events. `includeEnded: true` drops the time filter: ended states, every event, states that start later.',
-                '- Filter whenever you can. `query` finds entities whose name or alias contains it and returns them with the facts they take part in; `entityId` does the same for one entity; `category` keeps one category; `episodeId` returns every fact read from that source, at any time and with or without a source left (look at it before dropping facts from a chapter). With no filter the whole book\'s current state comes back, which is only for a true overview.',
-                '- A fact has id, category, subject and subjectEntityId, an object (entity name and objectEntityId) and/or a value (a short literal), factText, validFrom and validTo (moments; validFrom null: since before the story; validTo null: still holds), and episodeIds, the sources it was read from. `stale: true`: every source it has was read from a chapter summary that has changed since; it still counts. `unsourced: true`: none of its sources counts any more (shown only with includeUnsourced or episodeId).',
-                '- `factTotal` appears when more facts matched than came back (factLimit, or a result too long). `moments` are the latest moments in story order (momentLimit, default 40), with `momentTotal` when there are more; timeline.md lists them all.',
+                'Inspect the Story State ledger to check, record or repair it: facts with their sources, facts to be filed, what is pending. Read-only. To look up the state of people and things while writing, use query_story_state.',
+                '- By default `facts` are the states that hold now and have a source. `atMomentId` looks at that moment instead: the states that hold then and the events that happen at it. `category: "EVENT"` lists events. `includeEnded: true` drops the time filter: ended states, every event, states that start later.',
+                '- Filter whenever you can. `query` finds entities whose name or alias contains it and returns them with the facts they take part in; `entityId` does the same for one entity; `category` keeps one category; `episodeId` returns every fact read from that source, at any time and with or without a source left (look at it before dropping facts from a chapter). With no filter the whole book\'s current state comes back.',
+                '- A fact has id, category, subject and subjectEntityId, an object (entity name and objectEntityId) and/or a value (a short literal), factText, validFrom and validTo (moments; validFrom null: since before the story; validTo null: still holds), and episodeIds, the sources it was read from. `stale: true`: every source it has was read from a chapter summary that has changed since; it still counts. `unsourced: true`: none of its sources counts any more (shown only with includeUnsourced or episodeId). `brief: true` returns only id, subject and factText, enough to file facts by.',
+                '- `factTotal` appears when more facts matched than came back (factLimit, or a result too long).',
                 '- `pending` counts what needs repair. `pendingOnly: true` returns instead the full pending detail and nothing else: outdatedSources (each with sourceId, which is the `episodeId` to query its facts by, chapter, syncStatus, referenceMomentId, factCount, the summary as recorded in `content` and the chapter\'s current `chapterSummary`), unsourcedFacts (each with the formerSources it was read from), duplicateEntities, uncategorizedFactCount, chapters and unrecordedChapters.',
             ].join('\n'),
-            keywords: '剧情状态、账本、人物与事物、事实、时间点、查询、现在、待处理',
+            keywords: '剧情状态、账本、检查账本、核对、修复、出处、未分类、归类、待处理、人物与事物、事实',
             readOnly: true,
-            narrowHint: 'Pass query, entityId, category, atMomentId or episodeId, or a smaller momentLimit, to get less.',
+            narrowHint: 'Pass query, entityId, category, atMomentId or episodeId, or brief, to get less.',
             parameters: objectSchema({
                 query: { type: 'string', description: 'Part of a name or alias. Returns the matching entities and the facts they take part in (as subject or object).' },
                 entityId: { type: 'string', description: 'A known entity id. Returns that entity and the facts it takes part in.' },
                 category: { type: 'string', enum: STORED_STORY_FACT_CATEGORIES, description: 'Only facts of this category. EVENT lists events; UNCATEGORIZED finds facts not filed yet.' },
                 atMomentId: { type: 'string', description: 'Look at this moment instead of now: the states that hold at it and the events that happen at it.' },
-                episodeId: { type: 'string', description: 'A source id (a fact\'s episodeIds, now.md\'s episode_ids, pending.md\'s episode_id). Returns every fact read from it, at any time.' },
+                episodeId: { type: 'string', description: 'A source id (a fact\'s episodeIds, pending.md\'s episode_id). Returns every fact read from it, at any time.' },
                 includeEnded: { type: 'boolean', description: 'No time filter: ended states, every event and states that start later too. Not with atMomentId.' },
                 includeUnsourced: { type: 'boolean', description: 'Also facts none of whose sources counts any more, marked `unsourced: true`.' },
                 factLimit: { type: 'integer', minimum: 1, maximum: MAX_FACT_LIMIT, description: 'At most this many facts, newest first.' },
-                momentLimit: { type: 'integer', minimum: 0, maximum: MAX_MOMENTS, description: `How many of the latest moments to return. Defaults to ${DEFAULT_MOMENTS}; 0 for none.` },
+                brief: { type: 'boolean', description: 'Only id, subject and factText of each fact.' },
+                momentLimit: { type: 'integer', minimum: 0, maximum: MAX_MOMENTS, description: 'Also return this many of the latest moments, in story order, with momentTotal when there are more. None by default; timeline.md lists them all.' },
                 pendingOnly: { type: 'boolean', description: 'Return only the full pending detail, for repairing the ledger. Not combined with other parameters.' },
             }),
             async run(args) {
-                const input = parse(queryInput, args)
+                const input = parse(inspectInput, args)
                 if (input.pendingOnly) {
                     const others = Object.keys(input).filter((key) => key !== 'pendingOnly')
                     if (others.length > 0) throw new Error(`pendingOnly returns the pending detail alone; leave out ${others.join(', ')}.`)
@@ -372,7 +401,7 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
                 const entityTotal = entityLookup?.[1] ?? 0
                 // A name search narrows the facts to the entities it found, and finds none when it found none.
                 const entityIds = normalizedQuery ? (entities ?? []).map((entity) => entity.id) : input.entityId ? [input.entityId] : undefined
-                const momentLimit = input.momentLimit ?? DEFAULT_MOMENTS
+                const momentLimit = input.momentLimit ?? 0
                 const noFacts: { facts: QueriedStoryFact[]; total: number } = { facts: [], total: 0 }
                 const [found, momentTotal, latestMoments, pending] = await Promise.all([
                     entityIds && entityIds.length === 0
@@ -387,7 +416,7 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
                               includeUnsourced: input.includeUnsourced,
                               limit: input.factLimit,
                           }),
-                    prisma.storyMoment.count({ where: { novelId } }),
+                    momentLimit > 0 ? prisma.storyMoment.count({ where: { novelId } }) : 0,
                     momentLimit > 0
                         ? prisma.storyMoment.findMany({
                               where: { novelId },
@@ -398,14 +427,17 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
                         : [],
                     getStoryStatePending(prisma, scope),
                 ])
-                return fitFacts(found.facts.map(slimStoryFact), found.total, (facts, factTotal) => ({
+                const facts = input.brief
+                    ? found.facts.map((fact) => ({ id: fact.id, subject: fact.subjectEntity.name, factText: fact.factText }))
+                    : found.facts.map(slimStoryFact)
+                return fitFacts(facts, found.total, (facts, factTotal) => ({
                     ok: true,
                     ...(entities
                         ? { entities: entities.map(slimStoryEntity), ...(entityTotal > entities.length ? { entityTotal } : {}) }
                         : {}),
                     facts,
                     ...(factTotal !== undefined ? { factTotal } : {}),
-                    moments: [...latestMoments].reverse(),
+                    ...(momentLimit > 0 ? { moments: [...latestMoments].reverse() } : {}),
                     ...(momentTotal > latestMoments.length ? { momentTotal } : {}),
                     pending: pendingCounts(pending),
                 }))
@@ -493,7 +525,7 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
                 `- With entityId, only what you pass changes. Without it, \`name\` finds the entity whose name or alias it is (${ENTITY_NAME_RULE}) and updates it; when no entity has that name, \`kind\` is required to create it.`,
                 '- `aliases: { add, remove }` adds or removes other names the story uses: titles, former names, short forms. Names in facts match aliases too. Removing an alias that is not there is not an error.',
                 '- `termId` binds the entity to a term of this novel (null unbinds it). The ledger\'s entities are not terms: do not create terms for them.',
-                'Returns the entity: id, name, kind, summary, termId, aliases.',
+                'Returns entityId, name, kind, created (whether it is new), aliasCount, and termId when it is bound to a term.',
             ].join('\n'),
             keywords: '剧情状态、人物与事物、实体、别名、简介、绑定词条',
             parameters: objectSchema({
@@ -516,11 +548,19 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
             aliases: z.object({ add: z.array(name).optional(), remove: z.array(name).optional() }).strict().optional(),
         }).strict(), args), async (input) => {
             if (!input.entityId && !input.name) throw new Error('Pass entityId, or name to find or create the entity.')
-            return { entity: slimStoryEntity(await upsertStoryEntity(prisma, { ...scope, ...input })) }
+            const { entity, created } = await upsertStoryEntity(prisma, { ...scope, ...input })
+            return {
+                entityId: entity.id,
+                name: entity.name,
+                kind: entity.kind,
+                created,
+                aliasCount: entity.aliases.length,
+                ...(entity.termId ? { termId: entity.termId } : {}),
+            }
         }),
         write({
             name: 'merge_story_entities',
-            description: 'Merge a duplicate entity into the one that stays, when two entities are the same person or thing (when unsure, ask the author). fromEntityId is absorbed and deleted; intoEntityId remains. Aliases and facts move to intoEntityId, the absorbed name becomes an alias of it, facts that become identical are collapsed into one, and intoEntityId keeps its own term binding. Returns the surviving entity and mergedEntityId.',
+            description: 'Merge a duplicate entity into the one that stays, when two entities are the same person or thing (when unsure, ask the author). fromEntityId is absorbed and deleted; intoEntityId remains. Aliases and facts move to intoEntityId, the absorbed name becomes an alias of it, facts that become identical are collapsed into one, and intoEntityId keeps its own term binding. Returns intoEntityId, its name, and mergedEntityId (the one that is gone).',
             keywords: '剧情状态、人物与事物、合并、重复、重名',
             destructive: true,
             parameters: objectSchema({
@@ -529,11 +569,11 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
             }, ['fromEntityId', 'intoEntityId']),
         }, (args) => parse(z.object({ fromEntityId: id, intoEntityId: id }).strict(), args), async (input) => {
             const entity = await mergeStoryEntities(prisma, { ...scope, ...input })
-            return { entity: slimStoryEntity(entity), mergedEntityId: input.fromEntityId }
+            return { intoEntityId: entity.id, name: entity.name, mergedEntityId: input.fromEntityId }
         }),
         write({
             name: 'delete_story_entity',
-            description: 'Delete an entity created by mistake. Refused while it is bound to a term, or while a fact that still has a source names it: edit or delete those facts, or merge the entity into another, first. Facts without a source that name it are deleted with it. Returns deletedEntityId and deletedFactIds.',
+            description: 'Delete an entity created by mistake. Refused while it is bound to a term, or while a fact that still has a source names it: edit or delete those facts, or merge the entity into another, first. Facts without a source that name it are deleted with it. Returns deletedEntityId, and deletedFactCount when facts went with it.',
             keywords: '剧情状态、人物与事物、删除实体',
             destructive: true,
             parameters: objectSchema({
@@ -541,7 +581,7 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
             }, ['entityId']),
         }, (args) => parse(z.object({ entityId: id }).strict(), args), async (input) => {
             const deleted = await deleteStoryEntity(prisma, { ...scope, entityId: input.entityId })
-            return { deletedEntityId: deleted.id, deletedFactIds: deleted.deletedFactIds }
+            return { deletedEntityId: deleted.id, ...counted('deletedFactCount', deleted.deletedFactIds) }
         }),
         write({
             name: 'sync_chapter_story_episode',
@@ -554,7 +594,7 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
                 '- When the summary has changed since (or the chapter was never recorded), a new source replaces the old one and the result says `revised: true`. Then choose:',
                 '  - the same facts still hold (reworded, a typo fixed, a sentence added): pass `carryOver: true`. The new source keeps every fact and every end the old one had, and its referenceMomentId unless you pass another; facts / closeFacts / dropFactIds apply on top. One call, nothing to copy.',
                 '  - the chapter was rewritten: leave carryOver out and pass the facts afresh, `{ factId }` for those still true. Facts only the old summary had come back in `lostSourceFactIds`: they have no source now; attach them again or delete them. States the old source had ended hold again and come back in `reopenedFactIds`: end them again if the summary still says so.',
-                'Returns episodeId (the chapter\'s source), revised, attachedFactIds (the facts passed, now on the source), createdFactIds, createdEntities (entities your names created: tell the author), closedFactIds, droppedFactIds, deletedFactIds, reopenedFactIds, lostSourceFactIds and carriedFactIds (what carryOver kept).',
+                'Returns episodeId (the chapter\'s source) and attachedCount (the facts passed, now on the source). Only when there is something to say: revised, createdFactIds (the new ones among them, in order), createdEntities (entities your names created: tell the author), carriedCount (what carryOver kept), closedCount, droppedCount, deletedCount, reopenedFactIds and lostSourceFactIds.',
             ].join('\n'),
             keywords: '剧情状态、记入章节、同步章节、章节摘要、事实、出处',
             parameters: objectSchema({
@@ -570,7 +610,21 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
             return { ...input, facts: parseFactItems(input.facts, 'facts') }
         }, async (input) => {
             const result = await syncChapterStoryEpisode(prisma, { ...scope, ...input })
-            return { ...result }
+            return {
+                episodeId: result.episodeId,
+                ...(result.revised ? { revised: true } : {}),
+                attachedCount: result.attachedFactIds.length,
+                ...counted('carriedCount', result.carriedFactIds),
+                ...counted('closedCount', result.closedFactIds),
+                ...counted('droppedCount', result.droppedFactIds),
+                ...counted('deletedCount', result.deletedFactIds),
+                ...present({
+                    createdFactIds: result.createdFactIds,
+                    createdEntities: result.createdEntities,
+                    reopenedFactIds: result.reopenedFactIds,
+                    lostSourceFactIds: result.lostSourceFactIds,
+                }),
+            }
         }, (input) => [input.chapterId]),
         write({
             name: 'assert_story_facts',
@@ -578,7 +632,7 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
                 'Record facts the author has stated as settled in chat, for example 「玄机子其实是赵无极的师兄」. The author\'s words, condensed into `content`, become the facts\' source (shown as 作者确认). Only for what the author said is so: never for brainstorming, questions, options or your own suggestions. Use sync_chapter_story_episode for what a chapter summary says, and edit_story_facts when the ledger is wrong.',
                 '- Subjects and objects can be names, so one call is enough: no need to look entities up, create them or create a moment first.',
                 '- `facts` and `closeFacts` work as in sync_chapter_story_episode: `{ factId }` attaches a fact already in the ledger; closeFacts ends states the author says have changed.',
-                'Returns episodeId (retract_story_episode takes it), attachedFactIds, createdFactIds, createdEntities (tell the author) and closedFactIds.',
+                'Returns episodeId (retract_story_episode takes it) and attachedCount, and when there are any: createdFactIds (in the order passed), createdEntities (tell the author) and closedCount.',
             ].join('\n'),
             keywords: '剧情状态、作者确认、设定、记录事实',
             parameters: objectSchema({
@@ -594,15 +648,14 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
             const result = await assertManualStoryEpisode(prisma, { ...scope, ...input })
             return {
                 episodeId: result.episodeId,
-                attachedFactIds: result.attachedFactIds,
-                createdFactIds: result.createdFactIds,
-                createdEntities: result.createdEntities,
-                closedFactIds: result.closedFactIds,
+                attachedCount: result.attachedFactIds.length,
+                ...counted('closedCount', result.closedFactIds),
+                ...present({ createdFactIds: result.createdFactIds, createdEntities: result.createdEntities }),
             }
         }),
         write({
             name: 'retract_story_episode',
-            description: 'Take back, as a whole, something the author stated earlier through assert_story_facts, when the author withdraws it. The source stops counting; states it ended hold again (reopenedFactIds); facts that only it supported lose their source (lostSourceFactIds): delete them with delete_story_facts, since the author withdrew them. To take back one fact, delete that fact instead. A chapter summary\'s source cannot be retracted: it follows the summary. Returns episodeId, reopenedFactIds and lostSourceFactIds.',
+            description: 'Take back, as a whole, something the author stated earlier through assert_story_facts, when the author withdraws it. The source stops counting; states it ended hold again (reopenedFactIds); facts that only it supported lose their source (lostSourceFactIds): delete them with delete_story_facts, since the author withdrew them. To take back one fact, delete that fact instead. A chapter summary\'s source cannot be retracted: it follows the summary. Returns episodeId, and reopenedFactIds and lostSourceFactIds when there are any.',
             keywords: '剧情状态、撤回、作者收回、撤销设定',
             destructive: true,
             parameters: objectSchema({
@@ -610,37 +663,48 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
             }, ['episodeId']),
         }, (args) => parse(z.object({ episodeId: id }).strict(), args), async (input) => {
             const result = await retractManualStoryEpisode(prisma, { ...scope, episodeId: input.episodeId })
-            return { episodeId: result.episodeId, reopenedFactIds: result.reopenedFactIds, lostSourceFactIds: result.lostSourceFactIds }
+            return { episodeId: result.episodeId, ...present({ reopenedFactIds: result.reopenedFactIds, lostSourceFactIds: result.lostSourceFactIds }) }
         }),
         write({
             name: 'edit_story_facts',
             description: [
                 'Correct facts the ledger has wrong, in place: sentence, category, subject, object, value, start or end. Use it when the ledger does not match the saved summary or what the author said; that is a correction and needs no new source and no confirmation. To change what is true in the story you need the author\'s word, and a change that happens in the story (a state ending) is recorded with closeFacts of sync_chapter_story_episode or assert_story_facts, not here.',
-                `- \`edits\`: 1 to ${MAX_STORY_FACT_BATCH}, each \`{ factId, ...the fields to change }\`, a fact at most once. All or nothing: if one edit is refused, none is made.`,
+                `- \`edits\`: 1 to ${MAX_STORY_FACT_BATCH}, each \`{ factId, ...the fields to change }\`, a fact at most once. Each edit stands alone: what is wrong with one does not stop the others.`,
                 '- A field left out stays as it is; null clears the object, the value or a moment. `validToMomentId: null` makes an ended state hold again.',
                 '- `category: "EVENT"` clears the end by itself.',
                 '- subject and object are names resolved like in the writing tools; subjectKind / objectKind create a new entity.',
-                'Returns the edited facts as they now are (when they do not all fit, factTotal says how many were edited) and createdEntities.',
+                'Returns edited (how many were made), createdEntities when names created any, and failed when some were refused: `{ index, factId, error }`, index counted from 0 in `edits`. The others are saved, so pass only the failed ones again. When all are refused the call fails.',
             ].join('\n'),
             keywords: '剧情状态、改错、修改事实、归类、类别、起止',
+            resolvesIds: true,
             parameters: objectSchema({
                 edits: { type: 'array', minItems: 1, maxItems: MAX_STORY_FACT_BATCH, items: FACT_EDIT_SCHEMA },
             }, ['edits']),
         }, (args) => parse(z.object({
-            edits: z.array(factEdit)
+            edits: z.array(z.unknown())
                 .min(1, { error: 'pass at least one edit.' })
                 .max(MAX_STORY_FACT_BATCH, { error: `pass at most ${MAX_STORY_FACT_BATCH} edits at a time; split the batch.` }),
         }).strict(), args), async (input) => {
-            const result = await editStoryFacts(prisma, { ...scope, edits: input.edits })
-            return fitFacts(result.facts, result.facts.length, (facts, factTotal) => ({
-                facts,
-                ...(factTotal !== undefined ? { factTotal } : {}),
-                createdEntities: result.createdEntities,
-            }))
+            const failed: Array<{ index: number; error: string }> = []
+            const ready: Array<{ index: number; edit: z.infer<typeof factEdit> }> = []
+            for (const [index, { item, error }] of (await resolveIdItems(novelId, input.edits)).entries()) {
+                const parsed = factEdit.safeParse(item)
+                if (error || !parsed.success) failed.push({ index, error: error ?? describeIssues(parsed.error!) })
+                else ready.push({ index, edit: parsed.data })
+            }
+            const result = ready.length > 0
+                ? await editStoryFacts(prisma, { ...scope, edits: ready.map(({ edit }) => edit) })
+                : { editedFactIds: [], failed: [], createdEntities: [] }
+            failed.push(...result.failed.map(({ index, error }) => ({ index: ready[index].index, error })))
+            const report = reportFailedEdits(input.edits, failed)
+            if (result.editedFactIds.length === 0) {
+                throw new Error(`No fact was edited. ${report.map(({ index, error }) => `edits[${index}]: ${error}`).join(' ')}`)
+            }
+            return { edited: result.editedFactIds.length, ...present({ createdEntities: result.createdEntities, failed: report }) }
         }),
         write({
             name: 'delete_story_facts',
-            description: `Delete facts that should not be in the ledger at all, with their links to sources: 1 to ${MAX_STORY_FACT_BATCH} ids per call, all or nothing (an unknown id deletes nothing). To take a fact off one chapter's source only, use dropFactIds of sync_chapter_story_episode; to fix a fact, edit_story_facts. Returns deletedFactIds.`,
+            description: `Delete facts that should not be in the ledger at all, with their links to sources: 1 to ${MAX_STORY_FACT_BATCH} ids per call, all or nothing (an unknown id deletes nothing). To take a fact off one chapter's source only, use dropFactIds of sync_chapter_story_episode; to fix a fact, edit_story_facts. Returns deleted, how many.`,
             keywords: '剧情状态、删除事实、改错',
             destructive: true,
             parameters: objectSchema({
@@ -652,7 +716,7 @@ export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
                 .max(MAX_STORY_FACT_BATCH, { error: `pass at most ${MAX_STORY_FACT_BATCH} fact ids at a time; split the batch.` }),
         }).strict(), args), async (input) => {
             const result = await deleteStoryFacts(prisma, { ...scope, factIds: input.factIds })
-            return { deletedFactIds: result.deletedFactIds }
+            return { deleted: result.deletedFactIds.length }
         }),
     ]
 }

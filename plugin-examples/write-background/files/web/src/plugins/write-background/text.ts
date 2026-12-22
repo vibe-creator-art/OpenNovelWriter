@@ -5,6 +5,7 @@ const TEXT = {
     zh: {
         title: '写作背景',
         set: '设为写作背景',
+        unset: '取消写作背景',
         current: '当前写作背景',
         veil: '遮罩浓度',
         clear: '清除背景',
@@ -14,6 +15,7 @@ const TEXT = {
     en: {
         title: 'Writing background',
         set: 'Set as writing background',
+        unset: 'Clear writing background',
         current: 'Current writing background',
         veil: 'Veil',
         clear: 'Clear background',

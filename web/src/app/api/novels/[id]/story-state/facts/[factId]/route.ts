@@ -42,7 +42,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
             return NextResponse.json({ detail: 'Fact not found' }, { status: 404 })
         }
 
-        await editStoryFacts(prisma, { ownerId: user.userId, novelId, edits: [{ factId, factText }] })
+        const { failed } = await editStoryFacts(prisma, { ownerId: user.userId, novelId, edits: [{ factId, factText }] })
+        if (failed.length > 0) throw new Error(failed[0].error)
         const fact = await readStoryStateFact(prisma, { ownerId: user.userId, novelId, factId })
         await syncNovelWorkspaceStoryState(user.userId, novelId)
         scheduleNovelEmbeddingUpdate({ ownerId: user.userId, novelId, story: true })

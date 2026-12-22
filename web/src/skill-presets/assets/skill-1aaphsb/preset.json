@@ -5,7 +5,7 @@
     "presetId": "skill-1aaphsb",
     "name": "预设-总结章节+更新经历/关系+同步故事状态",
     "description": "总结章节，更新对应词条的经历和关系，并把这一章记入剧情状态",
-    "revision": 1.4,
+    "revision": 1.5,
     "enabled": true,
     "exportedAt": "2026-12-12T12:00:00.000Z"
   },

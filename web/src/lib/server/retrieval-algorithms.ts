@@ -35,10 +35,20 @@ export function rankBm25(
     documents: Array<{ id: string; text: string }>,
     limit: number
 ): RankedItem[] {
-    if (!query.trim() || documents.length === 0 || limit <= 0) return []
+    return rankBm25WithWeights(query, documents, limit).ranking
+}
+
+/** rankBm25, and what each token of the query counted: the fewer documents hold it, the more. */
+export function rankBm25WithWeights(
+    query: string,
+    documents: Array<{ id: string; text: string }>,
+    limit: number
+): { ranking: RankedItem[]; tokenWeights: Map<string, number> } {
+    const tokenWeights = new Map<string, number>()
+    if (!query.trim() || documents.length === 0 || limit <= 0) return { ranking: [], tokenWeights }
 
     const queryTokens = tokenizeForRetrieval(query)
-    if (queryTokens.length === 0) return []
+    if (queryTokens.length === 0) return { ranking: [], tokenWeights }
 
     const queryFrequencies = new Map<string, number>()
     for (const token of queryTokens) {
@@ -55,15 +65,13 @@ export function rankBm25(
         1,
         documentTokens.reduce((sum, document) => sum + document.length, 0) / documentTokens.length
     )
-    const documentFrequencies = new Map<string, number>()
     for (const token of queryFrequencies.keys()) {
-        documentFrequencies.set(
-            token,
-            documentTokens.reduce(
-                (count, document) => count + (document.frequencies.has(token) ? 1 : 0),
-                0
-            )
+        const documentFrequency = documentTokens.reduce(
+            (count, document) => count + (document.frequencies.has(token) ? 1 : 0),
+            0
         )
+        // The inverse document frequency.
+        tokenWeights.set(token, Math.log(1 + (documents.length - documentFrequency + 0.5) / (documentFrequency + 0.5)))
     }
 
     const scores = documentTokens.map((document) => {
@@ -71,27 +79,24 @@ export function rankBm25(
         for (const [token, queryFrequency] of queryFrequencies) {
             const termFrequency = document.frequencies.get(token) ?? 0
             if (termFrequency === 0) continue
-            const documentFrequency = documentFrequencies.get(token) ?? 0
-            const inverseDocumentFrequency = Math.log(
-                1 + (documents.length - documentFrequency + 0.5) / (documentFrequency + 0.5)
-            )
             const lengthNormalization =
                 termFrequency
                 + RETRIEVAL_BM25_K1
                     * (1 - RETRIEVAL_BM25_B + RETRIEVAL_BM25_B * (document.length / averageLength))
             score +=
                 queryFrequency
-                * inverseDocumentFrequency
+                * (tokenWeights.get(token) ?? 0)
                 * ((termFrequency * (RETRIEVAL_BM25_K1 + 1)) / lengthNormalization)
         }
         return { id: document.id, score }
     })
 
-    return scores
+    const ranking = scores
         .filter((item) => item.score > 0)
         .sort((left, right) => right.score - left.score || left.id.localeCompare(right.id))
         .slice(0, limit)
         .map((item, index) => ({ ...item, rank: index + 1 }))
+    return { ranking, tokenWeights }
 }
 
 export function cosineSimilarity(left: number[], right: number[]) {

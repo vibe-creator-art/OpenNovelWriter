@@ -193,3 +193,16 @@ test('the conversation\'s edit line is drawn from what the tool gives the interf
     const [stored] = messages.filter((message) => message.kind === 'tool')
     assert.deepEqual(projectAgentMessage(stored).manuscriptEdit, { chapterId: 'c1', failedCount: 1, editIds: ['edit-1', 'edit-2'] })
 })
+
+test('a call is titled with its key argument; names are listed', () => {
+    const { run, messages } = recorder()
+    const titled = (toolName, args) => {
+        run.handle({ type: 'tool_execution_start', toolCallId: `t${messages.length}`, toolName, args })
+        return messages.at(-1).content
+    }
+    assert.equal(titled('query_story_state', { names: ['洛海瑶', '魏无极'], category: 'LOCATION' }), 'query_story_state: 洛海瑶、魏无极')
+    assert.equal(titled('query_story_state', { category: 'EVENT' }), 'query_story_state')
+    assert.equal(titled('inspect_story_ledger', { query: '海瑶' }), 'inspect_story_ledger: 海瑶')
+    assert.equal(titled('get_writing_context', { chapterId: 'c1', focus: '洛海瑶进城' }), 'get_writing_context: 洛海瑶进城')
+    assert.equal(titled('get_writing_context', { chapterId: 'c1' }), 'get_writing_context')
+})

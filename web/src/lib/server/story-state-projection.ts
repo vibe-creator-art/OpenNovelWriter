@@ -1,9 +1,10 @@
 // The Agent's read-only copy of Story State: the files of novel/story-state/. They are written from the same
 // snapshot the editor views read, and decide "holds now" and "happens at" with the same functions, so the Agent
 // and the author see one ledger. The Agent searches them with grep on books with thousands of facts: every fact
-// is one line that names its subject, with its ids in a trailing HTML comment.
+// is one line that names its subject, with its id in a trailing HTML comment. The ids are short ones (short-id.cjs).
 
 import type { StoryStatePendingDetail } from '@/lib/server/story-state'
+import { describeStoryStateCoverage } from '@/lib/server/story-state-coverage'
 import {
     STORED_STORY_FACT_CATEGORIES,
     isStoryEvent,
@@ -21,7 +22,11 @@ type StoryStateProjectionFile = (typeof STORY_STATE_PROJECTION_FILES)[number]
 /** pending.md lists this many unrecorded chapters, then only counts the rest. */
 const LISTED_UNRECORDED_CHAPTERS = 50
 
+/** Full id → short id. */
+type ShortId = (id: string) => string
+
 type Ledger = {
+    short: ShortId
     names: Map<string, string>
     entityRank: Map<string, number>
     moments: Map<string, { label: string; storyOrder: number }>
@@ -72,8 +77,8 @@ function factBody(ledger: Ledger, fact: StoryStateFact) {
     return `${oneLine(subject)} — ${what}: ${oneLine(fact.factText)}`
 }
 
-function factComment(fact: StoryStateFact) {
-    return `<!-- fact_id: ${fact.id}; episode_ids: ${fact.sourceIds.join(',')}${fact.stale ? '; stale: true' : ''} -->`
+function factComment(ledger: Ledger, fact: StoryStateFact) {
+    return `<!-- ${ledger.short(fact.id)}${fact.stale ? '; stale' : ''} -->`
 }
 
 function chapterName(chapter: StoryStateChapterRef | null) {
@@ -82,7 +87,11 @@ function chapterName(chapter: StoryStateChapterRef | null) {
     return title ? `Chapter ${chapter.number} · ${title}` : `Chapter ${chapter.number}`
 }
 
-function buildNow(snapshot: StoryStateSnapshot, ledger: Ledger) {
+function counted(count: number, one: string, many: string) {
+    return `${count} ${count === 1 ? one : many}`
+}
+
+function buildNow(snapshot: StoryStateSnapshot, ledger: Ledger, coverage: string) {
     const holding = sortFacts(ledger, snapshot.facts.filter((fact) =>
         fact.sourceIds.length > 0 && storyFactHolds(storyFactPhase(phaseInput(ledger, fact), null))))
     const groups = new Map<string, StoryStateFact[]>()
@@ -91,22 +100,24 @@ function buildNow(snapshot: StoryStateSnapshot, ledger: Ledger) {
     const lines = [
         '# Story State Now',
         '',
-        'The states that hold now, grouped by the person or thing they are about and ordered by category. Only facts that have a source; events and states that have ended are in timeline.md. "since" names the moment a state started; a state without it has held since before the story began. `stale: true`: every chapter summary it was read from has changed since it was recorded.',
+        `${counted(holding.length, 'state', 'states')} about ${counted(groups.size, 'person or thing', 'people and things')}. ${coverage}`,
+        '',
+        'The states that hold now, grouped by the person or thing they are about and ordered by category. Only facts that have a source; events and states that have ended are in timeline.md. "since" names the moment a state started; a state without it has held since before the story began. The comment after a heading is the entity_id, the one after a line the fact_id; `stale` there: every chapter summary the fact was read from has changed since it was recorded.',
         '',
     ]
     if (groups.size === 0) lines.push('No state holds now.', '')
     for (const [entityId, facts] of groups) {
-        lines.push(`## ${oneLine(ledger.names.get(entityId) ?? entityId)} <!-- entity_id: ${entityId} -->`, '')
+        lines.push(`## ${oneLine(ledger.names.get(entityId) ?? entityId)} <!-- ${ledger.short(entityId)} -->`, '')
         for (const fact of facts) {
             const since = fact.validFromMomentId ? ` (since ${momentLabel(ledger, fact.validFromMomentId)})` : ''
-            lines.push(`- ${factBody(ledger, fact)}${since} ${factComment(fact)}`)
+            lines.push(`- ${factBody(ledger, fact)}${since} ${factComment(ledger, fact)}`)
         }
         lines.push('')
     }
     return lines.join('\n')
 }
 
-function buildTimeline(snapshot: StoryStateSnapshot, ledger: Ledger) {
+function buildTimeline(snapshot: StoryStateSnapshot, ledger: Ledger, coverage: string) {
     type AtMoment = { happens: StoryStateFact[]; starts: StoryStateFact[]; ends: StoryStateFact[] }
     const byMoment = new Map<string, AtMoment>()
     const at = (momentId: string) => {
@@ -132,52 +143,56 @@ function buildTimeline(snapshot: StoryStateSnapshot, ledger: Ledger) {
     const lines = [
         '# Story Timeline',
         '',
-        'Every moment in story order: the order things happen in the story, not the order of the chapters. Under each moment: the events that happen at it, the states that start at it, and the states that end at it (at its end moment a state no longer holds). Each line starts with its moment\'s label. Only facts that have a source.',
+        `${counted(snapshot.moments.length, 'moment', 'moments')}. ${coverage}`,
+        '',
+        'Every moment in story order: the order things happen in the story, not the order of the chapters. Under each moment: the events that happen at it, the states that start at it, and the states that end at it (at its end moment a state no longer holds). Each line starts with its moment\'s label. Only facts that have a source. The comment after a heading is the moment_id, with the chapter_id of the chapter that brought it up; the one after a line is the fact_id, with `stale` when every chapter summary it was read from has changed since.',
         '',
     ]
     if (snapshot.moments.length === 0) lines.push('No moments yet.', '')
     for (const [index, moment] of snapshot.moments.entries()) {
-        const source = moment.sourceChapter ? `; source_chapter_id: ${moment.sourceChapter.id}` : ''
-        lines.push(`## ${index + 1}. ${oneLine(moment.label)} <!-- moment_id: ${moment.id}${source} -->`, '')
+        const source = moment.sourceChapter ? `; chapter: ${ledger.short(moment.sourceChapter.id)}` : ''
+        lines.push(`## ${index + 1}. ${oneLine(moment.label)} <!-- ${ledger.short(moment.id)}${source} -->`, '')
         const entry = byMoment.get(moment.id)
         if (!entry) continue
         const label = oneLine(moment.label)
-        for (const fact of entry.happens) lines.push(`- [${label}] happens: ${factBody(ledger, fact)} ${factComment(fact)}`)
+        for (const fact of entry.happens) lines.push(`- [${label}] happens: ${factBody(ledger, fact)} ${factComment(ledger, fact)}`)
         for (const fact of entry.starts) {
             const until = fact.validToMomentId ? ` (until ${momentLabel(ledger, fact.validToMomentId)})` : ''
-            lines.push(`- [${label}] starts: ${factBody(ledger, fact)}${until} ${factComment(fact)}`)
+            lines.push(`- [${label}] starts: ${factBody(ledger, fact)}${until} ${factComment(ledger, fact)}`)
         }
         for (const fact of entry.ends) {
             const since = fact.validFromMomentId ? ` (since ${momentLabel(ledger, fact.validFromMomentId)})` : ''
-            lines.push(`- [${label}] ends: ${factBody(ledger, fact)}${since} ${factComment(fact)}`)
+            lines.push(`- [${label}] ends: ${factBody(ledger, fact)}${since} ${factComment(ledger, fact)}`)
         }
         lines.push('')
     }
     if (unplaced.length > 0) {
         lines.push('## Events not placed in time', '')
-        for (const fact of unplaced) lines.push(`- [no moment] happens: ${factBody(ledger, fact)} ${factComment(fact)}`)
+        for (const fact of unplaced) lines.push(`- [no moment] happens: ${factBody(ledger, fact)} ${factComment(ledger, fact)}`)
         lines.push('')
     }
     return lines.join('\n')
 }
 
-function buildEntities(snapshot: StoryStateSnapshot) {
+function buildEntities(snapshot: StoryStateSnapshot, short: ShortId, coverage: string) {
     const lines = [
         '# Story Entities',
         '',
-        'The people and things of the ledger with their aliases. `kind` is what it is; `term_id` is the term it is bound to.',
+        `${counted(snapshot.entities.length, 'person or thing', 'people and things')}. ${coverage}`,
+        '',
+        'The people and things of the ledger with their aliases. The comment after a name is the entity_id, what it is, and the term_id of the term it is bound to.',
         '',
     ]
     if (snapshot.entities.length === 0) lines.push('No entities yet.', '')
     for (const entity of snapshot.entities) {
-        lines.push(`## ${oneLine(entity.name)} <!-- entity_id: ${entity.id}; kind: ${entity.kind}${entity.termId ? `; term_id: ${entity.termId}` : ''} -->`, '')
+        lines.push(`## ${oneLine(entity.name)} <!-- ${short(entity.id)}; ${entity.kind}${entity.termId ? `; term: ${short(entity.termId)}` : ''} -->`, '')
         if (entity.aliases.length > 0) lines.push(`Aliases: ${entity.aliases.map((alias) => oneLine(alias.alias)).join('、')}`, '')
         if (entity.summary?.trim()) lines.push(entity.summary.trim(), '')
     }
     return lines.join('\n')
 }
 
-function buildPending(pending: StoryStatePendingDetail) {
+function buildPending(pending: StoryStatePendingDetail, short: ShortId) {
     const { chapters, outdatedSources, unsourcedFacts, uncategorizedFactCount, duplicateEntities, unrecordedChapters } = pending
     const lines = ['# Story State Pending', '']
     const repairs = outdatedSources.length + unsourcedFacts.length + uncategorizedFactCount + duplicateEntities.length
@@ -198,8 +213,8 @@ function buildPending(pending: StoryStatePendingDetail) {
             'Chapters whose summary changed (outdated) or was emptied (source_empty) after they were recorded. Their facts still count, marked stale, until the chapter is recorded again.',
             '',
             ...outdatedSources.map((source) => {
-                const chapterId = source.chapter ? `; chapter_id: ${source.chapter.id}` : ''
-                return `- ${chapterName(source.chapter)}: ${source.syncStatus}, ${source.factCount} fact${source.factCount === 1 ? '' : 's'} <!-- episode_id: ${source.sourceId}${chapterId}; sync_status: ${source.syncStatus} -->`
+                const chapterId = source.chapter ? `; chapter_id: ${short(source.chapter.id)}` : ''
+                return `- ${chapterName(source.chapter)}: ${source.syncStatus}, ${source.factCount} fact${source.factCount === 1 ? '' : 's'} <!-- episode_id: ${short(source.sourceId)}${chapterId} -->`
             }),
             '',
         )
@@ -208,7 +223,7 @@ function buildPending(pending: StoryStatePendingDetail) {
         lines.push(
             `## Unsourced facts (${unsourcedFacts.length})`,
             '',
-            'Facts none of whose sources counts any more. query_story_state with pendingOnly: true lists them, each with the sources it was read from.',
+            'Facts none of whose sources counts any more. inspect_story_ledger with pendingOnly: true lists them, each with the sources it was read from.',
             '',
         )
     }
@@ -216,7 +231,7 @@ function buildPending(pending: StoryStatePendingDetail) {
         lines.push(
             `## Uncategorized facts (${uncategorizedFactCount})`,
             '',
-            'Facts not filed under a category yet. query_story_state with category: "UNCATEGORIZED" lists them.',
+            'Facts not filed under a category yet. inspect_story_ledger with category: "UNCATEGORIZED" lists them.',
             '',
         )
     }
@@ -227,7 +242,7 @@ function buildPending(pending: StoryStatePendingDetail) {
             'People or things that share a name or an alias exactly, one group per line.',
             '',
             ...duplicateEntities.map((group) =>
-                `- ${group.map((entity) => `${oneLine(entity.name)} (${entity.kind})`).join(', ')} <!-- entity_ids: ${group.map((entity) => entity.id).join(', ')} -->`),
+                `- ${group.map((entity) => `${oneLine(entity.name)} (${entity.kind})`).join(', ')} <!-- entity_ids: ${group.map((entity) => short(entity.id)).join(', ')} -->`),
             '',
         )
     }
@@ -238,7 +253,7 @@ function buildPending(pending: StoryStatePendingDetail) {
             '',
             'Chapters that have a summary but are not in the ledger yet, in book order.',
             '',
-            ...unrecordedChapters.slice(0, LISTED_UNRECORDED_CHAPTERS).map((chapter) => `- ${chapterName(chapter)} <!-- chapter_id: ${chapter.id} -->`),
+            ...unrecordedChapters.slice(0, LISTED_UNRECORDED_CHAPTERS).map((chapter) => `- ${chapterName(chapter)} <!-- chapter_id: ${short(chapter.id)} -->`),
             ...(rest > 0 ? [`- … and ${rest} more chapter${rest === 1 ? '' : 's'}.`] : []),
             '',
         )
@@ -250,16 +265,19 @@ function buildPending(pending: StoryStatePendingDetail) {
 export function buildStoryStateProjection(
     snapshot: StoryStateSnapshot,
     pending: StoryStatePendingDetail,
+    short: ShortId,
 ): Record<StoryStateProjectionFile, string> {
     const ledger: Ledger = {
+        short,
         names: new Map(snapshot.entities.map((entity) => [entity.id, entity.name])),
         entityRank: new Map(snapshot.entities.map((entity, index) => [entity.id, index])),
         moments: new Map(snapshot.moments.map((moment) => [moment.id, { label: moment.label, storyOrder: moment.storyOrder }])),
     }
+    const coverage = describeStoryStateCoverage(pending.chapters, 'en')
     return {
-        'now.md': buildNow(snapshot, ledger),
-        'timeline.md': buildTimeline(snapshot, ledger),
-        'entities.md': buildEntities(snapshot),
-        'pending.md': buildPending(pending),
+        'now.md': buildNow(snapshot, ledger, coverage),
+        'timeline.md': buildTimeline(snapshot, ledger, coverage),
+        'entities.md': buildEntities(snapshot, short, coverage),
+        'pending.md': buildPending(pending, short),
     }
 }

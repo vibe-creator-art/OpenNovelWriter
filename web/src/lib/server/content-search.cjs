@@ -2,6 +2,7 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { z } = require('zod')
+const { assignShortIds } = require('../short-id.cjs')
 const { getTermStateEntries, assignUniqueTermFileNames, getTermCategoryLabel } = require('./novel-workspace-terms.cjs')
 
 const CONTENT_SEARCH_KINDS = ['full_novel', 'act', 'chapter', 'act_outline', 'chapter_outline', 'snippet', 'term', 'label', 'term_tag']
@@ -42,6 +43,9 @@ async function searchContent({ prisma, ownerId, novelId, workspaceRoot }, args) 
     const acts = new Map(novel.acts.map((act) => [act.number, act]))
     const chapters = [...novel.chapters].sort((a, b) => a.actNumber - b.actNumber || a.order - b.order || a.id.localeCompare(b.id))
     const chapterById = new Map(chapters.map((chapter, index) => [chapter.id, { ...chapter, number: index + 1 }]))
+    // Files are named by short ids; a target keeps the full one.
+    const chapterFiles = assignShortIds(chapters.map((chapter) => chapter.id))
+    const snippetFiles = assignShortIds(novel.snippets.map((snippet) => snippet.id))
     // Context says where an item sits. It leaves out what the item's own title and target already say.
     const actContext = (number) => {
         const actTitle = acts.get(number)?.title?.trim()
@@ -78,7 +82,7 @@ async function searchContent({ prisma, ownerId, novelId, workspaceRoot }, args) 
         const displayName = `${chapterName(chapter.number)} · ${title}`
         add({ kind: 'chapter', title, context: chapterPlace(chapter),
             names: [chapterName(chapter.number), displayName], target: { kind: 'chapter', chapterId: chapter.id },
-            file: `chapters/${chapter.id}.md` })
+            file: `chapters/${chapterFiles.get(chapter.id)}.md` })
     }
     for (const outline of novel.outlines) {
         if (outline.type === 'ACT') {
@@ -94,12 +98,12 @@ async function searchContent({ prisma, ownerId, novelId, workspaceRoot }, args) 
             const title = chapter.title.trim() || chapterName(chapter.number)
             add({ kind: 'chapter_outline', title: `${title} · ${outlineName('chapter')}`,
                 names: [title, `${chapterName(chapter.number)} · ${outlineName('chapter')}`], context: chapterPlace(chapter),
-                target: { kind: 'chapter_outline', chapterId: chapter.id }, file: `DetailedOutline/chapters/${chapter.id}.md` })
+                target: { kind: 'chapter_outline', chapterId: chapter.id }, file: `DetailedOutline/chapters/${chapterFiles.get(chapter.id)}.md` })
         }
     }
     for (const snippet of novel.snippets) add({
         kind: 'snippet', title: snippet.title.trim() || (chinese ? '未命名片段' : 'Untitled snippet'),
-        target: { kind: 'snippet', snippetId: snippet.id }, file: `snippets/${snippet.id}.md`,
+        target: { kind: 'snippet', snippetId: snippet.id }, file: `snippets/${snippetFiles.get(snippet.id)}.md`,
     })
     for (const label of novel.labels) add({ kind: 'label', title: label.name, target: { kind: 'label', labelId: label.id } })
 

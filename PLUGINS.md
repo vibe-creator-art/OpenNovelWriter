@@ -20,6 +20,7 @@ OpenNovelWriter 的插件和游戏 mod 一样，直接改源码：页面、接�
 
 - **加载顺序**：从上到下加载，越靠下优先级越高。两个插件改了同一行，用下面那个的；改了同一个函数的不同地方，两边都保留。页面会标出谁覆盖了谁、在哪个函数。
 - **不能启用**：插件要改的代码在当前版本已经变了。详情里有一段给 AI 的修复说明，可以直接复制。
+- **缺少这个插件**：文件夹已经删掉，列表里还留着它。点「从列表移除」，启动或保存列表后就不再出现。
 - **构建**：组合或 ONW 版本变了才重新构建，要半分钟到几分钟。
 - 想换插件，停掉程序再启动一次。
 - 在服务器上，页面只对服务器本机开放。终端会给出一条 `ssh -L` 命令，在自己的电脑上运行它，再打开终端里的地址。
@@ -31,6 +32,7 @@ OpenNovelWriter 的插件和游戏 mod 一样，直接改源码：页面、接�
 
 - **写作背景**（`write-background`）：在词条的「画廊」里点开一张图，选「设为写作背景」，它就成为写作区的背景。遮罩浓度在「格式 → 主题」里调。
 - **NovelAI 生图**（`novelai`）：Agent 用你自己的 NovelAI 账号画图、改图、局部重绘和放大图片，每条消息画一张。需要 NovelAI 订阅，免费试用的账号只能在 NovelAI 网站上画。启用后在「设置 → 模型用途」里填密钥，然后在对话里点名要用 NovelAI。还没有用订阅账号实测过。
+- **星光预设**（`starlight-preset`）：经原作者 [NoahFoya](https://github.com/NoahFoya/ST-PresetAssistant) 授权改编自 `ST-PresetAssistant` v1.8.0（`CC BY-NC-ND 4.0`）的故事模式小说续写套件。包含「预设-星光续写」提示词（12 款文风与多维度可调选项）、「星光-Agent直写」和「星光-模型写作」两个 Skill，以及编辑器内的可拖拽 `✨` 悬浮窗（支持一键安装套件、原地修改默认选项、切换 9 套功能方案与保存自定义方案；隐藏悬浮球后可在写作区「格式」菜单中重新打开）。
 
 ## 制作插件
 
@@ -149,6 +151,7 @@ They are in `plugin-examples/`. You do not need to copy them: the plugin page li
 
 - **Writing background** (`write-background`): open an image in the Gallery of a term and choose "Set as writing background".
 - **NovelAI images** (`novelai`): the Agent draws, changes, repaints and enlarges images with your own NovelAI account, one image per message. It needs a NovelAI subscription; a free trial works only on NovelAI's website. Enter the key under Settings → Model usage, then ask for NovelAI in a conversation. It has not been tried with a subscription yet.
+- **Starlight Preset** (`starlight-preset`): adapted with authorization from [NoahFoya's ST-PresetAssistant](https://github.com/NoahFoya/ST-PresetAssistant) v1.8.0 (`CC BY-NC-ND 4.0`). Bundles the story-mode prompt `预设-星光续写`, two writing skills (`星光-Agent直写` and `星光-模型写作`), and a draggable `✨` floating control panel to install the kit in one click, edit default prompt options in place, and switch between 9 built-in or custom feature profiles (if hidden, reopen it from the Write Format menu).
 
 ## Making plugins
 

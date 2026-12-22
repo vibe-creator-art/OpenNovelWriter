@@ -104,13 +104,13 @@ test('the first sync writes a read-only file per chapter and per active term', a
     }
 })
 
-test('a chapters folder that was removed and got one file back from a save is completed', async () => {
-    // What a data step that clears the folder leaves behind when a chapter is saved before the next full sync.
+test('a chapters folder that was removed is completed by the next save, and by the next sync', async () => {
     fs.rmSync(chaptersFolder(), { recursive: true, force: true })
     await workspace.syncNovelWorkspaceChapter(OWNER, NOVEL, 'c2')
-    assert.deepEqual(names(chaptersFolder()), ['c2.md'])
-    backdate(path.join(chaptersFolder(), 'c2.md'))
+    assert.deepEqual(names(chaptersFolder()), CHAPTER_FILES)
 
+    fs.rmSync(path.join(chaptersFolder(), 'c5.md'), { force: true })
+    backdate(path.join(chaptersFolder(), 'c2.md'))
     await workspace.ensureNovelWorkspace(OWNER, NOVEL)
 
     assert.deepEqual(names(chaptersFolder()), CHAPTER_FILES)
@@ -164,7 +164,7 @@ test('the top level holds the outline, the chapter list and the snippet index, a
 
     const files = fs.readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()
     assert.deepEqual(files, ['chapters.md', 'notes.txt', 'outline.md', 'snippets.md'])
-    assert.match(fs.readFileSync(path.join(root, 'chapters.md'), 'utf8'), /<!-- chapter_id: c1 -->/)
+    assert.match(fs.readFileSync(path.join(root, 'chapters.md'), 'utf8'), /<!-- c1 -->/)
 })
 
 test('a long novel gets every chapter file, whatever is missing', async () => {
@@ -173,7 +173,7 @@ test('a long novel gets every chapter file, whatever is missing', async () => {
     await prisma.chapter.createMany({
         data: ids.map((id, index) => ({ id, novelId: LONG_NOVEL, title: `第 ${index + 1} 章`, order: index, content: `<p>${id} 的正文。</p>` })),
     })
-    const expected = ids.map((id) => `${id}.md`)
+    const expected = ids.map((id) => `${id.slice(-6)}.md`)
 
     await workspace.ensureNovelWorkspace(OWNER, LONG_NOVEL)
     assert.deepEqual(names(chaptersFolder(LONG_NOVEL)), expected)
@@ -182,8 +182,72 @@ test('a long novel gets every chapter file, whatever is missing', async () => {
     for (const name of expected.slice(2)) fs.rmSync(path.join(chaptersFolder(LONG_NOVEL), name), { force: true })
     await workspace.ensureNovelWorkspace(OWNER, LONG_NOVEL)
     assert.deepEqual(names(chaptersFolder(LONG_NOVEL)), expected)
-    assert.match(fs.readFileSync(path.join(chaptersFolder(LONG_NOVEL), 'long-250.md'), 'utf8'), /long-250 的正文。/)
+    assert.match(fs.readFileSync(path.join(chaptersFolder(LONG_NOVEL), 'ng-250.md'), 'utf8'), /long-250 的正文。/)
 
     // The other novel's files are its own.
     assert.deepEqual(names(chaptersFolder()).filter((name) => name.startsWith('long-')), [])
+})
+
+test('files are named by short ids: old names go, and only chapters whose ids end alike get longer ones', async () => {
+    const novelId = 'short-ids'
+    const id = (ending) => `cmqwng5xq001xbl970${ending}`
+    const first = id('sk9b7cr5')
+    const second = id('x1aaaaaa')
+    const third = id('x2aaaaaa')
+    const snippetId = id('00snip01')
+    const termId = '0f8fad5b-d9cb-469f-a165-70867728950e'
+    await prisma.novel.create({ data: { id: novelId, title: '短名', ownerId: OWNER } })
+    await prisma.chapter.createMany({ data: [first, second].map((chapterId, order) => ({ id: chapterId, novelId, title: `第 ${order + 1} 章`, order, content: '<p>正文。</p>' })) })
+    await prisma.outline.create({ data: { novelId, type: 'CHAPTER', chapterId: second, content: '章纲。' } })
+    await prisma.snippet.create({ data: { id: snippetId, novelId, title: '笔记', content: '内容。' } })
+    await prisma.novelTermState.create({ data: { novelId, stateJson: JSON.stringify({ entries: [{ id: termId, title: '锈剑', categoryId: 'items' }] }) } })
+
+    // What the version before short ids left.
+    const root = workspace.getNovelWorkspacePath(OWNER, novelId)
+    const outlines = path.join(root, 'DetailedOutline', 'chapters')
+    const snippets = path.join(root, 'snippets')
+    for (const [directory, name] of [[chaptersFolder(novelId), first], [outlines, second], [snippets, snippetId]]) {
+        fs.mkdirSync(directory, { recursive: true })
+        plant(path.join(directory, `${name}.md`))
+    }
+    await workspace.ensureNovelWorkspace(OWNER, novelId)
+
+    const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf8')
+    assert.deepEqual(names(chaptersFolder(novelId)), ['9b7cr5.md', 'aaaaaa.md'])
+    assert.deepEqual(names(outlines), ['aaaaaa.md'])
+    assert.deepEqual(names(snippets), ['snip01.md'])
+    assert.match(read('chapters', '9b7cr5.md'), /<!-- chapter_id: 9b7cr5 -->/)
+    assert.match(read('DetailedOutline', 'chapters', 'aaaaaa.md'), /-->\n\n<!-- chapter_id: aaaaaa -->\n# /)
+    assert.match(read('snippets', 'snip01.md'), /<!-- snippet_id: snip01 -->/)
+    assert.match(read('terms', '锈剑.md'), /<!-- term_id: 28950e -->/)
+    assert.match(read('chapters.md'), /<!-- aaaaaa -->/)
+
+    // index.md reads which chapters have an outline from the file names.
+    const indexPath = path.join(folder, 'index.md')
+    await jiti('@/lib/server/agent-workspace-index').writeAgentWorkspaceIndex({ ownerId: OWNER, novelId, filePath: indexPath })
+    assert.match(fs.readFileSync(indexPath, 'utf8'), /1 chapter outline \(chapter 2\)/)
+
+    // A new chapter whose id ends like the second one's: both get one character more, the first is left alone.
+    backdate(path.join(chaptersFolder(novelId), '9b7cr5.md'))
+    await prisma.chapter.create({ data: { id: third, novelId, title: '第 3 章', order: 2, content: '<p>新的一章。</p>' } })
+    await workspace.syncNovelWorkspaceChapter(OWNER, novelId, third)
+    assert.deepEqual(names(chaptersFolder(novelId)), ['1aaaaaa.md', '2aaaaaa.md', '9b7cr5.md'])
+    assert.match(read('chapters', '1aaaaaa.md'), /<!-- chapter_id: 1aaaaaa -->\n# 第 2 章/)
+    assertNotWrittenAgain(path.join(chaptersFolder(novelId), '9b7cr5.md'))
+
+    // Deleted again: the second one's short name comes back.
+    await prisma.chapter.delete({ where: { id: third } })
+    await workspace.syncNovelWorkspaceChapterFiles(OWNER, novelId)
+    assert.deepEqual(names(chaptersFolder(novelId)), ['9b7cr5.md', 'aaaaaa.md'])
+
+    // Saving one snippet leaves the others alone; a deleted one's file goes with the next sync.
+    const other = id('00snip02')
+    await prisma.snippet.create({ data: { id: other, novelId, title: '另一条', content: '内容。' } })
+    backdate(path.join(snippets, 'snip01.md'))
+    await workspace.syncNovelWorkspaceSnippet(OWNER, novelId, other)
+    assert.deepEqual(names(snippets), ['snip01.md', 'snip02.md'])
+    assertNotWrittenAgain(path.join(snippets, 'snip01.md'))
+    await prisma.snippet.delete({ where: { id: snippetId } })
+    await workspace.syncNovelWorkspaceSnippets(OWNER, novelId)
+    assert.deepEqual(names(snippets), ['snip02.md'])
 })

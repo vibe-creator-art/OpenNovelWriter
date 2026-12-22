@@ -1,0 +1,16 @@
+{
+  "schema": "open-novel-writer/skill-preset",
+  "version": 1,
+  "metadata": {
+    "presetId": "skill-starlight-direct",
+    "name": "星光-Agent直写",
+    "description": "使用星光预设（预设-星光续写）的当前默认配置，在普通对话中由当前 Agent 直接撰写章节正文并落稿，无需绑定外部模型。",
+    "revision": 1.1,
+    "enabled": true,
+    "exportedAt": "2026-12-21T12:00:00.000Z"
+  },
+  "entrySkill": "skill",
+  "skills": [
+    "skill"
+  ]
+}

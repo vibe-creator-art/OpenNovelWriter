@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 // Term-state → workspace-projection logic shared by the novel workspace (novel-workspace.ts),
 // the agent term tools and content search.
+const { assignShortIds } = require('../short-id.cjs')
 const { buildNovelWorkspaceTermMarkdown } = require('./novel-workspace-projection.cjs')
 
 const DEFAULT_TERM_CATEGORY_IDS = ['characters', 'locations', 'items', 'lore']
@@ -104,6 +105,8 @@ function buildTermProjectionSnapshots(input) {
         titleById.set(id, title)
     }
 
+    // Archived terms count too: the tools tell short ids apart among all terms (novel-short-ids.ts).
+    const shortIds = assignShortIds(entries.flatMap((entry) => (typeof entry.id === 'string' && entry.id.trim() ? [entry.id.trim()] : [])))
     const fileNameById = assignUniqueTermFileNames(
         activeEntries.map((entry) => ({
             id: typeof entry.id === 'string' ? entry.id.trim() : '',
@@ -138,7 +141,7 @@ function buildTermProjectionSnapshots(input) {
             }
             const markdown = buildNovelWorkspaceTermMarkdown({
                 language: input.language,
-                term,
+                term: { ...term, id: shortIds.get(id) },
             })
             return {
                 term,

@@ -36,14 +36,18 @@ function manuscript(t, { acts = [], chapters = [], drafts = [], sessionId = 'ses
             '@/lib/server/retrieval-auto-embedding': { scheduleNovelEmbeddingUpdate: (input) => { embeddingRequests.push(input) } },
             '@/lib/server/manuscript-word-count': {
                 calculateManuscriptWordCount: (html) => plain(html).length,
-                updateChapterContentWithStats: async (db, chapterId, html) => ({
-                    chapter: await db.chapter.update({ where: { id: chapterId }, data: { content: html, wordCount: plain(html).length } }),
-                }),
+                updateChapterContentWithStats: async (db, chapterId, html) => {
+                    const before = plain((await db.chapter.findUnique({ where: { id: chapterId }, select: { content: true } })).content).length
+                    return {
+                        chapter: await db.chapter.update({ where: { id: chapterId }, data: { content: html, wordCount: plain(html).length } }),
+                        delta: plain(html).length - before,
+                    }
+                },
             },
             '@/lib/server/story-state': { deactivateStoryEpisodesForChapter: async () => {} },
             '@/lib/server/novel-workspace': {
-                removeNovelWorkspaceChapter: async () => {},
                 syncNovelWorkspaceChapter: async () => {},
+                syncNovelWorkspaceChapterFiles: async () => {},
                 syncNovelWorkspaceDetailedOutlines: async () => {},
                 syncNovelWorkspaceOutline: async () => {},
                 syncNovelWorkspaceStoryState: async () => {},
@@ -186,6 +190,7 @@ test('edit_chapter_content tells the model what changed in numbers and gives the
         ok: true, chapterId: 'c2',
         regions: [{ removedChars: 6, addedChars: 12 }, { removedChars: 0, addedChars: 8 }],
         chapterWordCount: plain(novel.content('c2')).length,
+        wordCountChange: 14,
         failed: [{ index: 1, error: result.failed[0].error }],
         note: 'Saved. The author sees these as pending changes to accept or reject.',
     })
@@ -205,7 +210,7 @@ test('a line * * * in the new text is a section break: stored as a divider, no w
     const novel = manuscript(t, { acts: [1], chapters: [['c1', 1, 1, '开端', '<p>一。</p>']] })
     const written = await novel.call('edit_chapter_content', { chapterId: 'c1', edits: [{ old_text: '', new_text: '* * *\n\n二。' }] })
     assert.equal(novel.content('c1'), '<p>一。</p><hr><p>二。</p>')
-    assert.equal(written.chapterWordCount, 4)
+    assert.deepEqual([written.chapterWordCount, written.wordCountChange], [4, 2])
     await novel.call('edit_chapter_content', { chapterId: 'c1', edits: [{ old_text: '一。\n\n* * *\n\n二。', new_text: '一。\n\n二。' }] })
     assert.equal(novel.content('c1'), '<p>一。</p><p>二。</p>')
 })

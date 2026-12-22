@@ -11,7 +11,9 @@ import { createOutlineTools } from './outline'
 import { createRetrievalTools } from './retrieval'
 import { createSnippetTools } from './snippets'
 import { createStoryStateTools } from './story-state'
+import { createStoryStateQueryTool } from './story-state-query'
 import { createTermTools } from './terms'
+import { createWritingContextTool } from './writing-context'
 
 export type { OnwToolContext } from './context'
 export { applyUserInputSetting, createInteractionTools, isNovelUserInputEnabled } from './interaction'
@@ -19,11 +21,13 @@ export { applyUserInputSetting, createInteractionTools, isNovelUserInputEnabled 
 /** Every ONW tool's spec for one session. Tests read these; sessions use createOnwTools. */
 export function createOnwToolSpecs(context: OnwToolContext): OnwToolSpec[] {
     return [
+        createWritingContextTool(context),
         ...createRetrievalTools(context),
         ...createManuscriptTools(context),
         ...createOutlineTools(context),
         ...createSnippetTools(context),
         ...createTermTools(context),
+        createStoryStateQueryTool(context),
         ...createStoryStateTools(context),
         ...createContinuationTools(context),
         ...createLibraryTools(context),

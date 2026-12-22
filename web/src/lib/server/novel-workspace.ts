@@ -7,6 +7,8 @@ import { markdownToPlainText } from '@/lib/markdown/plain-text'
 import type { MaterialFormat } from '@/lib/materials'
 import { getOpenNovelWriterDataDir } from '@/lib/server/data-dir'
 import { syncMaterialsProjection } from '@/lib/server/material-projection'
+import { loadShortIds } from '@/lib/server/novel-short-ids'
+import { assignShortIds } from '@/lib/short-id.cjs'
 import { getTermStateEntries } from '@/lib/term-state'
 import { getStoryStatePending, getStoryStateSnapshot } from '@/lib/server/story-state'
 import { STORY_STATE_PROJECTION_FILES, buildStoryStateProjection } from '@/lib/server/story-state-projection'
@@ -94,6 +96,7 @@ type NovelWorkspaceIndexInput = {
 }
 
 type NovelWorkspaceChapterInput = {
+    /** The short id. */
     id: string
     title: string
     language: string | null
@@ -121,13 +124,14 @@ type NovelWorkspaceSnippetIndexInput = {
 
 type NovelWorkspaceSnippetProjectionInput = {
     language: string | null
+    /** With its short id. */
     snippet: NovelWorkspaceSnippetInput
 }
 
 type NovelWorkspaceDetailedOutlineInput = {
     language: string | null
     kind: 'chapter' | 'act'
-    outlineId: string
+    /** The short id. */
     chapterId?: string
     actNumber?: number
     chapterNumber?: number
@@ -147,20 +151,12 @@ export function getNovelWorkspaceOutlinePath(ownerId: string, novelId: string) {
     return getNovelWorkspaceProjectionPath(ownerId, novelId, OUTLINE_FILE_NAME)
 }
 
-function getNovelWorkspaceChapterPath(ownerId: string, novelId: string, chapterId: string) {
-    return getNovelWorkspaceProjectionPath(ownerId, novelId, CHAPTERS_DIR_NAME, `${chapterId}.md`)
-}
-
 export function getNovelWorkspaceTermsPath(ownerId: string, novelId: string) {
     return getNovelWorkspaceProjectionPath(ownerId, novelId, TERMS_DIR_NAME)
 }
 
 function getNovelWorkspaceSnippetsPath(ownerId: string, novelId: string) {
     return getNovelWorkspaceProjectionPath(ownerId, novelId, SNIPPETS_DIR_NAME)
-}
-
-function getNovelWorkspaceSnippetPath(ownerId: string, novelId: string, snippetId: string) {
-    return getNovelWorkspaceProjectionPath(ownerId, novelId, SNIPPETS_DIR_NAME, `${snippetId}.md`)
 }
 
 function getNovelWorkspaceMaterialsPath(ownerId: string, novelId: string) {
@@ -263,7 +259,7 @@ export async function syncNovelWorkspaceSnippets(ownerId: string, novelId: strin
 }
 
 export async function syncNovelWorkspaceSnippet(ownerId: string, novelId: string, snippetId: string) {
-    return withNovelWorkspaceSyncLock(ownerId, novelId, () => syncNovelWorkspaceSnippetUnlocked(ownerId, novelId, snippetId))
+    return withNovelWorkspaceSyncLock(ownerId, novelId, () => syncNovelWorkspaceSnippetsUnlocked(ownerId, novelId, snippetId))
 }
 
 export async function syncNovelWorkspaceMaterials(ownerId: string, novelId: string) {
@@ -274,12 +270,9 @@ export async function syncNovelWorkspaceStoryState(ownerId: string, novelId: str
     return withNovelWorkspaceSyncLock(ownerId, novelId, () => syncNovelWorkspaceStoryStateUnlocked(ownerId, novelId))
 }
 
-export async function removeNovelWorkspaceChapter(ownerId: string, novelId: string, chapterId: string) {
-    return withNovelWorkspaceSyncLock(ownerId, novelId, () => removeNovelWorkspaceChapterUnlocked(ownerId, novelId, chapterId))
-}
-
-export async function removeNovelWorkspaceSnippet(ownerId: string, novelId: string, snippetId: string) {
-    return withNovelWorkspaceSyncLock(ownerId, novelId, () => removeNovelWorkspaceSnippetUnlocked(ownerId, novelId, snippetId))
+/** Bring chapters/ in line with the novel once a chapter's row is gone. chapters.md is written with the outline. */
+export async function syncNovelWorkspaceChapterFiles(ownerId: string, novelId: string) {
+    return withNovelWorkspaceSyncLock(ownerId, novelId, () => completeNovelWorkspaceChaptersUnlocked(ownerId, novelId))
 }
 
 async function syncNovelWorkspaceOutlineUnlocked(ownerId: string, novelId: string) {
@@ -357,7 +350,7 @@ async function syncNovelWorkspaceDetailedOutlinesUnlocked(ownerId: string, novel
             language: true,
             acts: { select: { number: true, title: true } },
             chapters: { select: { id: true, title: true, actNumber: true, order: true } },
-            outlines: { select: { id: true, type: true, actNumber: true, chapterId: true, content: true } },
+            outlines: { select: { type: true, actNumber: true, chapterId: true, content: true } },
         },
     })
     if (!novel) return null
@@ -373,6 +366,7 @@ async function syncNovelWorkspaceDetailedOutlinesUnlocked(ownerId: string, novel
     const chapterNumberById = new Map<string, number>()
     sortedChapters.forEach((chapter, index) => chapterNumberById.set(chapter.id, index + 1))
     const chapterById = new Map(novel.chapters.map((chapter) => [chapter.id, chapter]))
+    const shortIds = assignShortIds(novel.chapters.map((chapter) => chapter.id))
     const actTitleByNumber = new Map<number, string | null>()
     for (const act of novel.acts) actTitleByNumber.set(act.number, act.title)
 
@@ -385,12 +379,11 @@ async function syncNovelWorkspaceDetailedOutlinesUnlocked(ownerId: string, novel
             if (!outline.chapterId) continue
             const chapter = chapterById.get(outline.chapterId)
             if (!chapter) continue
-            const filePath = path.join(rootPath, DETAILED_OUTLINE_CHAPTERS_DIR_NAME, `${chapter.id}.md`)
+            const filePath = path.join(rootPath, DETAILED_OUTLINE_CHAPTERS_DIR_NAME, `${shortIds.get(chapter.id)}.md`)
             await writeReadonlyProjectionFile(filePath, buildNovelWorkspaceDetailedOutlineMarkdown({
                 language: novel.language,
                 kind: 'chapter',
-                outlineId: outline.id,
-                chapterId: chapter.id,
+                chapterId: shortIds.get(chapter.id),
                 chapterNumber: chapterNumberById.get(chapter.id) ?? chapter.order,
                 title: chapter.title,
                 content: outline.content,
@@ -402,7 +395,6 @@ async function syncNovelWorkspaceDetailedOutlinesUnlocked(ownerId: string, novel
             await writeReadonlyProjectionFile(filePath, buildNovelWorkspaceDetailedOutlineMarkdown({
                 language: novel.language,
                 kind: 'act',
-                outlineId: outline.id,
                 actNumber: outline.actNumber,
                 title: actTitleByNumber.get(outline.actNumber) ?? null,
                 content: outline.content,
@@ -415,58 +407,20 @@ async function syncNovelWorkspaceDetailedOutlinesUnlocked(ownerId: string, novel
 }
 
 async function syncNovelWorkspaceChapterUnlocked(ownerId: string, novelId: string, chapterId: string) {
-    const workspacePath = await ensureNovelWorkspaceDirectory(ownerId, novelId)
-    const novel = await prisma.novel.findFirst({
-        where: { id: novelId, ownerId },
-        select: {
-            language: true,
-            chapters: {
-                where: { id: chapterId },
-                select: {
-                    id: true,
-                    title: true,
-                    summary: true,
-                    content: true,
-                },
-            },
-        },
-    })
-
-    if (!novel) return null
-    const chapter = novel?.chapters[0] ?? null
-    if (!chapter) return null
-
-    const chapterPath = await writeNovelWorkspaceChapterFile(workspacePath, novel.language, chapter)
-    await syncNovelWorkspaceChapterListUnlocked(ownerId, novelId)
-
-    return chapterPath
-}
-
-async function writeNovelWorkspaceChapterFile(
-    workspacePath: string,
-    language: string | null,
-    chapter: { id: string; title: string; summary: string | null; content: string }
-) {
-    const chapterPath = path.join(workspacePath, CHAPTERS_DIR_NAME, `${chapter.id}.md`)
-    await writeReadonlyProjectionFile(chapterPath, buildNovelWorkspaceChapterMarkdown({
-        id: chapter.id,
-        title: chapter.title,
-        language,
-        summary: chapter.summary,
-        content: chapter.content,
-    }))
-    return chapterPath
+    const chaptersPath = await completeNovelWorkspaceChaptersUnlocked(ownerId, novelId, chapterId)
+    if (chaptersPath) await syncNovelWorkspaceChapterListUnlocked(ownerId, novelId)
+    return chaptersPath
 }
 
 /**
  * Make chapters/ hold one file per chapter of the novel: remove the files of chapters that are gone and
- * write the ones that are missing. Saving a chapter writes only that chapter's file, so nothing else
- * repairs a folder that lost files: one a data step removed and a single save then created again, or one
- * whose first full write was cut short. A file that is there is taken as current. A step that changes
- * what every file says removes the folder (or the files), and they are written again here.
- * chapters.md is not written: it comes from the database, with the outline, in the same workspace sync.
+ * write the ones that are missing, and the one whose text was saved. Nothing else repairs a folder that lost
+ * files: one a data step removed, or one whose first full write was cut short. A file is named by its chapter's
+ * short id, so a new or deleted chapter can also give another one a new name. A file that is there is taken as
+ * current. A step that changes what every file says removes the folder (or the files), and they are written
+ * again here. chapters.md is not written: it comes from the database, with the outline, in the same workspace sync.
  */
-async function completeNovelWorkspaceChaptersUnlocked(ownerId: string, novelId: string) {
+async function completeNovelWorkspaceChaptersUnlocked(ownerId: string, novelId: string, savedChapterId?: string) {
     const workspacePath = await ensureNovelWorkspaceDirectory(ownerId, novelId)
     const novel = await prisma.novel.findFirst({
         where: { id: novelId, ownerId },
@@ -475,15 +429,22 @@ async function completeNovelWorkspaceChaptersUnlocked(ownerId: string, novelId: 
     if (!novel) return null
 
     const chaptersPath = path.join(workspacePath, CHAPTERS_DIR_NAME)
-    const missing = await removeUnexpectedMarkdownFiles(chaptersPath, novel.chapters.map((chapter) => `${chapter.id}.md`))
-    const missingIds = missing.map((fileName) => fileName.slice(0, -'.md'.length))
+    const shortIds = assignShortIds(novel.chapters.map((chapter) => chapter.id))
+    const missing = new Set(await removeUnexpectedMarkdownFiles(chaptersPath, [...shortIds.values()].map((shortId) => `${shortId}.md`)))
+    const writtenIds = [...shortIds].filter(([id, shortId]) => id === savedChapterId || missing.has(`${shortId}.md`)).map(([id]) => id)
     // In batches: a long novel's prose is not all held in memory at once, and the id list of one query stays short.
-    for (let start = 0; start < missingIds.length; start += CHAPTER_WRITE_BATCH_SIZE) {
+    for (let start = 0; start < writtenIds.length; start += CHAPTER_WRITE_BATCH_SIZE) {
         const chapters = await prisma.chapter.findMany({
-            where: { novelId, id: { in: missingIds.slice(start, start + CHAPTER_WRITE_BATCH_SIZE) } },
+            where: { novelId, id: { in: writtenIds.slice(start, start + CHAPTER_WRITE_BATCH_SIZE) } },
             select: { id: true, title: true, summary: true, content: true },
         })
-        await Promise.all(chapters.map((chapter) => writeNovelWorkspaceChapterFile(workspacePath, novel.language, chapter)))
+        await Promise.all(chapters.map((chapter) => {
+            const id = shortIds.get(chapter.id)!
+            return writeReadonlyProjectionFile(
+                path.join(chaptersPath, `${id}.md`),
+                buildNovelWorkspaceChapterMarkdown({ ...chapter, id, language: novel.language })
+            )
+        }))
     }
 
     return chaptersPath
@@ -582,7 +543,8 @@ async function syncNovelWorkspaceTermsUnlocked(
     return termsPath
 }
 
-async function syncNovelWorkspaceSnippetsUnlocked(ownerId: string, novelId: string) {
+/** Write snippets.md and the snippet files: every one, or with `savedSnippetId` that one and any that is missing. */
+async function syncNovelWorkspaceSnippetsUnlocked(ownerId: string, novelId: string, savedSnippetId?: string) {
     const workspacePath = await ensureNovelWorkspaceDirectory(ownerId, novelId)
     const novel = await prisma.novel.findFirst({
         where: { id: novelId, ownerId },
@@ -602,77 +564,26 @@ async function syncNovelWorkspaceSnippetsUnlocked(ownerId: string, novelId: stri
             },
         },
     })
-
     if (!novel) return null
 
-    const snippetsPath = getNovelWorkspaceSnippetsPath(ownerId, novelId)
-    await fs.mkdir(snippetsPath, { recursive: true })
-
     const snippets = novel.snippets.map(toSnippetProjectionInput)
-    const indexPath = path.join(workspacePath, SNIPPET_INDEX_FILE_NAME)
-    const snippetPaths = await Promise.all(snippets.map(async (snippet) => {
-        const snippetPath = path.join(snippetsPath, `${snippet.id}.md`)
-        await writeReadonlyProjectionFile(snippetPath, buildNovelWorkspaceSnippetMarkdown({
-            language: novel.language,
-            snippet,
-        }))
-        return snippetPath
+    const snippetsPath = getNovelWorkspaceSnippetsPath(ownerId, novelId)
+    const shortIds = assignShortIds(snippets.map((snippet) => snippet.id))
+    const missing = new Set(await removeUnexpectedMarkdownFiles(snippetsPath, [...shortIds.values()].map((shortId) => `${shortId}.md`)))
+    await Promise.all(snippets.map(async (snippet) => {
+        const id = shortIds.get(snippet.id)!
+        if (savedSnippetId !== undefined && snippet.id !== savedSnippetId && !missing.has(`${id}.md`)) return
+        await writeReadonlyProjectionFile(
+            path.join(snippetsPath, `${id}.md`),
+            buildNovelWorkspaceSnippetMarkdown({ language: novel.language, snippet: { ...snippet, id } })
+        )
     }))
-
-    await writeReadonlyProjectionFile(indexPath, buildNovelWorkspaceSnippetIndexMarkdown({
+    await writeReadonlyProjectionFile(path.join(workspacePath, SNIPPET_INDEX_FILE_NAME), buildNovelWorkspaceSnippetIndexMarkdown({
         title: novel.title,
         language: novel.language,
         snippets,
     }))
-
-    return {
-        indexPath,
-        snippetPaths,
-    }
-}
-
-async function syncNovelWorkspaceSnippetUnlocked(ownerId: string, novelId: string, snippetId: string) {
-    const workspacePath = await ensureNovelWorkspaceDirectory(ownerId, novelId)
-    const novel = await prisma.novel.findFirst({
-        where: { id: novelId, ownerId },
-        select: {
-            title: true,
-            language: true,
-            snippets: {
-                orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }, { createdAt: 'desc' }],
-                select: {
-                    id: true,
-                    title: true,
-                    content: true,
-                    pinned: true,
-                    createdAt: true,
-                    updatedAt: true,
-                },
-            },
-        },
-    })
-
-    if (!novel) return null
-
-    const snippets = novel.snippets.map(toSnippetProjectionInput)
-    const snippet = snippets.find((item) => item.id === snippetId) ?? null
-    if (!snippet) return null
-
-    const indexPath = path.join(workspacePath, SNIPPET_INDEX_FILE_NAME)
-    const snippetPath = getNovelWorkspaceSnippetPath(ownerId, novelId, snippetId)
-    await Promise.all([
-        writeReadonlyProjectionFile(snippetPath, buildNovelWorkspaceSnippetMarkdown({
-            language: novel.language,
-            snippet,
-        })),
-        writeReadonlyProjectionFile(indexPath, buildNovelWorkspaceSnippetIndexMarkdown({
-            title: novel.title,
-            language: novel.language,
-            snippets,
-        })),
-    ])
-
-    return snippetPath
+    return snippetsPath
 }
 
 /**
@@ -720,11 +631,12 @@ async function syncNovelWorkspaceStoryStateUnlocked(ownerId: string, novelId: st
     if (!novel) return null
 
     const scope = { ownerId, novelId }
-    const [snapshot, pending] = await Promise.all([
+    const [snapshot, pending, shortIds] = await Promise.all([
         getStoryStateSnapshot(prisma, scope),
         getStoryStatePending(prisma, scope),
+        loadShortIds(novelId, ['chapter', 'term', 'entity', 'fact', 'moment', 'episode']),
     ])
-    const files = buildStoryStateProjection(snapshot, pending)
+    const files = buildStoryStateProjection(snapshot, pending, (id) => shortIds.get(id) ?? id)
     const storyStatePath = path.join(workspacePath, STORY_STATE_DIR_NAME)
     const kept = new Set<string>(STORY_STATE_PROJECTION_FILES)
     const entries = await fs.readdir(storyStatePath, { withFileTypes: true }).catch((error) => {
@@ -740,22 +652,6 @@ async function syncNovelWorkspaceStoryStateUnlocked(ownerId: string, novelId: st
     await Promise.all(STORY_STATE_PROJECTION_FILES.map((name) =>
         writeReadonlyProjectionFile(path.join(storyStatePath, name), files[name])))
     return storyStatePath
-}
-
-async function removeNovelWorkspaceChapterUnlocked(ownerId: string, novelId: string, chapterId: string) {
-    const chapterPath = getNovelWorkspaceChapterPath(ownerId, novelId, chapterId)
-    await fs.rm(chapterPath, {
-        force: true,
-    })
-    await syncNovelWorkspaceChapterListUnlocked(ownerId, novelId)
-    return chapterPath
-}
-
-async function removeNovelWorkspaceSnippetUnlocked(ownerId: string, novelId: string, snippetId: string) {
-    const snippetPath = getNovelWorkspaceSnippetPath(ownerId, novelId, snippetId)
-    await removeWorkspaceFile(snippetPath)
-    await syncNovelWorkspaceSnippetsUnlocked(ownerId, novelId)
-    return snippetPath
 }
 
 async function writeReadonlyProjectionFile(filePath: string, content: string) {

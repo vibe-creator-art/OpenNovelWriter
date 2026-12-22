@@ -1,0 +1,35 @@
+ATTRIBUTION & AUTHORIZATION NOTICE
+
+This OpenNovelWriter official example plugin adapts ST-PresetAssistant (Starlight · 星光预设) v1.8.0
+by NoahFoya (https://github.com/NoahFoya/ST-PresetAssistant) with explicit prior authorization from
+the original author NoahFoya for non-commercial open-source adaptation and distribution as an
+OpenNovelWriter example plugin.
+
+All adapted prompt modules, option descriptions, and preset profile definitions remain subject to
+the original author's copyright and Creative Commons Attribution-NonCommercial-NoDerivatives 4.0
+International (CC BY-NC-ND 4.0) terms reproduced verbatim below.
+
+------------------------------------------------------------------------
+
+CREATIVE COMMONS ATTRIBUTION-NONCOMMERCIAL-NODERIVATIVES 4.0 INTERNATIONAL (CC BY-NC-ND 4.0)
+AND SOURCE-AVAILABLE TERMS
+
+Copyright (c) 2026 NoahFoya
+Repository: https://github.com/NoahFoya/ST-PresetAssistant
+Email: noahfoya@gmail.com
+Discord: noahfoya
+
+ALL ASSETS IN THIS REPOSITORY — including source prompt modules, UI control panel and card templates, compiled preset JSON files, and root documentation files — are publicly available under Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0):
+https://creativecommons.org/licenses/by-nc-nd/4.0/
+
+PERMISSIONS:
+- Public files in this repository are free for personal, non-commercial use, study, and local personal adjustments in SillyTavern.
+- Verbatim redistribution must include clear attribution to the original author (NoahFoya) and link back to https://github.com/NoahFoya/ST-PresetAssistant.
+
+PROHIBITIONS:
+- NO COMMERCIAL USE: Selling, paid packaging, paid distribution, paywalled hosting, or commercial monetization of any part of this project is STRICTLY PROHIBITED.
+- NO UNAUTHORIZED DERIVATIVES: Modifying or creating derivative works for redistribution, or redistributing modified/derivative versions of the code, UI, prompts, or presets without explicit prior authorization from NoahFoya is STRICTLY PROHIBITED.
+
+For authorization requests or inquiries, please contact:
+- Email: noahfoya@gmail.com
+- Discord: noahfoya

@@ -210,8 +210,9 @@ fi
 # Moves backups an older version left in web/backup/ to backup/, then finishes the data migrations the SQL cannot
 # do alone (Codex -> agent, the connection merge, notes to Markdown, skill folders named after their skills, the
 # removal of scenes, the new form of the default chapter titles, stored prompt templates converted to the new
-# template syntax, listing the ones left for their owners, then installed copies of the Story State repair preset
-# given its new name); does nothing once done. One-time, like the backup step above: remove after March 2027.
+# template syntax, listing the ones left for their owners, installed copies of the Story State repair preset given
+# its new name, then the Agent's term files that still have the full id cleared); does nothing once done. One-time,
+# like the backup step above: remove after March 2027.
 run_in_web node scripts/data-migration.cjs finish || fail 'The data migration failed. A backup made before migrating is in backup/.'
 
 # With plugins, a copy of the source is built and started instead of web/.

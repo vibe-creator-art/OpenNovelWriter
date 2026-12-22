@@ -1,6 +1,10 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 
+const { assignShortIds } = require('../short-id.cjs')
 const { htmlToManuscriptMarkdown } = require('./manuscript-edit.cjs')
+
+// Ids in these files are short ones (short-id.cjs). The builders of a whole list shorten the ids they are given;
+// the builders of one file get the short id, which is of the whole novel's making.
 
 function buildGeneratedMarkdownHeader(input) {
     const notice = isChineseLanguage(input.language)
@@ -33,12 +37,18 @@ function buildNovelWorkspaceOutlineMarkdown(novel) {
     const chapterNumbersById = new Map()
     sortedChapters.forEach((chapter, index) => chapterNumbersById.set(chapter.id, index + 1))
 
+    const shortIds = assignShortIds(sortedChapters.map((chapter) => chapter.id))
+
     const lines = [
         buildGeneratedMarkdownHeader({
             title: novel.title,
             subtitle: isChineseLanguage(language) ? '总结' : 'Outline',
             language,
         }),
+        '',
+        isChineseLanguage(language)
+            ? '章标题后的注释里是 chapter_id，正文在 chapters/<chapter_id>.md。'
+            : 'The comment after a chapter heading holds its chapter_id; the prose is in chapters/<chapter_id>.md.',
     ]
 
     for (const actNumber of actNumbers) {
@@ -50,12 +60,7 @@ function buildNovelWorkspaceOutlineMarkdown(novel) {
 
         for (const chapter of actChapters) {
             const chapterNumber = chapterNumbersById.get(chapter.id) ?? chapter.order
-            lines.push(
-                '',
-                `<!-- chapter_id: ${chapter.id} -->`,
-                `<!-- chapter_file: chapters/${chapter.id}.md -->`,
-                `#### ${formatChapterHeading(chapterNumber, chapter.title, language)}`
-            )
+            lines.push('', `#### ${formatChapterHeading(chapterNumber, chapter.title, language)} <!-- ${shortIds.get(chapter.id)} -->`)
             pushOptionalText(lines, chapter.summary)
         }
     }
@@ -81,6 +86,7 @@ function buildNovelWorkspaceChapterListMarkdown(novel) {
     }
     const actNumbers = [...new Set([...actByNumber.keys(), ...chapters.map((chapter) => chapter.actNumber)])].sort((a, b) => a - b)
     const wordTotal = chapters.reduce((sum, chapter) => sum + chapter.wordCount, 0)
+    const shortIds = assignShortIds(chapters.map((chapter) => chapter.id))
 
     const lines = [
         chinese
@@ -109,7 +115,7 @@ function buildNovelWorkspaceChapterListMarkdown(novel) {
         for (const chapter of actChapters) {
             chapterNumber += 1
             const title = normalizeOptionalMarkdownHeading(chapter.title) || (chinese ? '（无标题）' : '(untitled)')
-            lines.push(`${chapterNumber}. ${title} — ${words(chapter.wordCount)} <!-- chapter_id: ${chapter.id} -->`)
+            lines.push(`${chapterNumber}. ${title} — ${words(chapter.wordCount)} <!-- ${shortIds.get(chapter.id)} -->`)
         }
     }
 
@@ -123,24 +129,32 @@ function compareByOrder(left, right) {
 
 /** One chapter: its summary, then its prose, where a line `* * *` is a section break. */
 function buildNovelWorkspaceChapterMarkdown(chapter) {
-    const language = chapter.language
-    const chinese = isChineseLanguage(language)
+    return buildNovelWorkspaceChapterFile(chapter).markdown
+}
+
+/** The same, with the line the prose starts on, counted from 1. An empty chapter's file ends before that line. */
+function buildNovelWorkspaceChapterFile(chapter) {
+    const chinese = isChineseLanguage(chapter.language)
     const lines = [
         buildGeneratedMarkdownHeader({
             title: chapter.title,
-            language,
+            language: chapter.language,
             metadata: { chapter_id: chapter.id },
         }),
+        '',
+        `## ${chinese ? '摘要' : 'Summary'}`,
+        '',
     ]
-    for (const [heading, text] of [
-        [chinese ? '摘要' : 'Summary', chapter.summary],
-        [chinese ? '正文' : 'Content', htmlToManuscriptMarkdown(chapter.content)],
-    ]) {
-        lines.push('', `## ${heading}`, '')
-        pushOptionalText(lines, text)
-    }
+    pushOptionalText(lines, chapter.summary)
+    lines.push('', `## ${chinese ? '正文' : 'Content'}`)
 
-    return `${lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()}\n`
+    const collapseBlankLines = (text) => text.replace(/\n{3,}/g, '\n\n').trim()
+    const head = collapseBlankLines(lines.join('\n'))
+    const prose = collapseBlankLines(htmlToManuscriptMarkdown(chapter.content))
+    return {
+        markdown: `${[head, prose].filter(Boolean).join('\n\n')}\n`,
+        firstProseLine: head.split('\n').length + 2,
+    }
 }
 
 function buildNovelWorkspaceTermMarkdown(input) {
@@ -180,6 +194,7 @@ function buildNovelWorkspaceTermMarkdown(input) {
 function buildNovelWorkspaceSnippetIndexMarkdown(input) {
     const language = input.language
     const snippets = [...(input.snippets ?? [])].sort(compareSnippets)
+    const shortIds = assignShortIds(snippets.map((snippet) => snippet.id))
     const lines = [
         buildGeneratedMarkdownHeader({
             title: input.title,
@@ -191,15 +206,15 @@ function buildNovelWorkspaceSnippetIndexMarkdown(input) {
     if (snippets.length === 0) {
         lines.push('', isChineseLanguage(language) ? '暂无片段。' : 'No snippets yet.')
     } else {
+        lines.push('', isChineseLanguage(language)
+            ? '标题后的注释里是 snippet_id，全文在 snippets/<snippet_id>.md。'
+            : 'The comment after a heading holds the snippet_id; the full text is in snippets/<snippet_id>.md.')
         for (const snippet of snippets) {
             const displayTitle = getSnippetDisplayTitle(snippet, language)
             lines.push(
                 '',
-                `<!-- snippet_id: ${snippet.id} -->`,
-                `<!-- snippet_file: snippets/${snippet.id}.md -->`,
-                `### ${normalizeMarkdownHeading(displayTitle)}`,
+                `### ${normalizeMarkdownHeading(displayTitle)} <!-- ${shortIds.get(snippet.id)} -->`,
                 '',
-                `- ${isChineseLanguage(language) ? '文件' : 'File'}: snippets/${snippet.id}.md`,
                 `- ${isChineseLanguage(language) ? '置顶' : 'Pinned'}: ${formatBoolean(snippet.pinned, language)}`
             )
             pushNamedOptionalText(lines, isChineseLanguage(language) ? '预览' : 'Preview', getSnippetPreview(snippet.plainText))
@@ -239,9 +254,7 @@ function buildNovelWorkspaceDetailedOutlineMarkdown(input) {
     const subtitle = isChineseLanguage(language)
         ? (isAct ? '卷纲' : '章纲')
         : (isAct ? 'Act Outline' : 'Chapter Outline')
-    const metadata = isAct
-        ? { outline_id: input.outlineId, act_number: input.actNumber }
-        : { outline_id: input.outlineId, chapter_id: input.chapterId }
+    const metadata = isAct ? { act_number: input.actNumber } : { chapter_id: input.chapterId }
 
     const lines = [
         buildGeneratedMarkdownHeader({ title: heading, subtitle, language, metadata }),
@@ -398,6 +411,7 @@ function isChineseLanguage(language) {
 module.exports = {
     buildNovelWorkspaceOutlineMarkdown,
     buildNovelWorkspaceChapterListMarkdown,
+    buildNovelWorkspaceChapterFile,
     buildNovelWorkspaceChapterMarkdown,
     buildNovelWorkspaceTermMarkdown,
     buildNovelWorkspaceSnippetIndexMarkdown,

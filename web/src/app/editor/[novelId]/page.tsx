@@ -36,6 +36,7 @@ import { MANUSCRIPT_EDIT_ATTRIBUTE } from '@/components/editor/manuscript-revisi
 import { AgentPet } from '@/components/editor/agent-pet'
 import { EditorMobileHeader, type MobileEditorPane } from '@/components/editor/editor-mobile-header'
 import { useIsMobile } from '@/hooks/use-is-mobile'
+import { resolveShortId } from '@/lib/short-id.cjs'
 import { cn } from '@/lib/utils'
 import { MANUSCRIPT_EDITS_CHANGED_EVENT, type ManuscriptEditsChangedDetail } from '@/components/editor/manuscript-edit-events'
 import { OPEN_TERM_ENTRY_EVENT, type OpenTermEntryEventDetail, type TermEntryPanelTab } from '@/components/editor/terms/term-entry-events'
@@ -1101,14 +1102,16 @@ export default function EditorPage({ params }: EditorPageProps) {
                 return
             }
 
-            const chapter = chapters.find((c) => c.id === target.chapterId) ?? null
+            // A link in the Agent's reply names the chapter by its short id.
+            const chapterId = resolveShortId(target.chapterId, chapters.map((c) => c.id)).id ?? target.chapterId
+            const chapter = chapters.find((c) => c.id === chapterId) ?? null
 
             if (target.kind === 'chapter' || target.kind === 'continuation') {
                 setViewFilter('act')
                 if (chapter) setSelectedActNumber(chapter.actNumber)
-                setSelectedChapterId(target.chapterId)
+                setSelectedChapterId(chapterId)
                 pendingManuscriptNavRef.current = {
-                    chapterId: target.chapterId,
+                    chapterId,
                     ...(target.kind === 'continuation' ? { panelId: target.panelId } : {}),
                     target: 'manuscript',
                 }
@@ -1121,9 +1124,9 @@ export default function EditorPage({ params }: EditorPageProps) {
                 setViewFilter('act')
                 if (chapter) setSelectedActNumber(chapter.actNumber)
             }
-            setSelectedChapterId(target.chapterId)
+            setSelectedChapterId(chapterId)
             pendingManuscriptNavRef.current = {
-                chapterId: target.chapterId,
+                chapterId,
                 editIds: target.editIds,
                 target: 'manuscript',
             }

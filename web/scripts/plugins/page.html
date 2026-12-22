@@ -50,6 +50,7 @@ button.main:disabled { opacity: .4; cursor: default }
 button.plain { border: 0; height: auto; padding: 2px 6px; color: var(--muted) }
 button.small { width: 28px; height: 28px; padding: 0; color: var(--muted) }
 button.small:disabled { opacity: .3; cursor: default }
+button.forget { height: 28px; padding: 0 10px; font-size: 12.5px }
 .row { display: grid; grid-template-columns: 14px 18px 18px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); cursor: pointer }
 .row:hover { background: var(--hover) }
 .row.selected { background: var(--selected) }
@@ -61,7 +62,7 @@ button.small:disabled { opacity: .3; cursor: default }
 .row input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent) }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.tags { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end }
+.tags { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; justify-content: flex-end }
 .tag { font-size: 12px; padding: 1px 8px; border-radius: 6px; white-space: nowrap; background: var(--selected); color: var(--muted) }
 .tag.info { background: var(--info-soft); color: var(--info) }
 .tag.warn { background: var(--warn-soft); color: var(--warn) }
@@ -220,7 +221,7 @@ async function refresh() {
 
 function tagsOf(id) {
     const plugin = byId.get(id)
-    if (!plugin) return [el('span', { class: 'tag bad' }, T.missing)]
+    if (!plugin) return [el('span', { class: 'tag bad' }, T.missing), el('button', { class: 'forget', onclick: () => forget(id) }, T.forget)]
     const rows = enabled.has(id) ? plan?.reports[id] ?? [] : []
     return [
         plugin.problems.length > 0 && el('span', { class: 'tag bad' }, T.invalid),
@@ -236,6 +237,15 @@ function move(id, to) {
     order.splice(from, 1)
     order.splice(to, 0, id)
     selected = id
+    refresh()
+}
+
+/** Takes a plugin that is gone out of the selection. Like every change here, it is kept on launch or when the list is saved. */
+function forget(id) {
+    const index = order.indexOf(id)
+    order = order.filter((item) => item !== id)
+    enabled.delete(id)
+    if (selected === id) selected = order[index] ?? order.at(-1) ?? null
     refresh()
 }
 
@@ -285,10 +295,10 @@ function renderRow(id, index) {
         el('input', {
             type: 'checkbox', checked: enabled.has(id), disabled: plugin !== undefined && !isValid(id), 'aria-label': T.enable(name),
             onchange: (event) => {
+                if (!plugin) return forget(id)
                 if (event.target.checked) enabled.add(id)
                 else enabled.delete(id)
                 selected = id
-                if (!plugin) order = order.filter((item) => item !== id)
                 refresh()
             },
         }),

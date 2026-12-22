@@ -19,6 +19,7 @@ import {
     type AgentRunResult,
 } from '@/lib/server/agent/runtime'
 import { findFailedAgentTurn } from '@/lib/server/agent/retry'
+import { createIdShortener } from '@/lib/server/agent/tools/ids'
 import { startSseHeartbeat } from '@/lib/server/agent/sse-heartbeat'
 import {
     AgentSkillUnavailableError,
@@ -344,18 +345,18 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
                             ? `${label} (卷纲 — this volume's detailed outline exists but is currently empty; if the author asks you to write it, save it with edit_outline (actNumber=${actNumber}))`
                             : `${label} (卷纲 — read this volume's detailed outline in novel/DetailedOutline/acts/${actNumber}.md before responding)`
                 )
-                // A chapter reference points Agent at that chapter's projected file (keyed by chapter id).
+                // A chapter reference gives the chapter's id and file, and says which of the two ways in fits the request.
                 .replace(
                     /\[([^\]]+)\]\(chapter:([^)]+)\)/g,
                     (_full, label: string, chapterId: string) =>
-                        `${label} (章 — read this chapter's full content in novel/chapters/${chapterId}.md before responding)`
+                        `${label} (章 — chapterId ${chapterId}, file novel/chapters/${chapterId}.md; to write new prose in it, call get_writing_context first; for anything else, read the whole file before responding)`
                 )
                 // A volume (act) has no single file — point Agent at the volume's section in the outline,
                 // where it can read the per-chapter summaries and open the chapter files it actually needs.
                 .replace(
                     /\[([^\]]+)\]\(act:([^)]+)\)/g,
                     (_full, label: string, actNumber: string) =>
-                        `${label} (卷 — read the section marked \`<!-- act_number: ${actNumber} -->\` in novel/outline.md for this volume's chapter structure and summaries, then open the relevant novel/chapters/<id>.md when you need the prose, before responding)`
+                        `${label} (卷 — read the section marked \`<!-- act_number: ${actNumber} -->\` in novel/outline.md for this volume's chapter structure and summaries, then open the relevant novel/chapters/<chapter_id>.md when you need the prose, before responding)`
                 )
 
             const earlierMessages = failedTurn ? currentMessages.slice(0, failedTurn.index) : currentMessages
@@ -370,6 +371,8 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
             )
             text = prependAgentResponseAnnotations(text, responseAnnotations)
             text = await expandAgentSkillReferences(text, skillRefs)
+            // The paths and ids written above are the full ones; the Agent's files and tools go by the short ones.
+            text = await createIdShortener(existing.novelId).text(text)
             return { text, artifactFiles: promptArtifactFiles }
         }
 

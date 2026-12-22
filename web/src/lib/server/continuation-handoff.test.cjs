@@ -380,15 +380,21 @@ test('panel snapshots preserve the structured input state and compose to the sam
     assert.equal((await f.compose(parseContinuationInputs(inputs))).result.markdown, '## user\n\nUse dialogue.\n\nAuthor text\n')
 })
 
+/** The Agent gets short ids; here the novel has one chapter and one snippet. */
+const CHAPTER = 'cmqwng5xq001xbl970sk9b7cr5'
+const SNIPPET = 'cmqwng5xq001xbl970ske4f5a6'
+const SHORT_IDS = { loadShortIds: async () => new Map([[CHAPTER, '9b7cr5'], [SNIPPET, 'e4f5a6']]) }
+
 test('initial handoff writes the saved configuration and current draft', async (t) => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'onw-handoff-'))
     t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
     const snapshot = { promptName: 'Writer', instruction: 'Write', inputDefinitions: [], inputs: {}, messages: [{ role: 'system', content: 'STYLE' }, { role: 'user', content: 'CONTEXT' }], modelRefs: [{ connectionId: 'c', modelId: 'gpt-x' }], missingInputs: ['资料'] }
-    const draft = { panelId: 'panel', novelId: 'novel', chapterId: 'chapter', agentSessionId: 'session', content: 'AUTHOR DRAFT', planning: 'PLAN', updatedAt: new Date(), promptSnapshotJson: JSON.stringify(snapshot) }
+    const draft = { panelId: 'panel', novelId: 'novel', chapterId: CHAPTER, agentSessionId: 'session', content: 'AUTHOR DRAFT', planning: 'PLAN', updatedAt: new Date(), promptSnapshotJson: JSON.stringify(snapshot) }
     const queries = []
     const { prepareContinuationHandoff } = load('lib/server/continuation-handoff.ts', {
         '@/lib/db': { prisma: { continuationDraft: { findFirst: async (query) => { queries.push(query); return draft } } } },
         '@/lib/server/agent-session-workspace': { ensureAgentSessionWorkspace: async () => directory },
+        '@/lib/server/novel-short-ids': SHORT_IDS,
         '@/lib/server/model-runner': {
             describeBoundModels: async (ownerId, refs) => {
                 assert.equal(ownerId, 'owner')
@@ -407,8 +413,8 @@ test('initial handoff writes the saved configuration and current draft', async (
     assert.deepEqual(attachment.missingInputs, ['资料'])
     assert.deepEqual(attachment.models, [{ model: 'c:gpt-x', name: 'GPT-X · Relay' }])
     assert.equal(Object.hasOwn(attachment, 'modelRefs'), false)
-    assert.match(first.instruction, /panelId=panel, chapterId=chapter\./)
-    assert.equal(attachment.chapterId, 'chapter')
+    assert.match(first.instruction, /panelId=panel, chapterId=9b7cr5\./)
+    assert.equal(attachment.chapterId, '9b7cr5')
     assert.deepEqual(queries[0].where, { panelId: 'panel', agentSessionId: 'session', novelId: 'novel', novel: { ownerId: 'owner' } })
 })
 
@@ -469,7 +475,7 @@ test('continuation sends artifacts only on its first turn; later turns and steer
     const now = new Date()
     let row = { id: 'session', ownerId: 'owner', novelId: 'novel', category: 'chapter_continuation', continuationPanelId: 'panel', status: 'idle', messagesJson: '[]', draftAttachmentsJson: '[]', draftArtifactsJson: '[]', createdAt: now, updatedAt: now }
     const snapshot = { promptName: 'Writer', instruction: 'Write', inputDefinitions: [], inputs: {}, messages: [{ role: 'system', content: 'FROZEN STYLE' }], modelRefs: [], missingInputs: [] }
-    const draft = { panelId: 'panel', novelId: 'novel', chapterId: 'chapter', content: 'INITIAL DRAFT', planning: '', updatedAt: now, promptSnapshotJson: JSON.stringify(snapshot) }
+    const draft = { panelId: 'panel', novelId: 'novel', chapterId: CHAPTER, content: 'INITIAL DRAFT', planning: '', updatedAt: now, promptSnapshotJson: JSON.stringify(snapshot) }
     let handoffs = 0
     const db = {
         agentSession: {
@@ -499,6 +505,8 @@ test('continuation sends artifacts only on its first turn; later turns and steer
         },
         '@/lib/server/agent/resources': { expandAgentSkillReferences: async (content) => content },
         '@/lib/server/model-runner': { describeBoundModels: async () => [] },
+        '@/lib/server/novel-short-ids': SHORT_IDS,
+        '@/lib/server/agent/tools/ids': load('lib/server/agent/tools/ids.ts', { '@/lib/server/novel-short-ids': SHORT_IDS }),
         ...Object.fromEntries(['storage', 'agent-artifact-files', 'agent-live-messages', 'agent-message-projection', 'agent/sse-heartbeat'].map((name) => [`@/lib/server/${name}`, jiti(`@/lib/server/${name}`)])),
     }
     mocks['@/lib/server/continuation-handoff'] = load('lib/server/continuation-handoff.ts', mocks)
@@ -528,13 +536,20 @@ test('continuation sends artifacts only on its first turn; later turns and steer
     assert.match(calls[2].text, /artifacts\/manual.md/)
     assert.doesNotMatch(calls[2].text, /continuation-|panelId=/)
     // A link to the panel tells Agent where the result goes.
-    await send('写完[续写](continuation:chapter:panel)')
-    assert.equal(calls[3].text, '写完续写 (continuation panel — write your result here with set_continuation_draft: panelId=panel, chapterId=chapter)')
+    await send(`写完[续写](continuation:${CHAPTER}:panel)`)
+    assert.equal(calls[3].text, '写完续写 (continuation panel — write your result here with set_continuation_draft: panelId=panel, chapterId=9b7cr5)')
+    // Chapters and snippets are named by their short ids, which are also their files' names.
+    await send(`看[第一章](chapter:${CHAPTER})和[笔记](snippet:${SNIPPET})`)
+    assert.match(calls[4].text, /chapterId 9b7cr5, file novel\/chapters\/9b7cr5\.md; [^)]*get_writing_context[\s\S]*novel\/snippets\/e4f5a6\.md /)
+    // The conversation the author sees keeps the full ones.
+    assert.ok(JSON.parse(row.messagesJson).findLast((message) => message.role === 'user').content.includes(`(chapter:${CHAPTER})`))
+    for (const call of calls) assert.doesNotMatch(call.text, /cmqwng/)
     const steer = load('app/api/agent/sessions/[id]/steer/route.ts', mocks, true)
     row.status = 'running'
-    const response = await steer.POST(new Request('http://localhost/steer', { method: 'POST', body: JSON.stringify({ content: 'Keep the ending', artifactFiles: ['manual.md'] }) }), { params: Promise.resolve({ id: 'session' }) })
+    const response = await steer.POST(new Request('http://localhost/steer', { method: 'POST', body: JSON.stringify({ content: `Keep the ending of [第一章](chapter:${CHAPTER})`, artifactFiles: ['manual.md'] }) }), { params: Promise.resolve({ id: 'session' }) })
     assert.equal(response.status, 200)
-    assert.equal(steers[0].event.content, 'Keep the ending')
+    assert.equal(steers[0].event.content, `Keep the ending of [第一章](chapter:${CHAPTER})`)
+    assert.match(steers[0].text, /^Keep the ending of \[第一章\]\(chapter:9b7cr5\)/)
     assert.deepEqual(steers[0].event.jsonArtifacts, ['manual.md'])
     assert.match(steers[0].text, /artifacts\/manual.md/)
     assert.equal(handoffs, 1)

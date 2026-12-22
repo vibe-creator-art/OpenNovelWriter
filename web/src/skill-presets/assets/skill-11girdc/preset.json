@@ -5,7 +5,7 @@
     "presetId": "skill-11girdc",
     "name": "预设-按卷回填故事状态",
     "description": "对已有正文和摘要的小说，从缺口处按章把摘要记入剧情状态。每完成一卷后询问是否继续。",
-    "revision": 1.5,
+    "revision": 1.6,
     "enabled": true,
     "exportedAt": "2026-12-12T12:00:00.000Z"
   },

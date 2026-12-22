@@ -1,0 +1,42 @@
+diff --git a/web/src/app/editor/[novelId]/page.tsx b/web/src/app/editor/[novelId]/page.tsx
+index 63da0ef066428befb53dbac53690ac3d6d3f77d7..89e79ff7f622836a87121394037726683769377e 100644
+--- a/web/src/app/editor/[novelId]/page.tsx
++++ b/web/src/app/editor/[novelId]/page.tsx
+@@ -34,6 +34,7 @@ import { ManuscriptReviewToolbar } from '@/components/editor/manuscript-review'
+ import { type WriteNavTarget } from '@/components/editor/plan-view'
+ import { MANUSCRIPT_EDIT_ATTRIBUTE } from '@/components/editor/manuscript-revisions/manuscript-revisions-decorations'
+ import { AgentPet } from '@/components/editor/agent-pet'
++import { StarlightFloatingPanel } from '@/plugins/starlight-preset/floating-panel'
+ import { EditorMobileHeader, type MobileEditorPane } from '@/components/editor/editor-mobile-header'
+ import { useIsMobile } from '@/hooks/use-is-mobile'
+ import { cn } from '@/lib/utils'
+@@ -1839,6 +1840,8 @@ export default function EditorPage({ params }: EditorPageProps) {
+                 </div>
+             )}
+ 
++            <StarlightFloatingPanel />
++
+             {/* Novel Settings Dialog */}
+             <NovelSettingsDialog
+                 open={settingsOpen}
+diff --git a/web/src/components/editor/write-format-menu.tsx b/web/src/components/editor/write-format-menu.tsx
+index 91961bfe3984e101f795acaa2a8f73b35fe243e4..6d2b6fc570049c65709e0e45f7fcda853478d45b 100644
+--- a/web/src/components/editor/write-format-menu.tsx
++++ b/web/src/components/editor/write-format-menu.tsx
+@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
+ import { type AppColorTheme } from '@/lib/app-theme'
+ import { useAppThemeStore } from '@/lib/app-theme-store'
+ import { cn } from '@/lib/utils'
++import { StarlightFormatMenuControl } from '@/plugins/starlight-preset/format-menu-control'
+ import {
+     WRITE_AI_OUTPUT_CARD_CLASS,
+     WRITE_FONT_FAMILIES,
+@@ -517,6 +518,8 @@ export function WriteFormatMenu() {
+                         </div>
+                     )}
+ 
++                    <StarlightFormatMenuControl />
++
+                     <div className="pt-3 border-t flex items-center justify-end">
+                         <Button
+                             variant="ghost"

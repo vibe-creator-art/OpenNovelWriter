@@ -1,9 +1,12 @@
+import { createRequire } from 'node:module'
+
 import type { PrismaClient } from '@/generated/prisma/client'
+import { pickChapterExcerpts, type ChapterExcerpt } from '@/lib/server/chapter-excerpt'
 import { syncNovelChapterRetrievalIndexes } from '@/lib/server/chapter-retrieval-index'
 import { getModelPurposeKey } from '@/lib/server/model-purposes'
 import {
     getRetrievalCandidateLimit,
-    rankBm25,
+    rankBm25WithWeights,
     rankVectors,
     reciprocalRankFusion,
     type RankedItem,
@@ -18,12 +21,21 @@ import {
     type StoryRetrievalSourceKind,
 } from '@/lib/server/story-retrieval-index'
 
+const require = createRequire(import.meta.url)
+const { buildNovelWorkspaceChapterFile } = require('./novel-workspace-projection.cjs') as {
+    buildNovelWorkspaceChapterFile: (chapter: {
+        id: string
+        title: string
+        language: string | null
+        summary: string | null
+        content: string
+    }) => { markdown: string; firstProseLine: number }
+}
+
 const DEFAULT_TOP_K = 10
 const MIN_TOP_K = 1
 const MAX_TOP_K = 50
 const EMBEDDING_BATCH_SIZE = 32
-/** How much of a chapter a search result quotes. Ten results stay near 6,000 characters. */
-export const CHAPTER_EXCERPT_CHARACTERS = 600
 
 type ChapterEmbeddingStatus = 'fresh' | 'stale' | 'missing' | 'error'
 
@@ -39,7 +51,8 @@ type HybridChapterSearchResult = {
     chapterTitle: string
     chapterOrder: number
     actNumber: number
-    excerpt: string
+    /** From the chapter's file in the Agent's workspace. */
+    excerpts: ChapterExcerpt[]
     embeddingStatus: ChapterEmbeddingStatus
     scores: {
         bm25: number | null
@@ -105,22 +118,21 @@ async function getExpectedEmbeddingModelKey(
     return novel.retrievalEmbeddingEnabled ? getModelPurposeKey(prisma, ownerId, 'embedding') : null
 }
 
-function buildExcerpt(text: string, query: string) {
-    if (text.length <= CHAPTER_EXCERPT_CHARACTERS) return text
-    const normalizedText = text.toLocaleLowerCase()
-    const normalizedQuery = query.trim().toLocaleLowerCase()
-    let matchIndex = normalizedQuery ? normalizedText.indexOf(normalizedQuery) : -1
-    if (matchIndex < 0) {
-        const terms = normalizedQuery.match(/[\p{L}\p{N}]{2,}/gu) ?? []
-        for (const term of terms) {
-            matchIndex = normalizedText.indexOf(term)
-            if (matchIndex >= 0) break
-        }
-    }
-    if (matchIndex < 0) matchIndex = 0
-    const start = Math.max(0, Math.min(text.length - CHAPTER_EXCERPT_CHARACTERS, matchIndex - 150))
-    const excerpt = text.slice(start, start + CHAPTER_EXCERPT_CHARACTERS)
-    return `${start > 0 ? '…' : ''}${excerpt}${start + CHAPTER_EXCERPT_CHARACTERS < text.length ? '…' : ''}`
+/** What each chapter's file says about a query. The files are built here the way the workspace writes them, so the lines match. */
+async function quoteChapters(
+    prisma: PrismaClient,
+    novel: { id: string; language: string | null },
+    chapterIds: string[],
+    tokenWeights: Map<string, number>
+) {
+    const chapters = await prisma.chapter.findMany({
+        where: { id: { in: chapterIds }, novelId: novel.id },
+        select: { id: true, title: true, summary: true, content: true },
+    })
+    return new Map(chapters.map((chapter) => [
+        chapter.id,
+        pickChapterExcerpts(buildNovelWorkspaceChapterFile({ ...chapter, language: novel.language }), tokenWeights),
+    ]))
 }
 
 export async function getNovelRetrievalStatus(
@@ -308,7 +320,8 @@ function scoreById(ranking: RankedItem[]) {
 
 export async function searchNovelChapters(
     prisma: PrismaClient,
-    input: { ownerId: string; novelId: string; query: string; topK?: number; signal?: AbortSignal }
+    /** `chapterIds`: look only in these chapters. */
+    input: { ownerId: string; novelId: string; query: string; topK?: number; chapterIds?: string[]; signal?: AbortSignal }
 ) {
     const query = input.query.trim()
     if (!query) throw new Error('Query is required.')
@@ -317,6 +330,7 @@ export async function searchNovelChapters(
         where: { id: input.novelId, ownerId: input.ownerId },
         select: {
             id: true,
+            language: true,
             retrievalTopK: true,
             retrievalEmbeddingEnabled: true,
             retrievalRerankerEnabled: true,
@@ -329,17 +343,22 @@ export async function searchNovelChapters(
     await syncNovelChapterRetrievalIndexes(prisma, novel.id)
 
     const indexes = await prisma.chapterRetrievalIndex.findMany({
-        where: { novelId: novel.id, searchText: { not: '' } },
+        where: { novelId: novel.id, searchText: { not: '' }, ...(input.chapterIds ? { chapterId: { in: input.chapterIds } } : {}) },
         include: {
             chapter: {
-                select: { id: true, title: true, order: true, actNumber: true },
+                select: { title: true, summary: true, order: true, actNumber: true },
             },
         },
     })
 
-    const bm25Ranking = rankBm25(
+    // A summary names what happens in words the prose often does not use. It counts here only: vectors are
+    // of the prose alone, so editing a summary leaves them fresh.
+    const { ranking: bm25Ranking, tokenWeights } = rankBm25WithWeights(
         query,
-        indexes.map((index) => ({ id: index.chapterId, text: index.searchText })),
+        indexes.map((index) => ({
+            id: index.chapterId,
+            text: [index.chapter.title, index.chapter.summary, index.searchText].join('\n'),
+        })),
         candidateLimit
     )
     let vectorRanking: RankedItem[] = []
@@ -367,11 +386,18 @@ export async function searchNovelChapters(
         ? reciprocalRankFusion([bm25Ranking, vectorRanking], candidateLimit)
         : bm25Ranking.slice(0, candidateLimit)
     const indexesByChapterId = new Map(indexes.map((index) => [index.chapterId, index]))
+    const rerank = novel.retrievalRerankerEnabled && fusedRanking.length > 0
+    const excerptsByChapterId = await quoteChapters(
+        prisma,
+        novel,
+        fusedRanking.slice(0, rerank ? fusedRanking.length : topK).map((item) => item.id),
+        tokenWeights
+    )
     let finalRanking = fusedRanking
     const rerankerScores = new Map<string, number>()
     let rerankerUsed = false
 
-    if (novel.retrievalRerankerEnabled && fusedRanking.length > 0) {
+    if (rerank) {
         try {
             const model = await loadRetrievalModel(prisma, input.ownerId, 'reranker')
             const candidates = fusedRanking
@@ -379,7 +405,12 @@ export async function searchNovelChapters(
                 .filter((index): index is NonNullable<typeof index> => Boolean(index))
             const reranked = await rerankDocuments(model, {
                 query,
-                documents: candidates.map((index) => index.searchText),
+                // Whole chapters take several times as long to rerank and do not rank better.
+                documents: candidates.map((index) => [
+                    index.chapter.title,
+                    index.chapter.summary,
+                    ...(excerptsByChapterId.get(index.chapterId) ?? []).map((excerpt) => excerpt.text),
+                ].filter(Boolean).join('\n')),
                 topN: candidates.length,
             }, input.signal)
             const rerankedIds = reranked.map((item) => candidates[item.index]?.chapterId).filter(Boolean) as string[]
@@ -413,7 +444,7 @@ export async function searchNovelChapters(
             chapterTitle: index.chapter.title,
             chapterOrder: index.chapter.order,
             actNumber: index.chapter.actNumber,
-            excerpt: buildExcerpt(index.searchText, query),
+            excerpts: excerptsByChapterId.get(index.chapterId) ?? [],
             embeddingStatus: getEmbeddingStatus(index, expectedModelKey),
             scores: {
                 bm25: bm25Scores.get(index.chapterId) ?? null,

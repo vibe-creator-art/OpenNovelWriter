@@ -24,7 +24,6 @@ export const BUILTIN_SKILLS = [
     'edit-snippets',
     'edit-terms',
     'onw-imagegen',
-    'story-context-retrieval',
     'story-state',
     ...OPTIONAL_BUILTIN_SKILLS,
 ] as const

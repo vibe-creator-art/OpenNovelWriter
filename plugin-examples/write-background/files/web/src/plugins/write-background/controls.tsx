@@ -10,19 +10,22 @@ import { useText } from '@/plugins/write-background/text'
 /** In the viewer of a gallery image, next to "set as avatar". */
 export function SetWriteBackgroundButton({ url, onDone }: { url: string; onDone: () => void }) {
     const text = useText()
-    const { novelId } = useNovelBackground()
+    const { novelId, background } = useNovelBackground()
     const setImage = useWriteBackgroundStore((state) => state.setImage)
+    const clear = useWriteBackgroundStore((state) => state.clear)
+    const isCurrent = background?.url === url
     return (
         <Button
             type="button"
-            variant="outline"
+            variant={isCurrent ? 'secondary' : 'outline'}
             onClick={() => {
-                setImage(novelId, url)
+                if (isCurrent) clear(novelId)
+                else setImage(novelId, url)
                 onDone()
             }}
         >
             <Wallpaper className="mr-2 h-4 w-4" />
-            {text.set}
+            {isCurrent ? text.unset : text.set}
         </Button>
     )
 }

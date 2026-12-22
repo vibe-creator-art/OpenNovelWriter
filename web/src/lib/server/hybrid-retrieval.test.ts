@@ -49,7 +49,7 @@ type IndexRow = {
     embeddingDimensions: number | null
     embeddingError: string | null
     embeddingUpdatedAt: Date | null
-    chapter: { id: string; title: string; order: number; actNumber: number }
+    chapter: { title: string; summary: string | null; order: number; actNumber: number }
 }
 
 function indexRow(chapterId: string, searchText: string, overrides: Partial<IndexRow> = {}): IndexRow {
@@ -64,7 +64,7 @@ function indexRow(chapterId: string, searchText: string, overrides: Partial<Inde
         embeddingDimensions: null,
         embeddingError: null,
         embeddingUpdatedAt: null,
-        chapter: { id: chapterId, title: `Chapter ${chapterId}`, order: 1, actNumber: 1 },
+        chapter: { title: `Chapter ${chapterId}`, summary: null, order: 1, actNumber: 1 },
         ...overrides,
     }
 }
@@ -73,16 +73,18 @@ type Purpose = { purpose: string; connectionId: string; modelId: string; maxInpu
 
 /**
  * The tables these functions touch, in memory. No chapters are listed, so index syncing leaves the rows
- * alone. `selects` keeps what each read of an index table asked for.
+ * alone; asked for by id, a chapter's prose is its row's text, a paragraph per line. `selects` keeps what
+ * each read of an index table asked for, `chaptersRead` the chapters whose prose was read by id.
  */
 function createDb(input: {
-    novel: { retrievalEmbeddingEnabled: boolean; retrievalRerankerEnabled?: boolean }
+    novel: { retrievalEmbeddingEnabled: boolean; retrievalRerankerEnabled?: boolean; language?: string }
     purposes: Purpose[]
     rows: IndexRow[]
     connection: Record<string, unknown>
 }) {
     const novel = { id: 'novel', retrievalTopK: 10, retrievalRerankerEnabled: false, ...input.novel }
     const selects: Array<Record<string, unknown> | undefined> = []
+    const chaptersRead: string[] = []
     const db = {
         novel: { findFirst: async () => novel },
         modelPurpose: {
@@ -92,7 +94,18 @@ function createDb(input: {
             },
         },
         agentConnection: {},
-        chapter: { findMany: async () => [], findFirst: async () => null },
+        chapter: {
+            findMany: async ({ where }: { where: { id?: { in: string[] } } }) => {
+                const wanted = input.rows.filter((row) => where.id?.in.includes(row.chapterId))
+                chaptersRead.push(...wanted.map((row) => row.chapterId))
+                return wanted.map((row) => ({
+                    ...row.chapter,
+                    id: row.chapterId,
+                    content: row.searchText.split('\n').map((line) => `<p>${line}</p>`).join(''),
+                }))
+            },
+            findFirst: async () => null,
+        },
         chapterRetrievalIndex: {
             findMany: async ({ where, select }: { where: { chapterId?: string | { in: string[] } }; select?: Record<string, unknown> }) => {
                 selects.push(select)
@@ -117,7 +130,7 @@ function createDb(input: {
         },
         $transaction: async (operations: Promise<unknown>[]) => Promise.all(operations),
     }
-    return Object.assign(db as unknown as PrismaClient, { selects })
+    return Object.assign(db as unknown as PrismaClient, { selects, chaptersRead })
 }
 
 describe('chapter embeddings with the global embedding model', () => {
@@ -274,13 +287,56 @@ describe('chapter embeddings with the global embedding model', () => {
         assert.equal(requests[0].url, '/v1/rerank')
         // 3 tokens: two CJK characters and a space fit, the third CJK character does not.
         assert.equal(requests[0].body.query, '林冲 ')
-        assert.deepEqual(requests[0].body.documents, ['林冲 ', '林冲 '])
+        assert.deepEqual(requests[0].body.documents, ['Chapter a\n', 'Chapter b\n'])
         assert.deepEqual(result.results.map((item) => item.embeddingStatus), ['missing', 'missing'])
         assert.equal(result.results[0].scores.reranker, 1)
-        // A result names its chapter and where it sits; the excerpt is the chapter's own text.
+        // A result names its chapter and where it sits; the excerpts are the chapter's own text.
         const first = result.results[0]
-        assert.deepEqual(Object.keys(first), ['chapterId', 'chapterTitle', 'chapterOrder', 'actNumber', 'excerpt', 'embeddingStatus', 'scores'])
+        assert.deepEqual(Object.keys(first), ['chapterId', 'chapterTitle', 'chapterOrder', 'actNumber', 'excerpts', 'embeddingStatus', 'scores'])
         assert.equal(first.chapterTitle, `Chapter ${first.chapterId}`)
-        assert.equal(first.excerpt, rows.find((row) => row.chapterId === first.chapterId)?.searchText)
+        assert.deepEqual(first.excerpts.map((excerpt) => excerpt.text), [rows.find((row) => row.chapterId === first.chapterId)?.searchText])
+    })
+
+    test('the reranker reads each chapter\'s title, summary and excerpts, not all of it', async () => {
+        requests.length = 0
+        const filler = Array.from({ length: 200 }, (_, index) => `第${index}棵松树在风里摇晃。`)
+        const rows = [
+            indexRow('a', [...filler, '掌柜把锈剑递给林冲。', ...filler].join('\n'), {
+                chapter: { title: '赠剑', summary: '林冲在客栈得到兵器。', order: 1, actNumber: 1 },
+            }),
+            indexRow('b', [...filler, '林冲上山。'].join('\n')),
+        ]
+        const db = createDb({
+            novel: { retrievalEmbeddingEnabled: false, retrievalRerankerEnabled: true, language: 'zh-CN' },
+            purposes: [{ purpose: 'reranker', connectionId: 'relay', modelId: 'bge-reranker-v2-m3', maxInputTokens: null }],
+            rows,
+            connection,
+        })
+        const result = await searchNovelChapters(db, { ownerId: 'owner', novelId: 'novel', query: '林冲 锈剑' })
+        const document = requests[0].body.documents?.find((text) => text.startsWith('赠剑\n林冲在客栈得到兵器。\n'))
+        assert.ok(document)
+        assert.match(document, /掌柜把锈剑递给林冲。/)
+        assert.ok(document.length < 800, String(document.length))
+        // What a result quotes is what was reranked, with the lines of the chapter's file.
+        const quoted = result.results.find((item) => item.chapterId === 'a')!.excerpts
+        assert.ok(quoted.every((excerpt) => document.includes(excerpt.text)))
+        assert.ok(quoted.some((excerpt) => excerpt.firstLine > 300 && excerpt.lastLine > excerpt.firstLine))
+        assert.equal(db.chaptersRead.length, 2)
+    })
+
+    test('words of the title and summary find a chapter, and only the chapters returned are read', async () => {
+        const rows = [
+            indexRow('a', '他沿着山路往前走。', { chapter: { title: '赠剑', summary: '林冲在客栈得到兵器。', order: 1, actNumber: 1 } }),
+            indexRow('b', '他沿着山路往前走，遇见林冲。'),
+            indexRow('c', '他沿着山路往前走，又遇见林冲。'),
+        ]
+        const db = createDb({ novel: { retrievalEmbeddingEnabled: false }, purposes: [], rows, connection })
+        const search = (query: string) => searchNovelChapters(db, { ownerId: 'owner', novelId: 'novel', query, topK: 1 })
+        assert.deepEqual((await search('林冲在客栈得到兵器')).results.map((item) => item.chapterId), ['a'])
+        assert.deepEqual((await search('赠剑')).results.map((item) => item.chapterId), ['a'])
+        assert.deepEqual(db.chaptersRead, ['a', 'a'])
+        // Kept to some chapters, it finds the best of those.
+        const among = await searchNovelChapters(db, { ownerId: 'owner', novelId: 'novel', query: '林冲在客栈得到兵器', chapterIds: ['b', 'c'] })
+        assert.deepEqual(among.results.map((item) => item.chapterId).sort(), ['b', 'c'])
     })
 })

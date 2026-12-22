@@ -60,7 +60,6 @@ function notes(t) {
             '@/lib/server/agent-session-workspace': { refreshAgentSessionNovelContext: async () => {} },
             '@/lib/server/novel-workspace': {
                 syncNovelWorkspaceSnippets: async () => {},
-                removeNovelWorkspaceSnippet: async () => {},
                 syncNovelWorkspaceDetailedOutlines: async () => {},
             },
         },

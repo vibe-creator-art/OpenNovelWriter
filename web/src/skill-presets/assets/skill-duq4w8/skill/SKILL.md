@@ -7,13 +7,13 @@ description: "修复剧情状态里待处理的问题：摘要改过的出处、
 
 ## When to use
 - 用户要求修复剧情状态、处理待处理的问题、给事实归类、同步摘要改过的章，或用 `/预设-修复剧情状态` 调用本技能。
-- 其他任务中读到 `novel/story-state/pending.md` 或 `query_story_state` 返回的 `pending`，过期的出处不少于 5 条时：先停下来询问是否现在修复，得到同意后再按本技能执行。少于 5 条且用户没提，不要打断当前任务。
+- 其他任务中读到 `novel/story-state/pending.md` 或 `inspect_story_ledger` 返回的 `pending`，过期的出处不少于 5 条时：先停下来询问是否现在修复，得到同意后再按本技能执行。少于 5 条且用户没提，不要打断当前任务。
 - 只有过期的出处这样问。未分类、没有出处、重名这几项，用户没提就不问：未分类的事实可能有几百上千条，每个任务都停下来问会打断写作，界面上的「待处理」会提醒用户。
 
 ## Instructions
 先读内置 `story-state` 技能，再读 `novel/story-state/pending.md`，用一两句话报出各项的条数。用户点名了哪一项（例如「给未分类的事实归类」）就只做那一项；没点名就按下面的顺序全做。过期的出处排在最前，因为没有出处的事实要挂回章节，那一章的出处得先是新的。`pending.md` 说没有待处理的，告诉用户就行。
 
-各项要用的明细，用 `query_story_state` 只传 `pendingOnly: true` 取（它不能和别的参数一起传）。返回的 `pending` 里只有待处理的明细，不带别的人物、事实和时间点。
+各项要用的明细，用 `inspect_story_ledger` 只传 `pendingOnly: true` 取（它不能和别的参数一起传）。返回的 `pending` 里只有待处理的明细，不带别的人物、事实和时间点。
 
 **询问规则**
 - 用户已经明确要求修复，或已经调用本技能：直接开始，不要再问一遍。
@@ -24,7 +24,7 @@ description: "修复剧情状态里待处理的问题：摘要改过的出处、
 - 只修账本：不改摘要和正文，不更新词条经历和关系，不新建词条。
 
 ### 1. 过期的出处
-章节摘要改过、账本还没跟上的章。`pending.outdatedSources` 里，每条过期出处带着：`sourceId`（出处 id）、`chapter`（所在的章）、`syncStatus`（`outdated` 或 `source_empty`）、`referenceMomentId`、`factCount`（从它读出了几条事实）、`content`（记入时的旧摘要）和 `chapterSummary`（现在的摘要）。要看从它读出了哪些事实，用 `query_story_state` 传 `episodeId`（就是这个 `sourceId`），已经结束的状态和事件也会列出。
+章节摘要改过、账本还没跟上的章。`pending.outdatedSources` 里，每条过期出处带着：`sourceId`（出处 id）、`chapter`（所在的章）、`syncStatus`（`outdated` 或 `source_empty`）、`referenceMomentId`、`factCount`（从它读出了几条事实）、`content`（记入时的旧摘要）和 `chapterSummary`（现在的摘要）。要看从它读出了哪些事实，用 `inspect_story_ledger` 传 `episodeId`（就是这个 `sourceId`），已经结束的状态和事件也会列出。
 
 **分类**
 - `source_empty`：现在的摘要是空的，`sync_chapter_story_episode` 会失败。跳过，汇总告诉用户。空摘要不是删章节，通常是还在重写；等用户写出新摘要后再修。
@@ -36,12 +36,12 @@ description: "修复剧情状态里待处理的问题：摘要改过的出处、
 这次调用会换上新的出处。`carryOver: true` 让新出处接下旧出处的全部事实和它结束过的状态；不传的话，只出自旧摘要的事实会失去出处，旧出处结束过的状态会重新成立。`referenceMomentId` 不传就沿用旧出处的。
 
 **一两处细节变了**
-大部分没变，只有一条事实不再对，或多了一件要记的事。也是一次带 `carryOver: true` 的调用：先用 `query_story_state` 传 `episodeId`（这条出处的 `sourceId`）查出它的事实，再在这次调用里用 `dropFactIds` 拿掉不再对的，用 `facts` 补上新的。
+大部分没变，只有一条事实不再对，或多了一件要记的事。也是一次带 `carryOver: true` 的调用：先用 `inspect_story_ledger` 传 `episodeId`（这条出处的 `sourceId`）查出它的事实，再在这次调用里用 `dropFactIds` 拿掉不再对的，用 `facts` 补上新的。
 
 **大改（小部分情况）**
 章节重写、摘要重做、人物、结果或关系变了。
-1. 用 `query_story_state` 传 `episodeId`（这条出处的 `sourceId`），看旧摘要读出了哪些事实。
-2. 按现在的摘要抽取，做法见 `story-state` 技能「把一章记入账本」一节。不传 `carryOver`。旧事实里现在的摘要还读得出的传 `{ factId }`；需要人物与事物时，用带 `query` / `entityId` 的 `query_story_state` 查，只看和本章相关的部分。
+1. 用 `inspect_story_ledger` 传 `episodeId`（这条出处的 `sourceId`），看旧摘要读出了哪些事实。
+2. 按现在的摘要抽取，做法见 `story-state` 技能「把一章记入账本」一节。不传 `carryOver`。旧事实里现在的摘要还读得出的传 `{ factId }`；需要人物与事物现在的状态时，用 `query_story_state`，把本章相关的名字一次写进 `names`。
 3. 只在摘要里有明确的时间锚点或状态转折时才建时间点。
 4. 调用后看返回：`lostSourceFactIds` 是只出自旧摘要、现在的摘要读不出的事实，用 `delete_story_facts` 删掉；`reopenedFactIds` 是旧出处结束过、现在又成立的状态，现在的摘要还写着这个变化的，再调一次本工具用 `closeFacts` 结束它们。
 
@@ -55,9 +55,9 @@ description: "修复剧情状态里待处理的问题：摘要改过的出处、
 ### 2. 未分类的事实
 类别是 `UNCATEGORIZED` 的事实还没有归类。没归类之前它们都按状态算，其中一次性的事件也会混进「现在成立」的结果里。
 
-1. 取一批：`query_story_state` 传 `category: 'UNCATEGORIZED'`、`includeEnded: true`、`includeUnsourced: true`、`factLimit: 100`（`edit_story_facts` 一次最多改 100 条）。没有全部返回时（超过 100 条，或结果太长被截短），返回里的 `factTotal` 是一共还剩多少。
+1. 取一批：`inspect_story_ledger` 传 `category: 'UNCATEGORIZED'`、`includeEnded: true`、`includeUnsourced: true`、`brief: true`、`factLimit: 100`（`edit_story_facts` 一次最多改 100 条）。没有全部返回时（超过 100 条，或结果太长被截短），返回里的 `factTotal` 是一共还剩多少。
 2. 逐条只看那句话（`factText`），按 `story-state` 技能的类别表定类别。后面的章节可能让它不再成立的是状态，看它属于哪一类；句子写的是一个动作、结果是持续的状态时，按结果归类（买下归持有，拜师归关系，受伤归状况）。只是发生了一次、没有留下状态的，归 `EVENT`。真的哪类都不合适才用 `OTHER`。
-3. 用一次 `edit_story_facts` 改完这一批，每条写成 `{ factId, category }`。归为 `EVENT` 的，工具会自己清掉终点，同一条里不要传 `validToMomentId`。
+3. 用一次 `edit_story_facts` 改完这一批，每条写成 `{ factId, category }`。归为 `EVENT` 的，工具会自己清掉终点，同一条里不要传 `validToMomentId`。返回里有 `failed` 时，别的都已经改好，只把 `failed` 里那几条按写明的原因改对（多半是 id 抄错），再发一次。
 4. 用同样的参数再取。刚改过的已经不是未分类，再取到的就是下一批；直到返回的 `facts` 为空。
 
 条数很多时（上千条），每做完几批报一下进度。

@@ -8,6 +8,7 @@ import { getCurrentUser } from '@/lib/auth'
 import { getPrismaClient } from '@/lib/db'
 import { expandAgentSkillReferences } from '@/lib/server/agent/resources'
 import { steerAgentRun } from '@/lib/server/agent/runtime'
+import { createIdShortener } from '@/lib/server/agent/tools/ids'
 import { normalizeManagedAttachmentUrls, resolveManagedUploadPath } from '@/lib/server/storage'
 import { normalizeAgentString } from '@/lib/server/agent-session'
 import { normalizeAgentResponseAnnotations, prependAgentResponseAnnotations } from '@/lib/agent-response-annotations'
@@ -34,7 +35,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         const id = await getRouteId(params)
         const existing = await prisma.agentSession.findFirst({
             where: { id, ownerId: user.userId },
-            select: { id: true, status: true, category: true },
+            select: { id: true, novelId: true, status: true, category: true },
         })
         if (!existing) return NextResponse.json({ detail: 'Agent session not found' }, { status: 404 })
         if (existing.status !== 'running') {
@@ -79,7 +80,8 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         )
         const steered = await steerAgentRun({
             sessionId: id,
-            text,
+            // A mention holds the full id of what it names; the Agent's files and tools go by the short ones.
+            text: await createIdShortener(existing.novelId).text(text),
             imageUrls: attachments,
             event: {
                 id: `agent_steer_${Date.now().toString(16)}_${Math.random().toString(16).slice(2)}`,

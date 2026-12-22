@@ -5,7 +5,7 @@
     "presetId": "skill-1k02zek",
     "name": "预设-更新词条",
     "description": "一般用于中途导入的书，或者很久没更新的词条，更新重要词条",
-    "revision": 1.2,
+    "revision": 1.3,
     "enabled": true,
     "exportedAt": "2026-12-08T20:58:27.000Z"
   },

@@ -32,6 +32,8 @@
  *       syntax to the new one; what it cannot convert safely stays as it was and is named for its owner.
  *     - rename-story-repair-skill.cjs: installed copies of the preset 预设-修复过期来源, which now repairs all of
  *       the Story State, take its new name 预设-修复剧情状态, with what refers to them.
+ *     - short-term-ids.cjs: the term files in the Agent's workspace that still name their term by its full id,
+ *       which are written again with the short one.
  *     Each step finds what is left from the data itself and does nothing once done.
  *
  * One-time migrations for updates from older versions: after March 2027, remove this script, the scripts it runs
@@ -49,6 +51,7 @@ const { finishConnectionMerge } = require('./merge-connections.cjs')
 const { finishNotesToMarkdown } = require('./notes-to-markdown.cjs')
 const { finishPromptTemplateSyntax } = require('./prompt-template-syntax.cjs')
 const { finishSceneRemoval } = require('./remove-scenes.cjs')
+const { finishShortTermIds } = require('./short-term-ids.cjs')
 const { finishSkillFolderNames } = require('./skill-folder-names.cjs')
 const { finishStoryRepairSkillRename } = require('./rename-story-repair-skill.cjs')
 
@@ -171,6 +174,7 @@ async function finish({ databasePath, dataDir }) {
         summaries.push(finishDefaultTitleForm(db, dataDir))
         summaries.push(finishPromptTemplateSyntax(db))
         summaries.push(finishStoryRepairSkillRename(db, dataDir))
+        summaries.push(finishShortTermIds(dataDir))
         return summaries.filter(Boolean)
     } finally {
         db.close()

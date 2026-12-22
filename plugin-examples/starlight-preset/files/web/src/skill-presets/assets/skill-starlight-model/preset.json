@@ -1,0 +1,16 @@
+{
+  "schema": "open-novel-writer/skill-preset",
+  "version": 1,
+  "metadata": {
+    "presetId": "skill-starlight-model",
+    "name": "星光-模型写作",
+    "description": "使用星光预设（预设-星光续写）的当前默认配置，通过外部写作模型（run_llm）生成章节正文并落稿。",
+    "revision": 1.1,
+    "enabled": true,
+    "exportedAt": "2026-12-21T12:00:00.000Z"
+  },
+  "entrySkill": "skill",
+  "skills": [
+    "skill"
+  ]
+}

@@ -10,6 +10,8 @@ import { prisma } from '@/lib/db'
 import { refreshAgentSessionNovelContext } from '@/lib/server/agent-session-workspace'
 import { getAssistantBlock, parseLlmConversation } from '@/lib/server/llm-conversation'
 
+import { createIdShortener, loadShortIds, resolveIdArguments } from './ids'
+
 /** The session a tool set belongs to. Tools get it when the session is built (plan §5.6). */
 export type OnwToolContext = {
     ownerId: string
@@ -45,6 +47,12 @@ export type OnwToolSpec = {
     optionalSkill?: OptionalBuiltinSkill
     /** What to tell the model when the result is cut off: the arguments of this tool that return less. */
     narrowHint?: string
+    /**
+     * The tool gets the ids as the model wrote them and makes them full itself (resolveIdItems), so that one wrong id
+     * in a list fails that item and not the call. Every other tool gets full ids, or is not run.
+     */
+    resolvesIds?: boolean
+    /** A string is what the model reads, as it is; anything else reaches it as JSON. */
     run: (args: ToolArgs, run: { signal?: AbortSignal }) => Promise<unknown>
 }
 
@@ -74,7 +82,7 @@ const TOOL_DISPLAY = Symbol('onwToolDisplay')
 
 /**
  * Give the conversation panel a fuller result than the model gets. Pi keeps a result's `details`
- * out of the model's context, and the panel shows `details.displayText` in place of the content.
+ * out of the model's context, and the panel shows `details.displayText` in place of the content. Its ids stay full.
  */
 export function withToolDisplay<T extends object>(payload: T, display: unknown): T {
     return Object.assign(payload, { [TOOL_DISPLAY]: display })
@@ -104,23 +112,38 @@ export function defineOnwTool(context: OnwToolContext, spec: OnwToolSpec): ToolD
             : { readOnlyHint: false, destructiveHint: spec.destructive === true, openWorldHint: false },
         executionMode: spec.readOnly ? 'parallel' : 'sequential',
         async execute(_toolCallId, params, signal) {
-            const payload = await spec.run((params ?? {}) as ToolArgs, { signal })
+            const { novelId } = context
+            // Tools see full ids, the model short ones (ids.ts).
+            const given = (params ?? {}) as ToolArgs
+            const args = spec.resolvesIds ? given : await resolveIdArguments(novelId, given)
+            const shorten = createIdShortener(novelId, refreshesNovel ? await loadShortIds(novelId) : undefined)
+            let payload: unknown
+            try {
+                payload = await spec.run(args, { signal })
+            } catch (error) {
+                if (!(error instanceof Error)) throw error
+                const message = await shorten.text(error.message)
+                throw message === error.message ? error : new Error(message, { cause: error })
+            }
             // New or removed projection files (a created chapter, a deleted term) show up in novel/.
             if (refreshesNovel) await refreshAgentSessionNovelContext(context)
             const images = toolImages(payload).map((image) => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType }))
             const display = toolDisplay(payload)
+            const text = typeof payload === 'string'
+                ? capResultText(await shorten.text(payload), 'text', spec.narrowHint)
+                : capResultText(await shorten.json(payload), 'JSON', spec.narrowHint)
             return {
-                content: [{ type: 'text', text: capResultText(JSON.stringify(payload), spec.narrowHint) }, ...images],
+                content: [{ type: 'text', text }, ...images],
                 details: display === undefined ? undefined : { displayText: JSON.stringify(display) },
             }
         },
     }
 }
 
-function capResultText(text: string, narrowHint?: string) {
+function capResultText(text: string, form: 'text' | 'JSON', narrowHint?: string) {
     if (text.length <= MAX_RESULT_CHARS) return text
     const hint = narrowHint ?? 'Ask for less in one call.'
-    return `${text.slice(0, MAX_RESULT_CHARS)}\n\n[Cut off: the result is ${text.length} characters and only the first ${MAX_RESULT_CHARS} are shown, so the JSON above is incomplete. ${hint}]`
+    return `${text.slice(0, MAX_RESULT_CHARS)}\n\n[Cut off: the result is ${text.length} characters and only the first ${MAX_RESULT_CHARS} are shown, so the ${form} above is incomplete. ${hint}]`
 }
 
 // --- Arguments --------------------------------------------------------------------------------

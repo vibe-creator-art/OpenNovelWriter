@@ -1,6 +1,6 @@
 ---
 name: story-state
-description: 剧情状态账本：故事里的人物与事物、按故事先后排的时间点，以及关于它们的事实（在哪、有什么、什么状况、和谁什么关系、发生过什么），每条事实记着出自哪一章的摘要或作者的哪句话。把章节摘要记入账本、记下作者说定的设定、改正账本里记错的事实、整理时间点或人物与事物之前阅读；只查一两个状态时直接搜 novel/story-state/now.md。词条卡上的关系字段归 edit-terms。
+description: 剧情状态账本：故事里的人物与事物、按故事先后排的时间点，以及关于它们的事实（在哪、有什么、什么状况、和谁什么关系、发生过什么），每条事实记着出自哪一章的摘要或作者的哪句话。把章节摘要记入账本、记下作者说定的设定、改正账本里记错的事实、整理时间点或人物与事物之前阅读；只是查谁在哪、有什么、什么状况时，直接用 query_story_state，不必读本技能。词条卡上的关系字段归 edit-terms。
 ---
 
 # 剧情状态
@@ -23,11 +23,12 @@ description: 剧情状态账本：故事里的人物与事物、按故事先后�
 | 作者在对话里说定了一项设定 | `assert_story_facts` |
 | 账本记错了：改一条事实，或删掉 | `edit_story_facts`、`delete_story_facts` |
 | 作者收回说过的一整段设定 | `retract_story_episode` |
-| 查 | 先搜 `novel/story-state/`，不够再用 `query_story_state` |
+| 查人物与事物的状态 | `query_story_state`（随时可用） |
+| 查出处、未分类的事实、待处理的明细 | `inspect_story_ledger` |
 | 时间点 | `create_story_moment`、`edit_story_moment`、`delete_story_moment` |
 | 人物与事物的别名、简介、词条绑定，合并和删除 | `upsert_story_entity`、`merge_story_entities`、`delete_story_entity` |
 
-这些工具都要先用 `tool_search` 加载，把这次要用的一次加载齐。
+除 `query_story_state` 外都要先用 `tool_search` 加载，把这次要用的一次加载齐。
 
 ## 什么时候要问作者
 
@@ -37,25 +38,48 @@ description: 剧情状态账本：故事里的人物与事物、按故事先后�
 
 ## 查
 
-`novel/story-state/` 下有四个只读文件，id 写在每行的注释里。先在里面搜，够用就不必调用工具。长篇的账本很大，按名字或 id 搜，不要通读。
+### 人物与事物的状态：`query_story_state`
 
-- `now.md`：现在成立的状态，按人物与事物分组，组内按类别排，带 `fact_id` 和出处的 `episode_ids`。查「某人现在在哪」「某物在谁手里」先搜它。
-- `timeline.md`：所有时间点按故事顺序排，带 `moment_id`；每个时间点下面是这一刻发生的事件、开始的状态、结束的状态。查「什么时候发生了什么」、找时间点的 id 搜它。
-- `entities.md`：人物与事物和它们的别名，带 `entity_id`、类型和绑定的 `term_id`。
+`names` 一次写齐要查的名字或别名（最多 10 个），或给 `category`、`atMomentId`，三样至少给一样。默认返回现在成立的状态：
+
+```text
+账本：134 章有摘要，其中 13 章已记入，最靠后的是第 14 章；正文已到第 145 章，第 14 章之后的变化不在里面。
+
+## 林羽 [e4f5a6]（CHARACTER，别名：小羽）
+- [f1a2b3] LOCATION → 云烟客栈：林羽住在云烟客栈。（自 青云大比次日）
+- [c3d4e5] CONDITION：林羽身受重伤。（自 夜袭当晚）[stale]
+另有 12 条较早记下的未显示，可用 names、category 缩小范围，或调大 limit
+
+账本里没有这些名字：苏雪
+```
+
+- 第一行是账本记到哪一章。之后的变化账本不知道，从 `novel/outline.md` 和近章里补。
+- 每行方括号里是 `fact_id`，标题里的是 `entity_id`，照原样传给写入工具。
+- `limit`（默认 60）平均分给每个名字。一条事实涉及两个查询的人时只列一次，在先写的名字下。
+- `category: 'EVENT'` 查发生过的事；`atMomentId` 看某个时间点当时的状态；`includeEnded: true` 连已经结束的状态和事件一起返回，不能和 `atMomentId` 一起传。
+- 名字下写着「没有现在成立的状态；已结束的状态和事件有 N 条」，说明账本里有这个人，只是都过去了，加 `includeEnded: true` 再查一次。
+
+### 核对和修账本：`inspect_story_ledger`
+
+返回里带着出处和起止的 id，默认也是现在成立的状态。尽量带过滤，不带就是整本书：
+
+- `query` 找名字或别名里含有这几个字的人物与事物，连同它们参与的事实；`entityId` 查一个已知的；`category` 只看一类，`'UNCATEGORIZED'` 是还没归类的。
+- `episodeId` 列出从一个出处读出的全部事实，不论时间，已经结束的状态和事件都在。出处 id 就是结果里事实的 `episodeIds`，和 `pending.md` 里的 `episode_id`。要看一章记下了什么（比如决定拿掉哪几条之前），用它。
+- `includeUnsourced: true` 把没有出处的事实也带上，它们标着 `unsourced: true`。`atMomentId`、`includeEnded` 和上面一样。
+- `brief: true` 每条只返回 id、主语和那句话，给一批事实归类时用。
+- 没有全部返回时（超过 `factLimit`，或结果太长被截短），返回里有 `factTotal`。
+- `pendingOnly: true` 只返回待处理的明细，不能和别的参数一起传。
+
+### 文件：`novel/story-state/`
+
+四个只读文件，id 写在标题和每行末尾的注释里。长篇的账本很大，按名字或 id 搜，不要通读。
+
+- `now.md`：现在成立的状态，按人物与事物分组，组内按类别排。标题后的注释是 `entity_id`，每行末尾的是 `fact_id`。
+- `timeline.md`：所有时间点按故事顺序排，标题后的注释是 `moment_id`；每个时间点下面是这一刻发生的事件、开始的状态、结束的状态。查「什么时候发生了什么」、找时间点的 id 搜它。
+- `entities.md`：人物与事物和它们的别名，名字后的注释依次是 `entity_id`、类型和绑定的词条 id（`term:` 后面，没绑定就没有）。
 - `pending.md`：待处理的问题，例如摘要改过的出处、没有出处的事实、未分类的事实、重名的人物与事物；最后按书中顺序列出有摘要却还没记入的章（列前 50 章，其余只给章数）。这些问题作者要求时才修（技能列表里有「预设-修复剧情状态」就按它做），别的任务里不要顺手修。
 
-`query_story_state` 默认返回现在成立的状态。尽量带过滤：
-
-- `query` 找名字或别名里含有这几个字的人物与事物，连同它们参与的事实；`entityId` 查一个已知的；`category` 只看一类。
-- `episodeId` 列出从一个出处读出的全部事实，不论时间，已经结束的状态和事件都在。出处 id 就是事实的 `episodeIds`、`now.md` 里的 `episode_ids`、`pending.md` 里的 `episode_id`。要看一章记下了什么（比如决定拿掉哪几条之前），用它。
-- `atMomentId` 看某个时间点：那一刻成立的状态，加上那一刻发生的事件。
-- 只看事件传 `category: 'EVENT'`。`includeEnded: true` 不按时间筛，已经结束的状态、所有事件和以后才开始的状态都会返回；它和 `atMomentId` 不能一起传。
-- `includeUnsourced: true` 把没有出处的事实也带上，它们标着 `unsourced: true`。
-- `factLimit` 限制事实条数。没有全部返回时（超过上限，或结果太长被截短），返回里有 `factTotal`。`moments` 只返回最近的一部分时间点（`momentLimit`），全部的看 `timeline.md`。
-- `pendingOnly: true` 只返回待处理的明细，不能和别的参数一起传。
-- 不带任何过滤返回的是整本书现在的状态，只在真要总览时用。
-
-事实标着 `stale: true`，说明出处那一章的摘要后来改过。事实照样算数，那一章重新记入后标记就没了。
+事实标着 `stale`，说明出处那一章的摘要后来改过。事实照样算数，那一章重新记入后标记就没了。
 
 要按意思找事实（问题里不一定有原文的词），调用 `retrieve_story_context` 并设置 `includeKnowledgeGraph: true`。问过去某一刻传 `atMomentId`；不传时已经结束的状态排在最后，问「现在」不用另外处理。`afterMomentId` 只看这个时间点之后开始的。一条事实成立不成立看它的起止，不看检索排序。
 
@@ -82,7 +106,7 @@ description: 剧情状态账本：故事里的人物与事物、按故事先后�
 
 `EVENT` 只用于后文要记得、又没有哪个状态能表达的事。能记成状态的就记状态：拜师是关系，受伤是状况，得到是持有，结仇是关系或意图（「赵无极想除掉林羽」）。事件不算「现在成立」，只出现在时间线上，查现状时看不到它。`OTHER` 是出口，真的哪类都不合适才用。
 
-账本里可能有类别为 `UNCATEGORIZED`（未分类）的事实，它们还没归类。这个值只能用来筛选查询；写入时类别只能是上面 12 个。
+账本里可能有类别为 `UNCATEGORIZED`（未分类）的事实，它们还没归类。这个值只能在 `inspect_story_ledger` 里用来筛选；写入时类别只能是上面 12 个。
 
 ### 主语和宾语
 
@@ -92,7 +116,7 @@ description: 剧情状态账本：故事里的人物与事物、按故事先后�
   - 一个也没有：带了 `subjectKind` / `objectKind` 就新建，没带就报错并列出相近的候选。第一次出场的名字带上类型；已有的人物不要带，带了会让一个写错的名字悄悄变成新人物。
 - 类型说的是这个东西是什么：`CHARACTER` 人物、`LOCATION` 地点、`ITEM` 物品、`ORGANIZATION` 组织、`EVENT` 有名字的事件（如「青云大比」）、`INFORMATION` 信息、`CONCEPT` 概念（功法、境界等）、`OTHER` 其他。它和事实的类别是两回事，`LOCATION`、`EVENT` 两边都有，意思不同。
 - 宾语可以没有，也可以既有宾语又有值。`objectValue` 只写短词，例如「重伤」「师徒」「筑基期」，最多 30 个字；整句话写在 `factText` 里，不要在值里再抄一遍。例：林羽拜玄机子为师，主语林羽，宾语玄机子，值「师徒」。
-- 一段关系只记一条，不要从两边各记一遍。按任何一方的 `entityId` 查，都查得到这条。
+- 一段关系只记一条，不要从两边各记一遍。按任何一方的名字查，都查得到这条。
 - 新建出来的人物与事物列在返回的 `createdEntities` 里，回复时告诉作者。
 
 ### 句子和时间
@@ -110,17 +134,17 @@ description: 剧情状态账本：故事里的人物与事物、按故事先后�
 工具读的是这一章已保存的摘要，不读正文，也不接受另写的内容；摘要是空的不能记入。读到的摘要和这次记下的事实一起存成这一章的出处。之后作者改了摘要，这一章的出处就过期了，列在 `pending.md` 里。过期的出处照样算数，它读出的事实只是带上 `stale: true`，等这一章重新记入。
 
 1. 读这一章的摘要（`novel/chapters/<chapter_id>.md` 开头），挑出后文需要守住的状态，和非记不可的事件。每一条都要能从摘要里直接读出，不要为了记入去改摘要或正文。
-2. 用 `query_story_state` 按摘要里的主要名字查（`query`），看这些人物与事物现在的状态。已经记着、意思相同的事实传 `{ factId }`，不要换个说法再记一条；故事里变了的状态放进 `closeFacts`。
+2. 用 `query_story_state` 查这些人物与事物现在的状态，摘要里的主要名字一次写进 `names`；哪个名字下说还有没显示的，再按 `category` 查一次。已经记着、意思相同的事实传 `{ factId }`，不要换个说法再记一条；故事里变了的状态放进 `closeFacts`。
 3. 时间点只在摘要里有明确的时间锚点，或状态的变化需要分先后时才建；一章可以不建、建一个或几个，不要每章建一个。`label` 写故事里的时间，写法和已有的保持一致；还没有任何时间点时，先问作者纪年怎么处理。新时间点默认接在最后，倒叙的往事用 `afterMomentId` 放到该在的位置。
 4. 调用 `sync_chapter_story_episode`：`chapterId`；`referenceMomentId` 是这段摘要主要讲的时间点；`facts` 是这次的事实，没有也传 `[]`；`closeFacts` 按需。这一章以前记入过、摘要后来又改过（`pending.md` 的过期出处里有这一章）时，这次调用会换上新的出处，返回 `revised: true`，调用前先按第 5 步选好做法。
 5. 摘要改过的章有两种做法：
    - 只改了措辞、错字，或补了一句，读出的事实还是那些：传 `carryOver: true`。新出处接下旧出处的全部事实和它结束过的状态，这次传的 `facts`、`closeFacts`、`dropFactIds` 在此之上生效，一次调用就够。有一两处细节变了，就在同一次调用里用 `dropFactIds` 拿掉不再对的、用 `facts` 补上新的。`referenceMomentId` 不传就沿用旧出处的，摘要主要讲的时间点变了才传新的。
-   - 章节重写了：不传 `carryOver`，按新摘要重新传事实。先用 `query_story_state` 传 `episodeId` 看旧出处读出了哪些（旧出处的 id 是 `pending.md` 那一行的 `episode_id`），新摘要里还成立的传 `{ factId }`。调用后再看两项：
+   - 章节重写了：不传 `carryOver`，按新摘要重新传事实。先用 `inspect_story_ledger` 传 `episodeId` 看旧出处读出了哪些（旧出处的 id 是 `pending.md` 那一行的 `episode_id`），新摘要里还成立的传 `{ factId }`。调用后再看返回里有没有这两项，没有就不用处理：
      - `lostSourceFactIds`：只出自旧摘要、这次没有再传的事实，现在没有出处了。新摘要里还读得出的，再调一次本工具用 `{ factId }` 挂回来；读不出的用 `delete_story_facts` 删掉。
      - `reopenedFactIds`：旧出处结束过、这次没有再结束的状态，现在又成立了。新摘要里这个变化还在，就再调一次本工具（可以和挂回事实是同一次），用 `closeFacts` 把它们结束在变化发生的时间点。
 6. 新建的人物与事物在返回的 `createdEntities` 里，回复时告诉作者。
 
-摘要没改时再记入同一章，这次传的事实挂到这一章现有的出处上，已经挂着的不重复，`closeFacts` 照样生效。漏记了就这样补。某条事实其实不是从这段摘要读出来的，用 `dropFactIds` 把它从这一章的出处拿掉（没有新事实时 `facts` 传 `[]`）；它没有别的出处时会被删除。这一章记下了哪些，用 `query_story_state` 的 `episodeId` 查。
+摘要没改时再记入同一章，这次传的事实挂到这一章现有的出处上，已经挂着的不重复，`closeFacts` 照样生效。漏记了就这样补。某条事实其实不是从这段摘要读出来的，用 `dropFactIds` 把它从这一章的出处拿掉（没有新事实时 `facts` 传 `[]`）；它没有别的出处时会被删除。这一章记下了哪些，用 `inspect_story_ledger` 的 `episodeId` 查。
 
 ## 作者说定的设定：`assert_story_facts`
 
@@ -136,19 +160,19 @@ description: 剧情状态账本：故事里的人物与事物、按故事先后�
 ```
 
 - `content` 是作者的话，压成一两句清楚的陈述。它就是这些事实的出处，界面上显示为「作者确认」。
-- 一直如此的设定不传起止。作者说的是故事里的一次变化（「林羽已经离开青云宗了」），先在 `now.md` 里搜到旧状态，在同一次调用里用 `closeFacts` 结束它，新状态从同一个时间点起；没有合适的时间点就先建一个。
+- 一直如此的设定不传起止。作者说的是故事里的一次变化（「林羽已经离开青云宗了」），先用 `query_story_state` 查到旧状态，在同一次调用里用 `closeFacts` 结束它，新状态从同一个时间点起；没有合适的时间点就先建一个。
 - 只记作者明确说定的。作者在讨论、提问、比较几种写法时都不记。
 
-作者收回说过的一整段设定时，用 `retract_story_episode` 撤回那次的出处：`episodeId` 在当时调用的返回里，也是那些事实的出处 id（`now.md` 里的 `episode_ids`，查询结果里的 `episodeIds`）。撤回后，它结束过的状态重新成立；只出自这段话的事实列在返回的 `lostSourceFactIds` 里，作者既然收回了，用 `delete_story_facts` 删掉。只收回其中一条时，直接删那一条。章节摘要的出处不能撤回，它跟着摘要走。
+作者收回说过的一整段设定时，用 `retract_story_episode` 撤回那次的出处：`episodeId` 在当时调用的返回里，也是 `inspect_story_ledger` 结果里那些事实的 `episodeIds`。撤回后，它结束过的状态重新成立；只出自这段话的事实列在返回的 `lostSourceFactIds` 里，作者既然收回了，用 `delete_story_facts` 删掉。只收回其中一条时，直接删那一条。章节摘要的出处不能撤回，它跟着摘要走。
 
 ## 账本记错了：`edit_story_facts`、`delete_story_facts`
 
 改错不用作者确认，前提是改完的账本和已保存的摘要、作者说过的话一致；你觉得设定本身该改，先问作者。
 
-- `edit_story_facts` 的 `edits` 一次最多 100 条，每条写 `factId` 和要改的字段，同一条事实只出现一次。要么全部改成，要么一条都不改。
+- `edit_story_facts` 的 `edits` 一次最多 100 条，每条写 `factId` 和要改的字段，同一条事实只出现一次。每条各自成败：返回里 `edited` 是改成的条数；有没改成的，列在 `failed` 里，写着第几条（从 0 数）、哪条事实和原因。改成的已经保存，只重发 `failed` 里的那几条。
 - 可以改 `factText`、`category`、主语（`subject` 或 `subjectEntityId`）、宾语（`object` 或 `objectEntityId`）、`objectValue`、`validFromMomentId`、`validToMomentId`。名字的匹配和记事实时一样，新名字带 `subjectKind` / `objectKind` 才会新建。不写的字段不变；写 `null` 清空宾语、值或起止，`validToMomentId: null` 就是让一个状态重新成立。
 - 改成 `EVENT` 时终点会自己清掉，同一条里不要再传终点。
-- 一条事实根本不该有，用 `delete_story_facts` 删掉（`factIds` 一次最多 100 条），它和出处的连线一起删。只是某一章不该算它的出处，用那一章的 `dropFactIds`（见上一节）。
+- 一条事实根本不该有，用 `delete_story_facts` 删掉（`factIds` 一次最多 100 条，有一个 id 不对就一条都不删），它和出处的连线一起删。只是某一章不该算它的出处，用那一章的 `dropFactIds`（见上一节）。
 
 ## 时间点
 

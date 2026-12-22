@@ -5,6 +5,7 @@ import {
     cosineSimilarity,
     getRetrievalCandidateLimit,
     rankBm25,
+    rankBm25WithWeights,
     reciprocalRankFusion,
     tokenizeForRetrieval,
 } from './retrieval-algorithms'
@@ -19,6 +20,19 @@ test('BM25 ranks an exact Chinese name match first', () => {
         { id: 'other', text: '长剑被带回了客栈。' },
     ], 10)
     assert.equal(results[0]?.id, 'exact')
+})
+
+test('a token of the query weighs more the fewer documents hold it', () => {
+    const documents = [
+        { id: 'a', text: '林羽拿起锈剑。' },
+        { id: 'b', text: '林羽走进客栈。' },
+        { id: 'c', text: '林羽离开客栈。' },
+    ]
+    const { ranking, tokenWeights } = rankBm25WithWeights('林羽 锈剑 客栈', documents, 10)
+    assert.deepEqual(ranking, rankBm25('林羽 锈剑 客栈', documents, 10))
+    assert.ok(tokenWeights.get('c2:锈剑')! > tokenWeights.get('c2:客栈')!)
+    assert.ok(tokenWeights.get('c2:客栈')! > tokenWeights.get('c2:林羽')!)
+    assert.equal(rankBm25WithWeights('，。', documents, 10).tokenWeights.size, 0)
 })
 
 test('RRF rewards candidates returned by both retrievers', () => {

@@ -107,7 +107,7 @@ export function createTermTools(context: OnwToolContext): OnwToolSpec[] {
         {
             name: 'edit_term',
             description: 'Edit an existing OpenNovelWriter term. Omitted fields stay unchanged; an empty string (or an empty array for list fields) clears a field. Description: `descriptionEdits` changes part of it, each `old_text` copied exactly from the term file; `description` or `descriptionMdPath` replaces all of it. Experiences: `appendExperiences` adds events at the end (the usual case), `experiences` replaces the whole list to rewrite or reorder it (read the current list first); give at most one of the two. Relations: `relationOps` takes the other term\'s `termId`, and the mirrored reverse relation is kept in step automatically. Empty `relationOps` does nothing; delete a relation with action=delete.',
-            direct: true,
+            keywords: '词条、修改词条、编辑词条、经历、关系、别名',
             parameters: {
                 type: 'object',
                 properties: {

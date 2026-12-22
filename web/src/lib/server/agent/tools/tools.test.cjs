@@ -7,7 +7,7 @@ const { createLoader, createSessionWorkspace, createToolRunner, jiti } = require
 
 const { ONW_WRITE_TOOL_NAMES, agentToolNameFromTitle } = jiti('@/lib/agent-tools')
 
-const DIRECT_TOOLS = ['edit_chapter_content', 'edit_term', 'search_content', 'retrieve_story_context']
+const DIRECT_TOOLS = ['edit_chapter_content', 'get_writing_context', 'query_story_state', 'retrieve_story_context']
 const OPTIONAL_SKILLS = ['edit-prompts', 'edit-skills', 'onw-pet-studio']
 // Tools whose names say they change the novel; the editor reloads the novel after each one.
 const NOVEL_WRITE_NAME = /^(create|update|edit|delete|upsert|add|merge|sync|assert|retract|set|upload)_/
@@ -17,20 +17,20 @@ function catalogue(t, mocks = {}) {
     const refreshed = []
     const load = createLoader({ mocks: {
         '@/lib/server/agent-session-workspace': { refreshAgentSessionNovelContext: async (context) => { refreshed.push(context.sessionId) } },
-        '@/lib/server/hybrid-retrieval': { CHAPTER_EXCERPT_CHARACTERS: 600 },
+        '@/lib/server/hybrid-retrieval': {},
         ...mocks,
     } })
     const index = load('lib/server/agent/tools/index.ts')
     return { ...workspace, load, index, refreshed }
 }
 
-test('the session gets all 44 ONW tools: four direct, the rest deferred with Chinese keywords', (t) => {
+test('the session gets all 46 ONW tools: four direct, the rest deferred with Chinese keywords', (t) => {
     const { index, context } = catalogue(t)
     const specs = index.createOnwToolSpecs(context)
     const tools = index.createOnwTools(context, OPTIONAL_SKILLS)
     const names = specs.map((spec) => spec.name)
-    assert.equal(names.length, 44)
-    assert.equal(new Set(names).size, 44)
+    assert.equal(names.length, 46)
+    assert.equal(new Set(names).size, 46)
     assert.deepEqual(tools.filter((tool) => tool.exposure === 'direct').map((tool) => tool.name).sort(), [...DIRECT_TOOLS].sort())
     for (const [i, tool] of tools.entries()) {
         const spec = specs[i]
@@ -117,7 +117,7 @@ test('results are JSON text cut at 20,000 characters, with the tool\'s own advic
     const f = catalogue(t)
     const { defineOnwTool, MAX_RESULT_CHARS } = f.load('lib/server/agent/tools/context.ts')
     assert.equal(MAX_RESULT_CHARS, 20_000)
-    const spec = { name: 'query_story_state', description: 'x', readOnly: true, parameters: { type: 'object', properties: {} }, run: async () => ({ text: 'x'.repeat(30_000) }) }
+    const spec = { name: 'inspect_story_ledger', description: 'x', readOnly: true, parameters: { type: 'object', properties: {} }, run: async () => ({ text: 'x'.repeat(30_000) }) }
     const text = (await defineOnwTool(f.context, spec).execute('1', {})).content[0].text
     assert.equal(text.startsWith('{"text":"xxx'), true)
     assert.match(text, /\[Cut off: the result is 30011 characters and only the first 20000 are shown, so the JSON above is incomplete\. Ask for less in one call\.\]$/)
@@ -126,6 +126,11 @@ test('results are JSON text cut at 20,000 characters, with the tool\'s own advic
     assert.match(hinted, /is incomplete\. Pass entityId\.\]$/)
     const short = (await defineOnwTool(f.context, { ...spec, run: async () => ({ ok: true }) }).execute('1', {})).content[0].text
     assert.equal(short, '{"ok":true}')
+    // A tool that writes text gets it to the model as it is, line breaks and quotes included.
+    const lines = '账本："甲"\n\n- 乙'
+    assert.equal((await defineOnwTool(f.context, { ...spec, run: async () => lines }).execute('1', {})).content[0].text, lines)
+    const long = (await defineOnwTool(f.context, { ...spec, run: async () => '长'.repeat(30_000) }).execute('1', {})).content[0].text
+    assert.match(long, /^长{20000}\n\n\[Cut off: the result is 30000 characters and only the first 20000 are shown, so the text above is incomplete\./)
 })
 
 test('a tool can give the interface more than it gives the model', async (t) => {
@@ -171,7 +176,6 @@ test('long-running tools hand Pi\'s abort signal to the work they start', async 
             runModel: async (_target, { signal }) => { seen.run_llm = signal; throw new Error('Aborted.') },
         },
         '@/lib/server/hybrid-retrieval': {
-            CHAPTER_EXCERPT_CHARACTERS: 600,
             searchNovelChapters: async (_db, { signal }) => { seen.chapters = signal; return { query: 'q', topK: 5, modes: {}, warnings: [], results: [] } },
         },
         '@/lib/server/story-graph-retrieval': {
@@ -221,17 +225,16 @@ test('run_llm takes a model TOKEN and the conversation file, nothing else, and r
     assert.match(fs.readFileSync(path.join(f.artifacts, 'chat.md'), 'utf8'), /## assistant\n\nHalf a sen\n$/)
 })
 
-test('retrieve_story_context gives each chapter its place and excerpt, without scores or search internals', async (t) => {
+test('retrieve_story_context gives each chapter its place, file and excerpts, without scores or search internals', async (t) => {
     const f = catalogue(t, {
         '@/lib/db': { prisma: {
             novel: { findFirst: async () => ({ id: 'novel', language: 'zh-CN' }) },
             chapter: { findMany: async () => [{ id: 'c2', title: '夜谈', actNumber: 1, order: 1 }, { id: 'c1', title: '开端', actNumber: 1, order: 0 }] },
         } },
         '@/lib/server/hybrid-retrieval': {
-            CHAPTER_EXCERPT_CHARACTERS: 600,
             searchNovelChapters: async () => ({
                 query: 'q', topK: 5, modes: { bm25: true, embedding: false }, warnings: ['Embedding index is not ready.'],
-                results: [{ chapterId: 'c2', chapterTitle: '夜谈', actNumber: 1, chapterOrder: 1, score: 0.82, bm25Score: 3.1, embeddingScore: null, excerpt: '…林羽推开门。' }],
+                results: [{ chapterId: 'c2', chapterTitle: '夜谈', actNumber: 1, chapterOrder: 1, score: 0.82, bm25Score: 3.1, embeddingScore: null, excerpts: [{ firstLine: 12, lastLine: 12, text: '…林羽推开门。' }, { firstLine: 40, lastLine: 46, text: '掌柜笑了。' }] }],
             }),
         },
         '@/lib/server/story-graph-retrieval': {
@@ -239,10 +242,13 @@ test('retrieve_story_context gives each chapter its place and excerpt, without s
         },
     })
     const tools = createToolRunner(f.load, f.context, f.index.createOnwToolSpecs)
-    assert.match(tools.tool('retrieve_story_context').description, /at most 600 characters/)
+    assert.match(tools.tool('retrieve_story_context').description, /up to 2 `excerpts`.*about 300 characters each/)
     assert.deepEqual(await tools.call('retrieve_story_context', { query: '林羽回到客栈' }), {
         ok: true,
-        results: [{ chapterId: 'c2', chapterTitle: '夜谈', chapterNumber: 2, excerpt: '…林羽推开门。' }],
+        results: [{
+            chapterId: 'c2', chapterNumber: 2, chapterTitle: '夜谈', file: 'novel/chapters/c2.md',
+            excerpts: [{ lines: '12', text: '…林羽推开门。' }, { lines: '40-46', text: '掌柜笑了。' }],
+        }],
         warnings: ['Embedding index is not ready.'],
     })
     const withGraph = await tools.call('retrieve_story_context', { query: '林羽回到客栈', includeKnowledgeGraph: true })
@@ -255,7 +261,6 @@ test('retrieve_story_context hands the Story State search a moment to look at, o
     const f = catalogue(t, {
         '@/lib/db': { prisma: { novel: { findFirst: async () => ({ id: 'novel', language: 'zh-CN' }) } } },
         '@/lib/server/hybrid-retrieval': {
-            CHAPTER_EXCERPT_CHARACTERS: 600,
             searchNovelChapters: async () => ({ query: 'q', topK: 5, modes: {}, warnings: [], results: [] }),
         },
         '@/lib/server/story-graph-retrieval': {

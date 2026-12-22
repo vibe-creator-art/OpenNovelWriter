@@ -113,7 +113,7 @@ export function createContinuationTools(context: OnwToolContext): OnwToolSpec[] 
                 type: 'object',
                 properties: {
                     promptName: { type: 'string', description: 'Exact name of a chapter-continuation prompt.' },
-                    chapterId: { type: 'string', description: 'The chapter id the continuation is for (from a `<!-- chapter_id: ... -->` comment).' },
+                    chapterId: { type: 'string', description: 'The chapter id the continuation is for (from novel/chapters.md).' },
                     mdPath: {
                         type: 'string',
                         description: `${artifactPathDescription('Output path ending in `.md`')} The assembled conversation is written here (overwriting any existing file).`,

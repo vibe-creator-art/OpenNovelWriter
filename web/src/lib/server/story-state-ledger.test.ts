@@ -51,7 +51,7 @@ async function openLedger(t: TestContext) {
     await prisma.chapter.create({ data: { id: 'c1', title: '雨夜', order: 0, novelId: 'novel', summary: '洛海瑶在草药堂。' } })
     await prisma.chapter.create({ data: { id: 'c2', title: '出谷', order: 1, novelId: 'novel', summary: '洛海瑶前往东石谷。' } })
     await prisma.chapter.create({ data: { id: 'c3', title: '新卷', order: 0, actNumber: 2, novelId: 'novel', summary: '  ' } })
-    const hero = await upsertStoryEntity(prisma, { ...scope, name: '洛海瑶', kind: 'CHARACTER', aliases: { add: ['海瑶'] } })
+    const { entity: hero } = await upsertStoryEntity(prisma, { ...scope, name: '洛海瑶', kind: 'CHARACTER', aliases: { add: ['海瑶'] } })
     const ids: Record<string, string> = { hero: hero.id }
     for (const label of ['甲', '乙', '丙', '丁']) ids[label] = (await createStoryMoment(prisma, { ...scope, label })).id
     return { prisma, ids }
@@ -379,7 +379,7 @@ test('retracting what the author said reopens what it ended and reports what los
     assert.equal((await fact(home, prisma)).validToMomentId, ids.丁)
 })
 
-test('editing facts: all or nothing, EVENT loses its end, null clears, names resolve', async (t) => {
+test('editing facts: a refused edit says why and changes nothing, EVENT loses its end, null clears, names resolve', async (t) => {
     const { prisma, ids } = await openLedger(t)
     const written = await syncChapterStoryEpisode(prisma, {
         ...scope,
@@ -394,12 +394,21 @@ test('editing facts: all or nothing, EVENT loses its end, null clears, names res
     // A value stored before the limit existed is kept as long as nobody writes it.
     await prisma.storyFact.update({ where: { id: teacher }, data: { objectValue: '一个远远超过三十个字的旧字面值，它是迁移之前由模型写进账本里的整句话。' } })
 
-    await assert.rejects(editStoryFacts(prisma, { ...scope, edits: [{ factId: fight, category: 'EVENT', validToMomentId: ids.丁 }] }), /edits\[0\]: an EVENT happens at validFromMomentId and has no validToMomentId/)
-    await assert.rejects(editStoryFacts(prisma, { ...scope, edits: [{ factId: fight, factText: '改了' }, { factId: teacher, validFromMomentId: ids.丁, validToMomentId: ids.甲 }] }), /edits\[1\]: validToMomentId must come after validFromMomentId/)
-    await assert.rejects(editStoryFacts(prisma, { ...scope, edits: [{ factId: fight }] }), /edits\[0\] changes nothing/)
-    await assert.rejects(editStoryFacts(prisma, { ...scope, edits: [{ factId: fight, factText: 'a' }, { factId: fight, factText: 'b' }] }), /names .* more than once/)
-    await assert.rejects(editStoryFacts(prisma, { ...scope, edits: [{ factId: 'nope', factText: 'a' }] }), /Story fact nope was not found/)
-    await assert.rejects(editStoryFacts(prisma, { ...scope, edits: [{ factId: fight, category: 'UNCATEGORIZED' as never }] }), /category must be one of/)
+    /** The one edit is refused with this text. */
+    const refused = async (edit: Parameters<typeof editStoryFacts>[1]['edits'][number], reason: RegExp) => {
+        const result = await editStoryFacts(prisma, { ...scope, edits: [edit] })
+        assert.deepEqual([result.editedFactIds, result.createdEntities, result.failed.map(({ index }) => index)], [[], [], [0]])
+        assert.match(result.failed[0].error, reason)
+    }
+    await refused({ factId: fight, category: 'EVENT', validToMomentId: ids.丁 }, /^An EVENT happens at validFromMomentId and has no validToMomentId/)
+    await refused({ factId: teacher, validFromMomentId: ids.丁, validToMomentId: ids.甲 }, /^validToMomentId must come after validFromMomentId/)
+    await refused({ factId: fight }, /changes nothing/)
+    await refused({ factId: 'nope', factText: 'a' }, /^factId: story fact nope was not found/)
+    await refused({ factId: fight, subjectEntityId: 'nobody' }, /^subjectEntityId: story entity nobody was not found/)
+    await refused({ factId: fight, validFromMomentId: 'never' }, /^validFromMomentId: story moment never was not found/)
+    await refused({ factId: fight, category: 'UNCATEGORIZED' as never }, /^category must be one of/)
+    await refused({ factId: fight, subject: '海', subjectEntityId: ids.hero }, /not both/)
+    await refused({ factId: fight, subject: '海' }, /^subject: no entity is named "海"\. Pass subjectEntityId for one of these: .*洛海瑶/)
     assert.equal((await fact(fight, prisma)).factText, '洛海瑶击退两名大汉。')
 
     const edited = await editStoryFacts(prisma, {
@@ -411,16 +420,13 @@ test('editing facts: all or nothing, EVENT loses its end, null clears, names res
     })
     const fought = await fact(fight, prisma)
     assert.deepEqual([fought.category, fought.validToMomentId, fought.closedByEpisodeId], ['EVENT', null, null])
-    const [slimFight, slimTeacher] = edited.facts
-    assert.deepEqual(slimFight, {
-        id: fight, category: 'EVENT', subjectEntityId: ids.hero, subject: '洛海瑶', factText: '洛海瑶击退两名大汉。',
-        validFrom: { id: ids.乙, label: '乙' }, validTo: null, episodeIds: [written.episodeId],
-    })
+    assert.deepEqual([edited.editedFactIds, edited.failed], [[fight, teacher], []])
     assert.deepEqual(edited.createdEntities.map((entity) => entity.name), ['林叔'])
-    assert.deepEqual([slimTeacher.subject, slimTeacher.objectEntityId, slimTeacher.factText], ['林叔', undefined, '洛海瑶拜师于魏无极。'])
-    assert.match(slimTeacher.value!, /^一个远远超过/)
+    const taught = await fact(teacher, prisma)
+    assert.deepEqual([taught.subjectEntityId, taught.objectEntityId, taught.factText], [edited.createdEntities[0].id, null, '洛海瑶拜师于魏无极。'])
+    assert.match(taught.objectValue!, /^一个远远超过/)
 
-    await assert.rejects(editStoryFacts(prisma, { ...scope, edits: [{ factId: teacher, objectValue: '一个远远超过三十个字的新字面值，它是这次编辑想要写进账本里的整句话。' }] }), /at most 30 characters/)
+    await refused({ factId: teacher, objectValue: '一个远远超过三十个字的新字面值，它是这次编辑想要写进账本里的整句话。' }, /at most 30 characters/)
     await editStoryFacts(prisma, { ...scope, edits: [{ factId: teacher, objectValue: null, objectEntityId: ids.hero }] })
     assert.deepEqual(await fact(teacher, prisma).then((row) => [row.objectValue, row.objectEntityId]), [null, ids.hero])
 
@@ -429,6 +435,58 @@ test('editing facts: all or nothing, EVENT loses its end, null clears, names res
     assert.equal((await fact(teacher, prisma)).factText, '林叔，与洛海瑶（同门）。')
     const snapshotFact = await readStoryStateFact(prisma, { ...scope, factId: teacher })
     assert.deepEqual(snapshotFact?.sourceIds, [written.episodeId])
+})
+
+test('edits of one call stand alone: the good ones are saved, and a refused one leaves no entity behind', async (t) => {
+    const { prisma, ids } = await openLedger(t)
+    const written = await syncChapterStoryEpisode(prisma, {
+        ...scope,
+        chapterId: 'c1',
+        facts: ['一', '二', '三', '四', '五'].map((factText) => ({ subjectEntityId: ids.hero, category: 'OTHER' as const, factText })),
+    })
+    const [one, two, three, four, five] = written.attachedFactIds
+    const result = await editStoryFacts(prisma, {
+        ...scope,
+        edits: [
+            // The subject alone would create 幽灵; the object fails, so nothing is created.
+            { factId: one, subject: '幽灵', subjectKind: 'CHARACTER', object: '无人' },
+            // What a refused edit would have created is not there for the next one either.
+            { factId: two, subject: '幽灵' },
+            { factId: three, subject: '魏无极', subjectKind: 'CHARACTER', object: '魏无极', factText: '三改' },
+            { factId: four, object: '魏 无极' },
+            { factId: 'nope', factText: 'x' },
+            { factId: three, factText: '三又改' },
+            { factId: five, category: 'EVENT' },
+        ],
+    })
+    assert.deepEqual(result.editedFactIds, [three, four, five])
+    assert.deepEqual(result.createdEntities.map((entity) => entity.name), ['魏无极'])
+    assert.deepEqual(result.failed.map(({ index }) => index), [0, 1, 4, 5])
+    const reasons = [/^object: no entity is named "无人"/, /^subject: no entity is named "幽灵"/, /^factId: story fact nope was not found/, /^factId: an earlier edit of this call already changes this fact/]
+    result.failed.forEach(({ error }, index) => assert.match(error, reasons[index]))
+    assert.deepEqual((await prisma.storyEntity.findMany({ orderBy: { createdAt: 'asc' } })).map((entity) => entity.name), ['洛海瑶', '魏无极'])
+    const master = result.createdEntities[0].id
+    const [first, , third, fourth] = await Promise.all([one, two, three, four].map((id) => fact(id, prisma)))
+    assert.deepEqual([first.subjectEntityId, first.factText], [ids.hero, '一'])
+    assert.deepEqual([third.subjectEntityId, third.objectEntityId, third.factText], [master, master, '三改'])
+    assert.equal(fourth.objectEntityId, master)
+    // What is searched follows the edit.
+    const searched = await prisma.storyRetrievalIndex.findMany({ where: { sourceKind: 'FACT', sourceId: { in: [one, three] } } })
+    assert.deepEqual(new Map(searched.map((row) => [row.sourceId, row.searchText.includes('三改')])), new Map([[one, false], [three, true]]))
+})
+
+test('an error while the edits are written undoes the whole call', async (t) => {
+    const { prisma, ids } = await openLedger(t)
+    const written = await syncChapterStoryEpisode(prisma, {
+        ...scope,
+        chapterId: 'c1',
+        facts: ['一', '二'].map((factText) => ({ subjectEntityId: ids.hero, category: 'OTHER' as const, factText })),
+    })
+    const [one, two] = written.attachedFactIds
+    await prisma.$executeRawUnsafe("CREATE TRIGGER refuse BEFORE UPDATE ON StoryFact WHEN NEW.factText = '坏' BEGIN SELECT RAISE(ABORT, 'refused'); END")
+    await assert.rejects(editStoryFacts(prisma, { ...scope, edits: [{ factId: one, factText: '好', subject: '幽灵', subjectKind: 'CHARACTER' }, { factId: two, factText: '坏' }] }))
+    assert.equal((await fact(one, prisma)).factText, '一')
+    assert.equal(await prisma.storyEntity.count(), 1)
 })
 
 test('deleting facts takes their links; an unknown id deletes nothing', async (t) => {
@@ -450,7 +508,7 @@ test('deleting facts takes their links; an unknown id deletes nothing', async (t
 
 test('an entity goes with its unsourced facts, but not while a sourced fact or a term holds it', async (t) => {
     const { prisma, ids } = await openLedger(t)
-    const ghost = await upsertStoryEntity(prisma, { ...scope, name: '幽灵', kind: 'CHARACTER' })
+    const { entity: ghost } = await upsertStoryEntity(prisma, { ...scope, name: '幽灵', kind: 'CHARACTER' })
     const manual = await assertManualStoryEpisode(prisma, {
         ...scope,
         content: '幽灵出现。',
@@ -471,11 +529,12 @@ test('an entity goes with its unsourced facts, but not while a sourced fact or a
 
 test('upserting an entity changes only what is passed, and finds it by name or alias', async (t) => {
     const { prisma, ids } = await openLedger(t)
-    const found = await upsertStoryEntity(prisma, { ...scope, name: '海瑶', summary: '洛家遗孤' })
-    assert.equal(found.id, ids.hero)
+    const { entity: found, created } = await upsertStoryEntity(prisma, { ...scope, name: '海瑶', summary: '洛家遗孤' })
+    assert.deepEqual([found.id, created], [ids.hero, false])
+    assert.equal((await upsertStoryEntity(prisma, { ...scope, name: '林叔', kind: 'CHARACTER' })).created, true)
     assert.deepEqual([found.name, found.kind, found.summary], ['洛海瑶', 'CHARACTER', '洛家遗孤'])
 
-    const renamed = await upsertStoryEntity(prisma, { ...scope, entityId: ids.hero, aliases: { add: ['小瑶', '洛海瑶'], remove: ['海 瑶', '没有的'] } })
+    const { entity: renamed } = await upsertStoryEntity(prisma, { ...scope, entityId: ids.hero, aliases: { add: ['小瑶', '洛海瑶'], remove: ['海 瑶', '没有的'] } })
     assert.deepEqual([renamed.name, renamed.summary, renamed.aliases.map((alias) => alias.alias)], ['洛海瑶', '洛家遗孤', ['小瑶']])
     await assert.rejects(upsertStoryEntity(prisma, { ...scope, entityId: ids.hero }), /Pass what to change/)
     await assert.rejects(upsertStoryEntity(prisma, { ...scope, name: '无名' }), /No entity is named "无名"\. Pass kind to create it/)
@@ -485,7 +544,7 @@ test('upserting an entity changes only what is passed, and finds it by name or a
 
 test('merging collapses identical facts into one with both sources, and keeps the name as an alias', async (t) => {
     const { prisma, ids } = await openLedger(t)
-    const twin = await upsertStoryEntity(prisma, { ...scope, name: '洛姑娘', kind: 'CHARACTER', aliases: { add: ['海瑶姐'] } })
+    const { entity: twin } = await upsertStoryEntity(prisma, { ...scope, name: '洛姑娘', kind: 'CHARACTER', aliases: { add: ['海瑶姐'] } })
     const one = await syncChapterStoryEpisode(prisma, { ...scope, chapterId: 'c1', facts: [{ subjectEntityId: ids.hero, category: 'TRAIT', factText: '她怕冷。' }] })
     const two = await syncChapterStoryEpisode(prisma, { ...scope, chapterId: 'c2', facts: [{ subjectEntityId: twin.id, category: 'TRAIT', factText: '她怕冷。' }] })
     const merged = await mergeStoryEntities(prisma, { ...scope, fromEntityId: twin.id, intoEntityId: ids.hero })

@@ -17,6 +17,8 @@ import {
     buildTermProjectionSnapshots,
     getCustomCategories,
 } from '@/lib/server/novel-workspace-terms.cjs'
+import { describeStoryStateCoverage, storyStateCoverage, type StoryStateCoverage } from '@/lib/server/story-state-coverage'
+import { assignShortIds } from '@/lib/short-id.cjs'
 import type { StoryStateSourceKind } from '@/lib/story-state-model'
 
 /**
@@ -138,21 +140,8 @@ function proseProgress(chapters: NumberedChapter[]) {
     }
 }
 
-function storyStateProgress(chapters: NumberedChapter[], storyState: AgentWorkspaceIndexInput['storyState']) {
-    const withSummary = chapters.filter((chapter) => chapter.hasSummary)
-    // As pending.md counts them: a chapter is recorded when it has a summary and a source of it still counts.
-    const recorded = withSummary.filter((chapter) => chapter.recorded)
-    return {
-        withSummary: withSummary.length,
-        recorded: recorded.length,
-        latest: recorded.at(-1)?.number ?? null,
-        bookLast: chapters.at(-1)?.number ?? 0,
-        empty: storyState.entityCount === 0 && storyState.factCount === 0 && recorded.length === 0,
-    }
-}
-
 type Progress = ReturnType<typeof proseProgress>
-type StoryProgress = ReturnType<typeof storyStateProgress>
+type Ledger = AgentWorkspaceIndexInput['storyState'] & { coverage: StoryStateCoverage; empty: boolean }
 type Book = ReturnType<typeof numberBook>
 
 /** The sentences of the file in one language. Both languages say the same things in the same places. */
@@ -168,7 +157,7 @@ type Copy = {
     detailedOutlines(chapterRanges: Array<[number, number]>, chapterCount: number, actRanges: Array<[number, number]>, actCount: number): string
     terms(count: number): string
     snippets(count: number): string
-    storyState(state: AgentWorkspaceIndexInput['storyState'], progress: StoryProgress): string
+    storyState(ledger: Ledger): string
     storyStateFiles: string[]
     materials(materials: AgentWorkspaceIndexInput['materials']): string
     artifacts: string
@@ -203,9 +192,9 @@ const CHINESE: Copy = {
     chapterList: (count) =>
         `- \`novel/chapters.md\`：章节目录，${formatCount(count)} 章，每章一行：全书章号、章名、字数、chapter_id。按章号或章名找 chapter_id 时，在里面搜那一行。`,
     outline: (length, withSummary) =>
-        `- \`novel/outline.md\`：卷摘要和各章摘要，${formatCount(length)} 字符，${withSummary > 0 ? `${formatCount(withSummary)} 章有摘要` : '还没有哪一章有摘要'}。要知道「发生过什么」时用；按章号搜，不要通读；只为找 id 不要读它。`,
+        `- \`novel/outline.md\`：卷摘要和各章摘要，${formatCount(length)} 字符，${withSummary > 0 ? `${formatCount(withSummary)} 章有摘要` : '还没有哪一章有摘要'}。要知道「发生过什么」时用；按章号搜，不要通读；只为找 id 不要读它。找某人某物第一次出现、某件事在哪一章，在里面搜名字，从最前面的几处看起。`,
     chapterFiles: (count) =>
-        `- \`novel/chapters/<chapter_id>.md\`：一章的摘要和正文，${formatCount(count)} 个文件。文件名是 chapter_id，不是章名；按内容找（一句原话、一个名字）直接搜。正文里单独一行的 \`* * *\` 是章内的分隔线。`,
+        `- \`novel/chapters/<chapter_id>.md\`：一章的摘要和正文，${formatCount(count)} 个文件。文件名是 chapter_id，不是章名；按内容找（一句原话、一个名字）直接搜；记不清原词，用 \`retrieve_story_context\`。正文里单独一行的 \`* * *\` 是章内的分隔线。`,
     detailedOutlines(chapterRanges, chapterCount, actRanges, actCount) {
         const listed = (ranges: Array<[number, number]>, unit: string) =>
             ranges.length > 0 && ranges.length <= LISTED_OUTLINE_RANGES ? `（第 ${ranges.map(formatRange).join('、')} ${unit}）` : ''
@@ -217,17 +206,13 @@ const CHINESE: Copy = {
         count > 0
             ? `- \`novel/snippets.md\`：片段索引，${formatCount(count)} 条；正文在 \`novel/snippets/<snippet_id>.md\`。`
             : '- `novel/snippets.md`：片段索引，还没有片段。',
-    storyState(state, progress) {
-        const chapters = progress.withSummary === 0
-            ? '还没有哪一章有摘要。'
-            : progress.recorded === 0
-                ? `${formatCount(progress.withSummary)} 章有摘要，都还没有记入。`
-                : `${formatCount(progress.withSummary)} 章有摘要，${progress.recorded === progress.withSummary ? '都已记入' : `其中 ${formatCount(progress.recorded)} 章已记入`}，最靠后的是第 ${progress.latest} 章${progress.latest! < progress.bookLast ? '；之后的变化不在里面' : ''}。`
-        if (progress.empty) return `- \`novel/story-state/\`：剧情状态，还是空的。${chapters}`
-        return `- \`novel/story-state/\`：剧情状态，人物与事物 ${formatCount(state.entityCount)} 个，事实 ${formatCount(state.factCount)} 条。${chapters}`
+    storyState({ entityCount, factCount, coverage, empty }) {
+        const chapters = describeStoryStateCoverage(coverage, 'zh')
+        if (empty) return `- \`novel/story-state/\`：剧情状态，还是空的。${chapters}`
+        return `- \`novel/story-state/\`：剧情状态，人物与事物 ${formatCount(entityCount)} 个，事实 ${formatCount(factCount)} 条。${chapters}查某人某物的状态用 \`query_story_state\`，不用翻这些文件。`
     },
     storyStateFiles: [
-        '    - `now.md`：现在成立的状态，按人物与事物分组。查「某人现在在哪」「某物在谁手里」先搜它。',
+        '    - `now.md`：现在成立的状态，按人物与事物分组。',
         '    - `timeline.md`：按故事里的先后列出时间点，和每个时间点上发生、开始、结束的事。查「什么时候发生了什么」搜它。',
         '    - `entities.md`：人物与事物和它们的别名。',
         '    - `pending.md`：待处理的问题，和有摘要却还没记入的章。',
@@ -277,9 +262,9 @@ const ENGLISH: Copy = {
     chapterList: (count) =>
         `- \`novel/chapters.md\`: the chapter list, ${englishCount(count, 'chapter', 'chapters')}, one line each: book-wide chapter number, title, word count, chapter_id. To find a chapter_id by chapter number or title, search for its line here.`,
     outline: (length, withSummary) =>
-        `- \`novel/outline.md\`: the act summaries and chapter summaries, ${englishCount(length, 'character', 'characters')}; ${withSummary > 0 ? `${englishCount(withSummary, 'chapter has', 'chapters have')} a summary` : 'no chapter has a summary yet'}. Use it to learn what has happened; search it by chapter number instead of reading it through; do not read it only to find an id.`,
+        `- \`novel/outline.md\`: the act summaries and chapter summaries, ${englishCount(length, 'character', 'characters')}; ${withSummary > 0 ? `${englishCount(withSummary, 'chapter has', 'chapters have')} a summary` : 'no chapter has a summary yet'}. Use it to learn what has happened; search it by chapter number instead of reading it through; do not read it only to find an id. To find where someone or something first appears, or in which chapter something happens, search the name here and start from the first matches.`,
     chapterFiles: (count) =>
-        `- \`novel/chapters/<chapter_id>.md\`: one chapter's summary and prose, ${englishCount(count, 'file', 'files')}. The file name is the chapter_id, not the title; to find something by its content (a quoted sentence, a name), search these files directly. A line \`* * *\` on its own in the prose is a section break within the chapter.`,
+        `- \`novel/chapters/<chapter_id>.md\`: one chapter's summary and prose, ${englishCount(count, 'file', 'files')}. The file name is the chapter_id, not the title; to find something by its content (a quoted sentence, a name), search these files directly; when you do not know the exact words, use \`retrieve_story_context\`. A line \`* * *\` on its own in the prose is a section break within the chapter.`,
     detailedOutlines(chapterRanges, chapterCount, actRanges, actCount) {
         const listed = (ranges: Array<[number, number]>, one: string, many: string) =>
             ranges.length > 0 && ranges.length <= LISTED_OUTLINE_RANGES
@@ -295,18 +280,13 @@ const ENGLISH: Copy = {
         count > 0
             ? `- \`novel/snippets.md\`: the snippet index, ${englishCount(count, 'snippet', 'snippets')}; each one's text is in \`novel/snippets/<snippet_id>.md\`.`
             : '- `novel/snippets.md`: the snippet index, no snippets yet.',
-    storyState(state, progress) {
-        const all = progress.withSummary === 1 ? 'it is recorded' : 'all are recorded'
-        const chapters = progress.withSummary === 0
-            ? 'No chapter has a summary yet.'
-            : progress.recorded === 0
-                ? `${englishCount(progress.withSummary, 'chapter has', 'chapters have')} a summary; none is recorded yet.`
-                : `${englishCount(progress.withSummary, 'chapter has', 'chapters have')} a summary; ${progress.recorded === progress.withSummary ? all : `${formatCount(progress.recorded)} of them ${progress.recorded === 1 ? 'is' : 'are'} recorded`}, the latest being chapter ${progress.latest}.${progress.latest! < progress.bookLast ? ' Changes after it are not in the ledger.' : ''}`
-        if (progress.empty) return `- \`novel/story-state/\`: the Story State ledger, still empty. ${chapters}`
-        return `- \`novel/story-state/\`: the Story State ledger: ${englishCount(state.entityCount, 'person or thing', 'people and things')}, ${englishCount(state.factCount, 'fact', 'facts')}. ${chapters}`
+    storyState({ entityCount, factCount, coverage, empty }) {
+        const chapters = describeStoryStateCoverage(coverage, 'en')
+        if (empty) return `- \`novel/story-state/\`: the Story State ledger, still empty. ${chapters}`
+        return `- \`novel/story-state/\`: the Story State ledger: ${englishCount(entityCount, 'person or thing', 'people and things')}, ${englishCount(factCount, 'fact', 'facts')}. ${chapters} To look up the state of someone or something, use \`query_story_state\` rather than these files.`
     },
     storyStateFiles: [
-        '    - `now.md`: the states that hold now, grouped by person or thing. To find where someone is now or who holds something, search it first.',
+        '    - `now.md`: the states that hold now, grouped by person or thing.',
         '    - `timeline.md`: the moments in story order, with what happens, starts and ends at each. To find when something happened, search it.',
         '    - `entities.md`: the people and things, with their aliases.',
         '    - `pending.md`: what needs fixing, and the chapters that have a summary but are not recorded yet.',
@@ -333,7 +313,9 @@ const ENGLISH: Copy = {
 export function buildAgentWorkspaceIndexMarkdown(input: AgentWorkspaceIndexInput): string {
     const copy = isChineseLanguage(input.language) ? CHINESE : ENGLISH
     const book = numberBook(input)
-    const story = storyStateProgress(book.chapters, input.storyState)
+    const coverage = storyStateCoverage(book.chapters)
+    const { entityCount, factCount } = input.storyState
+    const ledger: Ledger = { entityCount, factCount, coverage, empty: entityCount === 0 && factCount === 0 && coverage.recorded === 0 }
 
     const chapterNumberById = new Map(book.chapters.map((chapter) => [chapter.id, chapter.number]))
     const outlinedChapters = input.detailedOutlines.chapterIds.flatMap((id) => chapterNumberById.get(id) ?? [])
@@ -352,13 +334,13 @@ export function buildAgentWorkspaceIndexMarkdown(input: AgentWorkspaceIndexInput
         copy.filesHeading,
         '',
         copy.chapterList(book.chapters.length),
-        copy.outline(input.outlineLength, story.withSummary),
+        copy.outline(input.outlineLength, coverage.withSummary),
         copy.chapterFiles(book.chapters.length),
         copy.detailedOutlines(toRanges(outlinedChapters), new Set(outlinedChapters).size, toRanges(outlinedActs), new Set(outlinedActs).size),
         copy.terms(termCount),
         copy.snippets(input.snippetCount),
-        copy.storyState(input.storyState, story),
-        ...(story.empty ? [] : copy.storyStateFiles),
+        copy.storyState(ledger),
+        ...(ledger.empty ? [] : copy.storyStateFiles),
         copy.materials(input.materials),
         copy.artifacts,
         '',
@@ -483,7 +465,7 @@ async function gatherAgentWorkspaceIndexInput(ownerId: string, novelId: string):
 
     // Counts of their own, each on the novel's index: Prisma's relation counts group every novel's rows.
     const detailedOutlinesPath = getNovelWorkspaceDetailedOutlinesPath(ownerId, novelId)
-    const [snippetCount, entityCount, factCount, recordedSources, outline, outlinedChapterIds, outlinedActs] = await Promise.all([
+    const [snippetCount, entityCount, factCount, recordedSources, outline, outlinedChapters, outlinedActs] = await Promise.all([
         prisma.snippet.count({ where: { novelId } }),
         prisma.storyEntity.count({ where: { novelId } }),
         prisma.storyFact.count({ where: { novelId } }),
@@ -512,6 +494,7 @@ async function gatherAgentWorkspaceIndexInput(ownerId: string, novelId: string):
         pageCount += stats.pageCount
     }
 
+    const chapterIdByFile = new Map([...assignShortIds(novel.chapters.map((chapter) => chapter.id))].map(([id, shortId]) => [shortId, id]))
     const recordedChapterIds = new Set(recordedSources.map((source) => source.sourceChapterId))
     return {
         title: novel.title,
@@ -528,7 +511,7 @@ async function gatherAgentWorkspaceIndexInput(ownerId: string, novelId: string):
         })),
         outlineLength: outline.length,
         detailedOutlines: {
-            chapterIds: outlinedChapterIds,
+            chapterIds: outlinedChapters.flatMap((stem) => chapterIdByFile.get(stem) ?? []),
             actNumbers: outlinedActs.filter((stem) => /^\d+$/.test(stem)).map(Number),
         },
         termCategories: groupAgentWorkspaceIndexTerms(novel.language, parseJson(novel.termState?.stateJson)),

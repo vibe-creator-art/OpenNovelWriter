@@ -2,7 +2,7 @@ import path from 'node:path'
 
 import { prisma } from '@/lib/db'
 import { countMarkdownWords } from '@/lib/markdown/plain-text'
-import { removeNovelWorkspaceSnippet, syncNovelWorkspaceSnippets } from '@/lib/server/novel-workspace'
+import { syncNovelWorkspaceSnippets } from '@/lib/server/novel-workspace'
 import {
     artifactPathDescription,
     has,
@@ -131,7 +131,6 @@ export function createSnippetTools(context: OnwToolContext): OnwToolSpec[] {
             async run(args) {
                 const snippet = await requireOwnedSnippet(requireNonEmptyString(args.snippetId, 'snippetId'))
                 await prisma.snippet.delete({ where: { id: snippet.id } })
-                await removeNovelWorkspaceSnippet(ownerId, novelId, snippet.id)
                 await syncNovelWorkspaceSnippets(ownerId, novelId)
                 return { ok: true, deleted: { id: snippet.id, title: snippet.title } }
             },
