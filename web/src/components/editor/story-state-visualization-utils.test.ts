@@ -436,4 +436,25 @@ describe('layout', () => {
         const distances = ['x', 'y', 'z'].map((id) => Math.hypot(few.get(id)!.x / 1.55, few.get(id)!.y))
         assert.ok(Math.max(...distances) - Math.min(...distances) < 2, 'a few neighbours share one ring')
     })
+
+    test('the round shape, for a phone, reaches about as far down as across, still without overlap', () => {
+        const box = { width: 104, height: 92 }
+        const { nodes, links } = castGraph()
+        const small = nodes.map((node) => ({ ...node, ...box }))
+        const others = Array.from({ length: 24 }, (_, index) => `n${index}`)
+        /** How many times as wide as tall the space is that the nodes take. */
+        const stretch = (positions: Map<string, { x: number; y: number }>) => {
+            const reach = (values: number[]) => Math.max(...values) - Math.min(...values)
+            const points = Array.from(positions.values())
+            return reach(points.map((point) => point.x)) / reach(points.map((point) => point.y))
+        }
+        for (const [wide, round] of [
+            [storyForceLayout(small, links), storyForceLayout(small, links, 'round')],
+            [storyFocusLayout('center', others, box), storyFocusLayout('center', others, box, 'round')],
+        ]) {
+            assert.equal(boxesOverlap(round, () => box), null)
+            assert.ok(stretch(round) > 0.7 && stretch(round) < 1.3, `round: ${stretch(round)}`)
+            assert.ok(stretch(wide) > 1.3, `wide: ${stretch(wide)}`)
+        }
+    })
 })

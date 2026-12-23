@@ -13,6 +13,7 @@ import {
     RadioTower,
     RefreshCw,
     Search,
+    SlidersHorizontal,
     TimerOff,
     X,
 } from 'lucide-react'
@@ -46,9 +47,11 @@ import {
     type StoryNodeChip,
 } from '@/components/editor/story-state-visualization-utils'
 import { useStoredTermEntries } from '@/components/editor/terms/use-stored-term-entries'
+import { useStoryStateSheet } from '@/components/editor/use-story-state-sheet'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useIsMobile } from '@/hooks/use-is-mobile'
 import { storyStateApi } from '@/lib/api'
 import type { StoryStateSnapshot } from '@/lib/story-state-model'
 import { cn } from '@/lib/utils'
@@ -115,7 +118,7 @@ export function MiddlePanelStoryState({
 
     if (!snapshot && !error) {
         return (
-            <div className="onw-story-state-shell relative flex h-full min-h-[620px] items-center justify-center overflow-hidden">
+            <div className="onw-story-state-shell relative flex h-full min-h-[620px] items-center justify-center overflow-hidden max-md:min-h-0">
                 <div className="relative z-10 text-center">
                     <Orbit className="mx-auto h-10 w-10 animate-spin text-ss-accent [animation-duration:3s] motion-reduce:animate-none" />
                     <div className="mt-4 text-sm tracking-wide">{t('loading')}</div>
@@ -126,11 +129,11 @@ export function MiddlePanelStoryState({
 
     if (!snapshot) {
         return (
-            <div className="onw-story-state-shell relative flex h-full min-h-[620px] items-center justify-center overflow-hidden px-6 text-center">
+            <div className="onw-story-state-shell relative flex h-full min-h-[620px] items-center justify-center overflow-hidden px-6 text-center max-md:min-h-0">
                 <div className="relative z-10">
                     <TimerOff className="mx-auto h-10 w-10 text-destructive" />
                     <div className="mt-4 text-sm text-destructive">{error || t('loadError')}</div>
-                    <Button className="mt-5" variant="outline" onClick={reload} disabled={refreshing}>
+                    <Button className="mt-5 max-md:h-10" variant="outline" onClick={reload} disabled={refreshing}>
                         <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />{t('retry')}
                     </Button>
                 </div>
@@ -179,9 +182,12 @@ function StoryStateView({
     const [focusSelected, setFocusSelected] = useState(() => readStoredSwitch(FOCUS_STORAGE_KEY))
     const [showAvatars, setShowAvatars] = useState(() => readStoredSwitch(AVATARS_STORAGE_KEY))
     const [playing, setPlaying] = useState(false)
+    /** On a phone the search and the filters open under the first line of the header. */
+    const [toolsOpen, setToolsOpen] = useState(false)
 
     const index = useMemo(() => indexStoryState(snapshot), [snapshot])
-    const wholeLayout = useMemo(() => buildWholeGraphLayout(index), [index])
+    const isMobile = useIsMobile()
+    const wholeLayout = useMemo(() => buildWholeGraphLayout(index, isMobile ? 'round' : 'wide'), [index, isMobile])
     const weights = useMemo(() => storyEntityWeights(index), [index])
     const faces = useMemo(() => storyEntityFaces(snapshot.entities, terms), [snapshot.entities, terms])
     const activity = useMemo(() => storyMomentActivity(index), [index])
@@ -196,6 +202,7 @@ function StoryStateView({
     // A selection that no longer exists after a reload is simply not shown.
     const selectedId = selectedEntityId && index.entityById.has(selectedEntityId) ? selectedEntityId : null
     const shownDetail = detail?.type === 'fact' && !index.factById.has(detail.factId) ? null : detail
+    const { viewRef, sheetRef, toggle: toggleSheet } = useStoryStateSheet(shownDetail ?? selectedId)
 
     const categoryName = useCallback((category: string) => ts(`categories.${category}`), [ts])
     const search = useMemo(() => searchStoryState(index, query, categoryName), [categoryName, index, query])
@@ -357,14 +364,25 @@ function StoryStateView({
     else if (graph.entities.length === 0) notice = <CanvasNotice>{filtering ? t('noMatches') : t('nothingHere')}</CanvasNotice>
     else if (search && search.entityIds.size === 0) notice = <CanvasNotice>{t('noMatches')}</CanvasNotice>
 
+    const refreshButton = (className: string) => (
+        <Button type="button" variant="ghost" size="icon" className={cn('text-ss-text-muted hover:bg-ss-fill-hover hover:text-ss-text', className)} onClick={onRefresh} disabled={refreshing} title={refreshError ?? t('refresh')} aria-label={t('refresh')}>
+            <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin', refreshError && 'text-destructive')} />
+        </Button>
+    )
+
     const view = (
         <div
-            className="onw-story-state-shell relative flex h-[calc(100vh-3.5rem)] min-h-[680px] flex-col overflow-hidden"
+            ref={viewRef}
+            className={cn(
+                'onw-story-state-shell relative flex h-[calc(100vh-3.5rem)] min-h-[680px] flex-col overflow-hidden',
+                // On a phone the whole view scrolls: that is what slides the sheet over the canvas.
+                'max-md:h-full max-md:min-h-0 max-md:overflow-y-auto max-md:overscroll-contain max-md:[container-type:size] max-md:motion-safe:scroll-smooth'
+            )}
             onKeyDown={onKeyDown}
         >
-            <header className="relative z-20 shrink-0 border-b border-ss-border bg-ss-header px-5 py-3">
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-                    <div className="min-w-0">
+            <header className="relative z-20 shrink-0 border-b border-ss-border bg-ss-header px-5 py-3 max-md:px-3 max-md:py-1.5">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-3 max-md:gap-2">
+                    <div className="min-w-0 max-md:sr-only">
                         <h1 className="text-[15px] font-semibold leading-5">{t('title')}</h1>
                         <p className="mt-0.5 text-[11px] leading-4 text-ss-text-muted">{t('subtitle')}</p>
                     </div>
@@ -387,8 +405,23 @@ function StoryStateView({
                         )}
                     </div>
 
-                    <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-                        <div className="relative w-52 2xl:w-60">
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className={cn('relative ml-auto size-10 text-ss-text-muted hover:bg-ss-fill-hover hover:text-ss-text md:hidden', toolsOpen && 'bg-ss-fill-hover text-ss-text')}
+                        aria-expanded={toolsOpen}
+                        title={t('tools')}
+                        aria-label={t('tools')}
+                        onClick={() => setToolsOpen(!toolsOpen)}
+                    >
+                        <SlidersHorizontal className="h-4 w-4" />
+                        {(search !== null || kindFilter !== 'ALL') && <span aria-hidden className="absolute right-2 top-2 h-2 w-2 rounded-full bg-ss-accent-2" />}
+                    </Button>
+                    {refreshButton('size-10 md:hidden')}
+
+                    <div className={cn('ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 max-md:w-full', !toolsOpen && 'max-md:hidden')}>
+                        <div className="relative w-52 max-md:w-auto max-md:min-w-40 max-md:flex-1 2xl:w-60">
                             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ss-text-muted" />
                             <Input
                                 value={query}
@@ -396,24 +429,25 @@ function StoryStateView({
                                 onKeyDown={(event) => {
                                     if (event.key === 'Escape') setQuery('')
                                 }}
-                                placeholder={t('searchPlaceholder')}
-                                className={cn('h-8 border-ss-border bg-ss-surface pl-9 text-[13px] text-ss-text shadow-none placeholder:text-ss-text-faint focus-visible:border-ss-accent/50 focus-visible:ring-ss-accent/10', search ? 'pr-16' : 'pr-3')}
+                                placeholder={t(isMobile ? 'searchPlaceholderShort' : 'searchPlaceholder')}
+                                aria-label={t('searchPlaceholder')}
+                                className={cn('h-8 border-ss-border bg-ss-surface pl-9 text-[13px] text-ss-text shadow-none placeholder:text-ss-text-faint focus-visible:border-ss-accent/50 focus-visible:ring-ss-accent/10 max-md:h-10 max-md:text-base', search ? 'pr-16 max-md:pr-10' : 'pr-3')}
                             />
                             {search && (
-                                <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
-                                    <span className="text-[10px] tabular-nums text-ss-text-faint">{t('searchMatches', { count: search.entityIds.size })}</span>
-                                    <button type="button" onClick={() => setQuery('')} className="text-ss-text-muted hover:text-ss-text" aria-label={t('clearSearch')}>
+                                <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1.5 max-md:right-0">
+                                    <span className="text-[10px] tabular-nums text-ss-text-faint max-md:hidden">{t('searchMatches', { count: search.entityIds.size })}</span>
+                                    <button type="button" onClick={() => setQuery('')} className="text-ss-text-muted hover:text-ss-text max-md:flex max-md:size-10 max-md:items-center max-md:justify-center" aria-label={t('clearSearch')}>
                                         <X className="h-3.5 w-3.5" />
                                     </button>
                                 </div>
                             )}
                         </div>
                         <Select value={kindFilter} onValueChange={setKindFilter}>
-                            <SelectTrigger size="sm" className="h-8 w-32 border-ss-border bg-ss-surface text-ss-text-secondary shadow-none">
+                            <SelectTrigger size="sm" className="h-8 w-32 border-ss-border bg-ss-surface text-ss-text-secondary shadow-none max-md:w-auto max-md:text-sm max-md:data-[size=sm]:h-10">
                                 {kindFilter === 'ALL' && <Filter className="h-3.5 w-3.5" />}
                                 <SelectValue />
                             </SelectTrigger>
-                            <SelectContent>
+                            <SelectContent className="max-md:[&_[role=option]]:min-h-10">
                                 <SelectItem value="ALL">{t('allKinds')}</SelectItem>
                                 {kinds.map((kind) => (
                                     <SelectItem key={kind} value={kind}>
@@ -428,17 +462,14 @@ function StoryStateView({
                             <HeaderSwitch on={showAvatars} onToggle={toggleAvatars} icon={<CircleUserRound className="h-3.5 w-3.5" />} label={t('showAvatars')} hint={t('showAvatarsHint')} />
                         )}
                         <HeaderSwitch on={focusSelected} onToggle={toggleFocus} icon={<Crosshair className="h-3.5 w-3.5" />} label={t('focusSelected')} hint={t('focusSelectedHint')} />
-                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-ss-text-muted hover:bg-ss-fill-hover hover:text-ss-text" onClick={onRefresh} disabled={refreshing} title={refreshError ?? t('refresh')} aria-label={t('refresh')}>
-                            <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin', refreshError && 'text-destructive')} />
-                        </Button>
+                        {refreshButton('h-8 w-8 max-md:hidden')}
                     </div>
                 </div>
-
             </header>
 
             {!hasStoryState ? (
-                <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center p-8 text-center">
-                    <div className="max-w-lg rounded-2xl border border-ss-border bg-ss-surface px-10 py-12 shadow-[var(--ss-node-shadow)]">
+                <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center p-8 text-center max-md:min-h-fit max-md:p-5">
+                    <div className="max-w-lg rounded-2xl border border-ss-border bg-ss-surface px-10 py-12 shadow-[var(--ss-node-shadow)] max-md:px-6 max-md:py-10">
                         <RadioTower className="mx-auto h-10 w-10 text-ss-text-faint" />
                         <h2 className="mt-5 text-lg font-semibold">{t('emptyTitle')}</h2>
                         <p className="mt-3 text-sm leading-6 text-ss-text-muted">{t('emptyDescription')}</p>
@@ -446,8 +477,30 @@ function StoryStateView({
                 </div>
             ) : (
                 <>
-                    <div className="relative z-10 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_clamp(300px,30%,380px)]">
-                        <div className="relative flex min-w-0 flex-col overflow-hidden border-r border-ss-border">
+                    <div className="relative z-10 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_clamp(300px,30%,380px)] max-md:block max-md:flex-none">
+                        {/* On a phone the canvas fills the first screen, between the header and the head of the sheet, and stays put while the sheet covers it. */}
+                        <div
+                            className={cn(
+                                'relative flex min-w-0 flex-col overflow-hidden border-r border-ss-border',
+                                'max-md:sticky max-md:-top-10 max-md:border-r-0',
+                                toolsOpen
+                                    ? 'max-md:h-[max(15rem,calc(100cqh-19rem-env(safe-area-inset-bottom)))]'
+                                    : 'max-md:h-[max(15rem,calc(100cqh-13rem-env(safe-area-inset-bottom)))]'
+                            )}
+                        >
+                            {/* The categories lie over a corner of the graph; over the timeline, and on a phone, they have a strip of their own. */}
+                            {legend.length > 0 && (
+                                <div className={cn('shrink-0 border-b border-ss-border bg-ss-header', mode === 'graph' && 'md:hidden')}>
+                                    <StoryStateLegend
+                                        legend={legend}
+                                        hidden={hiddenCategories}
+                                        onToggle={toggleCategory}
+                                        onShowAll={() => setHiddenCategories(new Set())}
+                                        unfiledHint={unfiledHint}
+                                        inline
+                                    />
+                                </div>
+                            )}
                             {mode === 'graph' ? (
                                 <div className="relative min-h-0 flex-1">
                                     <StoryStateGraph
@@ -477,51 +530,38 @@ function StoryStateView({
                                     />
                                 </div>
                             ) : (
-                                <>
-                                    {legend.length > 0 && (
-                                        <div className="shrink-0 border-b border-ss-border bg-ss-header">
-                                            <StoryStateLegend
-                                                legend={legend}
-                                                hidden={hiddenCategories}
-                                                onToggle={toggleCategory}
-                                                onShowAll={() => setHiddenCategories(new Set())}
-                                                unfiledHint={unfiledHint}
-                                                inline
-                                            />
-                                        </div>
-                                    )}
-                                    <div className="min-h-0 flex-1">
-                                        <StoryStateTimeline
-                                            index={index}
-                                            lanes={lanes}
-                                            atOrder={atOrder}
-                                            selectedEntityId={selectedId}
-                                            selectedFactId={shownDetail?.type === 'fact' ? shownDetail.factId : null}
-                                            onSelectMoment={(id) => {
+                                <div className="min-h-0 flex-1">
+                                    <StoryStateTimeline
+                                        index={index}
+                                        lanes={lanes}
+                                        atOrder={atOrder}
+                                        selectedEntityId={selectedId}
+                                        selectedFactId={shownDetail?.type === 'fact' ? shownDetail.factId : null}
+                                        onSelectMoment={(id) => {
+                                            setPlaying(false)
+                                            setMomentId(id)
+                                        }}
+                                        onSelectEntity={selectEntity}
+                                        onOpenFact={(factId, entityId) => {
+                                            setSelectedEntityId(entityId)
+                                            setDetail({ type: 'fact', factId })
+                                        }}
+                                        onOpenEvents={(entityId, order) => {
+                                            const at = moments.find((item) => item.storyOrder === order)
+                                            if (at) {
                                                 setPlaying(false)
-                                                setMomentId(id)
-                                            }}
-                                            onSelectEntity={selectEntity}
-                                            onOpenFact={(factId, entityId) => {
-                                                setSelectedEntityId(entityId)
-                                                setDetail({ type: 'fact', factId })
-                                            }}
-                                            onOpenEvents={(entityId, order) => {
-                                                const at = moments.find((item) => item.storyOrder === order)
-                                                if (at) {
-                                                    setPlaying(false)
-                                                    setMomentId(at.id)
-                                                }
-                                                setSelectedEntityId(entityId)
-                                                setDetail({ type: 'events', entityId, order })
-                                            }}
-                                        />
-                                    </div>
-                                </>
+                                                setMomentId(at.id)
+                                            }
+                                            setSelectedEntityId(entityId)
+                                            setDetail({ type: 'events', entityId, order })
+                                        }}
+                                    />
+                                </div>
                             )}
                         </div>
 
                         <StoryStateSideColumn
+                            ref={sheetRef}
                             index={index}
                             scene={scene}
                             moment={moment}
@@ -532,6 +572,8 @@ function StoryStateView({
                             onBack={() => setDetail(null)}
                             onClose={clearAll}
                             onNavigateToChapter={onNavigateToChapter}
+                            onToggleSheet={toggleSheet}
+                            unfiledHint={unfiledHint}
                         />
                     </div>
 
@@ -560,7 +602,7 @@ function ModeButton({ active, icon, label, onClick }: { active: boolean; icon: R
             size="sm"
             variant="ghost"
             className={cn(
-                'h-7 gap-1.5 rounded-md px-2.5 text-xs text-ss-text-muted hover:bg-transparent hover:text-ss-text',
+                'h-7 gap-1.5 rounded-md px-2.5 text-xs text-ss-text-muted hover:bg-transparent hover:text-ss-text max-md:h-10 max-md:px-3.5 max-md:text-[13px]',
                 active && 'bg-ss-surface font-medium text-ss-text shadow-[0_1px_2px_rgb(0_0_0/0.12)] hover:bg-ss-surface'
             )}
             onClick={onClick}
@@ -587,11 +629,11 @@ function HeaderSwitch({ on, onToggle, icon, label, hint }: { on: boolean; onTogg
             aria-checked={on}
             onClick={onToggle}
             title={hint}
-            className={cn('onw-ss-switch flex h-8 items-center gap-2 rounded-md border px-2.5 text-xs transition-colors', on ? 'is-on' : 'border-ss-border bg-ss-surface text-ss-text-muted hover:bg-ss-fill-hover hover:text-ss-text')}
+            className={cn('onw-ss-switch flex h-8 items-center gap-2 rounded-md border px-2.5 text-xs transition-colors max-md:h-10 max-md:flex-1 max-md:text-[13px]', on ? 'is-on' : 'border-ss-border bg-ss-surface text-ss-text-muted hover:bg-ss-fill-hover hover:text-ss-text')}
         >
             {icon}
             {label}
-            <span className="onw-ss-switch-track relative h-3.5 w-6 rounded-full">
+            <span className="onw-ss-switch-track relative h-3.5 w-6 rounded-full max-md:ml-auto">
                 <span className="onw-ss-switch-knob absolute top-0.5 h-2.5 w-2.5 rounded-full" />
             </span>
         </button>

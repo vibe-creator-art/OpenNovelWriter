@@ -563,6 +563,8 @@ export function storyTimelineLanes(index: StoryStateIndex, facts: StoryFactView[
 // ---------------------------------------------------------------------------------------------
 
 export type StoryPoint = { x: number; y: number }
+/** What a layout is spread out for: a canvas wider than tall, or a phone's, which is about as tall as wide. */
+export type StoryLayoutShape = 'wide' | 'round'
 type StoryLayoutNode = { id: string; width: number; height: number }
 type StoryLayoutLink = { source: string; target: string; weight: number }
 
@@ -571,6 +573,10 @@ const LAYOUT_GAP = 14
 /** Air between a node and something only it is joined to, and between two nodes that each have other ties. */
 const SATELLITE_AIR = 22
 const TIE_AIR = 92
+/** How strongly every node is drawn to the middle, across and down: the weaker of the two is the longer side. */
+const MIDDLE_PULL = { wide: { x: 0.033, y: 0.125 }, round: { x: 0.125, y: 0.125 } }
+/** How much wider than tall the rings of 「只看选中」 are. */
+const RING_STRETCH = { wide: 1.55, round: 0.9 }
 
 type ForceNode = SimulationNodeDatum & StoryLayoutNode
 type ForceLink = SimulationLinkDatum<ForceNode> & { weight: number }
@@ -615,7 +621,7 @@ function separateBoxes(nodes: ForceNode[], gap: number, strength: number) {
  * two boxes overlap. Busy entities start in the middle; joined ones pull together. Something joined to one
  * entity only sits close beside it, so the cast reads as hubs with their satellites instead of an even field.
  */
-export function storyForceLayout(nodes: StoryLayoutNode[], links: StoryLayoutLink[]): Map<string, StoryPoint> {
+export function storyForceLayout(nodes: StoryLayoutNode[], links: StoryLayoutLink[], shape: StoryLayoutShape = 'wide'): Map<string, StoryPoint> {
     const degree = new Map<string, number>()
     const ties = new Map<string, number>()
     for (const link of links) {
@@ -655,8 +661,8 @@ export function storyForceLayout(nodes: StoryLayoutNode[], links: StoryLayoutLin
                     + (Math.min(tiesOf(link.source), tiesOf(link.target)) <= 1 ? SATELLITE_AIR : TIE_AIR))
                 .strength((link) => 0.7 / Math.max(1, Math.min(tiesOf(link.source), tiesOf(link.target)))))
             .force('charge', forceManyBody<ForceNode>().strength((node) => -150 - 2.6 * (node.width + node.height) / 2).distanceMax(760))
-            .force('x', forceX<ForceNode>(0).strength(0.033))
-            .force('y', forceY<ForceNode>(0).strength(0.125))
+            .force('x', forceX<ForceNode>(0).strength(MIDDLE_PULL[shape].x))
+            .force('y', forceY<ForceNode>(0).strength(MIDDLE_PULL[shape].y))
             .force('boxes', () => { separateBoxes(forceNodes, LAYOUT_GAP, 0.6) })
             .stop()
         simulation.tick(Math.min(420, 220 + forceNodes.length * 3))
@@ -670,17 +676,18 @@ export function storyForceLayout(nodes: StoryLayoutNode[], links: StoryLayoutLin
 
 /**
  * 「只看选中」: the centre at the origin and the others on rings around it, in the given order, starting at the
- * top and going clockwise. Rings are ellipses wider than tall, because nodes are. As few rings are used as
- * hold everyone without two nodes touching, and the nodes are shared out in proportion to each ring's room,
- * so the outer ring is never a lonely few.
+ * top and going clockwise. On a wide canvas rings are ellipses wider than tall, because nodes are. As few
+ * rings are used as hold everyone without two nodes touching, and the nodes are shared out in proportion to
+ * each ring's room, so the outer ring is never a lonely few.
  */
 export function storyFocusLayout(
     centerId: string,
     others: string[],
     node: { width: number; height: number },
+    shape: StoryLayoutShape = 'wide',
 ): Map<string, StoryPoint> {
     const positions = new Map<string, StoryPoint>([[centerId, { x: 0, y: 0 }]])
-    const stretch = 1.55
+    const stretch = RING_STRETCH[shape]
     // A node seen in the squeezed space where rings are circles; two nodes further apart than this never touch.
     const reach = Math.hypot(node.width / stretch, node.height) + LAYOUT_GAP
     const firstRadius = Math.max(reach * 1.25, node.height * 2.2)

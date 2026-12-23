@@ -1,0 +1,570 @@
+/* The editor under 月海. The page itself stays flat; what is around it is water and glass. */
+
+@media (min-width: 48rem) {
+  html[data-persona='p3']:not([data-phone-layout]) [data-pt='editor']:not([data-pt-page='focus']) {
+    display: grid;
+    grid-template: 'rail top' 2.75rem 'rail body' minmax(0, 1fr) / var(--p3-rail, 7.5rem) minmax(0, 1fr);
+  }
+  html[data-persona='p3']:not([data-phone-layout]) [data-pt='editor']:not([data-pt-page='focus']) > [data-pt='body'] {
+    grid-area: body;
+  }
+
+  /* The strip takes its width from the row, so when that is short the right panel gives way and the page does not. */
+  html[data-persona='p3']:not([data-phone-layout]) [data-pt='center'] {
+    min-width: min(23rem, 36%);
+  }
+  html[data-persona='p3']:not([data-phone-layout]) [data-pt='right'],
+  html[data-persona='p3']:not([data-phone-layout]) [data-pt='right'] > aside {
+    min-width: 0;
+    flex-shrink: 1;
+  }
+}
+
+/* A smaller window gets a slimmer strip. The labels keep their size. */
+@media (min-width: 48rem) and (max-width: 80rem) {
+  html[data-persona='p3'] [data-pt='editor'] {
+    --p3-rail: 6.25rem;
+  }
+  .p3-rail {
+    zoom: 0.8333;
+  }
+  .p3-rail :is(.p3-rail-label, .p3-rail-date .p3-date-word) {
+    font-size: 0.8125rem;
+  }
+  .p3-rail .p3-rail-tool {
+    height: 2.25rem;
+  }
+}
+
+/* --- The strip of sea --- */
+
+.p3-rail {
+  position: relative;
+  z-index: 25;
+  display: flex;
+  grid-area: rail;
+  flex-direction: column;
+  min-height: 0;
+  /* Bright only round the moon: the date and the words below it need deep water. The colour is the strip's own,
+     so what fades while the author types is the light on the water, and the words stay as clear as they were. */
+  background: linear-gradient(174deg, #8fe9ff 0, #58bcff 2.5rem, #1f5cf8 5rem, #1238f5 13rem, #0a18c8 58%, #060c78 82%, #020a2b);
+  color: #fff;
+}
+.p3-rail-sea {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.p3-rail-sea .p3-water {
+  background: none;
+}
+.p3-rail-sea .p3-water-surface {
+  inset: 0 auto auto -30rem;
+  width: 64rem;
+  mask-image: linear-gradient(#000 4.5rem, transparent 8.5rem);
+}
+.p3-rail-sea .p3-water-net {
+  inset: 3rem auto auto -12rem;
+  width: 56rem;
+  opacity: 0.24;
+}
+.p3-rail-line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.p3-rail-foam,
+.p3-rail-spray {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.p3-rail-foam {
+  stroke: var(--p3-foam);
+  stroke-width: 5;
+}
+.p3-rail-spray {
+  stroke: #dffaff;
+  stroke-width: 1.25;
+  opacity: 0.75;
+}
+.p3-rail > button,
+.p3-rail-date,
+.p3-rail-tabs,
+.p3-rail-foot {
+  position: relative;
+}
+.p3-rail-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 6.25rem;
+  padding-top: 0.625rem;
+  font-family: var(--p3-display);
+  font-size: 0.625rem;
+  font-style: italic;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.6;
+  color: var(--p3-abyss);
+}
+.p3-rail-moon {
+  width: 2.75rem;
+  height: 2.75rem;
+  transition: transform 0.36s var(--p3-sink);
+}
+.p3-rail-menu:hover .p3-rail-moon,
+.p3-rail-menu:focus-visible .p3-rail-moon {
+  transform: scale(1.12) rotate(-8deg);
+}
+.p3-rail-date {
+  width: 6.25rem;
+  text-align: center;
+}
+.p3-rail-date .p3-date-day {
+  font-size: 1.625rem;
+}
+.p3-rail-date .p3-date-word {
+  margin-top: 0.125rem;
+  font-size: 0.6875rem;
+}
+.p3-rail-date [data-long] > span {
+  display: block;
+  line-height: 1.25;
+}
+.p3-rail-date [data-long] > i {
+  display: none;
+}
+.p3-rail-tabs {
+  display: flex;
+  flex-direction: column;
+  margin-top: clamp(0.5rem, 2.4vh, 1.75rem);
+}
+.p3-rail-tab {
+  position: relative;
+  display: flex;
+  width: 6.5rem;
+  height: clamp(2.75rem, 7.2vh, 4.25rem);
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding-left: 0.75rem;
+  color: #b9eeff;
+}
+.p3-rail-tab:nth-child(even) {
+  color: #e6faff;
+}
+.p3-rail-word {
+  position: relative;
+  font-family: var(--p3-display);
+  font-size: 1.1875rem;
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 98%;
+  letter-spacing: -0.05em;
+  line-height: 0.95;
+  transform: rotate(var(--lean));
+  transform-origin: var(--pivot) 100%;
+}
+.p3-rail-label {
+  position: relative;
+  margin-top: 0.1875rem;
+  padding-left: 0.125rem;
+  font-family: var(--p3-text);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #fff;
+  /* The net of light drifts behind these words too. */
+  text-shadow:
+    0 0 0.125rem #0a18c8,
+    0 0 0.25rem #0a18c8,
+    0 0 0.375rem #0a18c8;
+}
+.p3-rail-tab:hover .p3-rail-word,
+.p3-rail-tab:focus-visible .p3-rail-word {
+  color: #fff;
+}
+.p3-rail-sliver {
+  position: absolute;
+  top: -0.375rem;
+  left: 0;
+  width: 8.375rem;
+  height: calc(100% + 0.5rem);
+  overflow: visible;
+  pointer-events: none;
+}
+.p3-rail-tab[aria-current] {
+  z-index: 1;
+}
+.p3-rail-tab[aria-current] .p3-rail-word,
+.p3-rail-tab[aria-current] .p3-rail-label {
+  color: #050b2e;
+  text-shadow: none;
+}
+
+.p3-rail-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin-top: auto;
+  padding: 0.5rem 0 0.75rem 0.75rem;
+}
+.p3-rail-tool {
+  display: grid;
+  width: 2.25rem;
+  height: 2rem;
+  place-items: center;
+  color: #cfeaff;
+}
+.p3-rail-tool svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.p3-rail-tool:hover {
+  background: #fff;
+  color: #050b2e;
+}
+
+/* Too low for all of it: the pages keep their names, and the date and the big words are in the menu. */
+@media (max-height: 34rem) {
+  .p3-rail :is(.p3-rail-date, .p3-rail-word) {
+    display: none;
+  }
+  .p3-rail .p3-rail-tab {
+    height: 2.25rem;
+  }
+  .p3-rail .p3-rail-label {
+    margin-top: 0;
+    font-size: 0.9375rem;
+    font-style: italic;
+    font-weight: 900;
+  }
+  .p3-rail .p3-rail-foot {
+    gap: 0;
+    padding-bottom: 0.25rem;
+  }
+}
+
+/* --- The bar over the body --- */
+
+.p3-top {
+  position: relative;
+  z-index: 15;
+  display: flex;
+  grid-area: top;
+  align-items: center;
+  gap: 1rem;
+  overflow: hidden;
+  padding: 0 1rem 0 0.5rem;
+  background: var(--p3-panel);
+  color: #fff;
+}
+.p3-top-word {
+  position: absolute;
+  top: -0.75rem;
+  left: 14rem;
+  font-family: var(--p3-display);
+  font-size: 5.5rem;
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 118%;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  color: #1230ac;
+  pointer-events: none;
+}
+.p3-top-title {
+  position: relative;
+  max-width: 24rem;
+  overflow: hidden;
+  font-family: var(--p3-text);
+  font-size: 1rem;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.p3-top-line {
+  position: relative;
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, #7df3ff, transparent);
+}
+.p3-top-tools {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* --- Side panels: deep water, and slanted slips of glass in it --- */
+
+html[data-persona='p3'] [data-pt='left'] > aside {
+  border: 0;
+  background: var(--p3-panel);
+}
+html[data-persona='p3'] [data-pt='right'] > aside {
+  border: 0;
+  background: var(--pt-bg);
+}
+html[data-persona='p3'] [data-pt='resizer'] {
+  width: 5px;
+  background: var(--p3-abyss);
+}
+html[data-persona='p3'] [data-pt='resizer']:hover {
+  background: var(--p3-foam);
+}
+
+html[data-persona='p3'] [data-pt='panel-tabs'] {
+  border-bottom: 0;
+  background: rgb(2 10 43 / 34%);
+}
+html[data-persona='p3'] [data-pt='panel-tabs'] [data-slot='button'] {
+  position: relative;
+  z-index: 0;
+  border-bottom: 0;
+  color: #c4dcff;
+}
+/* Words alone, so that the English ones fit; a panel too narrow for words keeps the icons. */
+html[data-persona='p3'] [data-pt='panel-tabs'] [data-slot='button']:has(> span) {
+  padding-inline: 2px;
+  font-family: var(--p3-display);
+  font-size: 0.8125rem;
+  font-stretch: 88%;
+  font-weight: 600;
+}
+html[data-persona='p3'] [data-pt='panel-tabs'] [data-slot='button']:has(> span) > svg {
+  display: none;
+}
+/* The five on the left in one row, level with the three on the right: the app's grid holds four and drops the last. */
+html[data-persona='p3'] [data-pt='left'] [data-pt='panel-tabs'] > div {
+  display: flex;
+}
+html[data-persona='p3'] [data-pt='left'] [data-pt='panel-tabs'] > div > div {
+  display: none;
+}
+html[data-persona='p3'] [data-pt='left'] [data-pt='panel-tabs'] [data-slot='button'] {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+html[data-persona='p3'] [data-pt='left'] [data-pt='panel-tabs'] [data-slot='button']:has(> span) {
+  font-stretch: 68%;
+}
+html[data-persona='p3'] [data-pt='left'] [data-pt='panel-tabs'] [data-slot='button'][data-size='icon-sm'] {
+  flex: 0 0 1.75rem;
+}
+html[data-persona='p3'] [data-pt='panel-tabs'] [data-slot='button']:hover {
+  background: none;
+  color: #fff;
+}
+html[data-persona='p3'] [data-pt='panel-tabs'] [data-slot='button'][data-active],
+html[data-persona='p3'] [data-pt='panel-tabs'] [data-slot='button'][data-active]:hover {
+  color: #050b2e;
+  font-weight: 700;
+}
+/* The slip behind the open tab. It is wider than its tab, but the tab is what answers the pointer. */
+html[data-persona='p3'] [data-pt='panel-tabs'] [data-active]::before,
+html[data-persona='p3'] [data-pt='panel-tabs'] [data-active]::after {
+  position: absolute;
+  z-index: -1;
+  inset: 3px 0;
+  background: #fff;
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  content: '';
+}
+html[data-persona='p3'] [data-pt='panel-tabs'] [data-active]::before {
+  z-index: -2;
+  background: var(--p3-magenta);
+  transform: translate(4px, 2px);
+}
+
+html[data-persona='p3'] [data-pt='toolbar'] {
+  border-bottom: 0;
+}
+html[data-persona='p3'] [data-pt='search'] input {
+  border-color: var(--pt-line-2);
+}
+html[data-persona='p3'] [data-pt='search'] input:focus-visible {
+  border-color: var(--ring);
+}
+html[data-persona='p3'] .pt-panel [data-pt='search'] input {
+  border-color: rgb(125 243 255 / 55%);
+}
+
+/* A section heads its rows like a band of light. */
+html[data-persona='p3'] .pt-panel .pt-section {
+  height: 1.75rem;
+  background: linear-gradient(90deg, rgb(84 156 255 / 52%), rgb(84 156 255 / 8%) 82%);
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  padding-left: 0.75rem;
+  color: #dff8ff;
+  font-weight: 700;
+}
+html[data-persona='p3'] .pt-panel .pt-section .tabular-nums {
+  color: #a9e9ff;
+}
+html[data-persona='p3'] .pt-panel .pt-section > .tabular-nums:last-child {
+  padding-right: 0.375rem;
+}
+html[data-persona='p3'] .pt-panel .pt-section:hover {
+  background: linear-gradient(90deg, rgb(84 156 255 / 74%), rgb(84 156 255 / 20%) 82%);
+  color: #fff;
+}
+
+html[data-persona='p3'] .pt-panel .pt-row {
+  background: rgb(2 10 43 / 34%);
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  padding-right: 1.125rem;
+  padding-left: 0.875rem;
+  box-shadow: none;
+}
+html[data-persona='p3'] .pt-panel .pt-row + .pt-row {
+  margin-top: 3px;
+}
+html[data-persona='p3'] .pt-panel .pt-row:hover {
+  background: rgb(23 72 255 / 70%);
+}
+/* A term the manuscript does not name yet steps back, but can still be read. */
+html[data-persona='p3'] .pt-panel .pt-row .opacity-60 {
+  opacity: 0.82;
+}
+html[data-persona='p3'] .pt-panel .pt-row [data-row-number] {
+  font-family: var(--p3-display);
+  font-size: 0.875rem;
+  font-style: italic;
+  font-weight: 900;
+  color: var(--p3-foam);
+}
+/* The clip would cut an outer ring off. */
+html[data-persona='p3'] .pt-panel :is(.pt-row, .pt-section):focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px #fff;
+}
+html[data-persona='p3'] .pt-panel :is(.pt-row, .pt-section).ring-2 {
+  box-shadow: inset 0 0 0 1.5px var(--p3-foam);
+}
+
+/* Chosen: white, black type, magenta at its back. */
+html[data-persona='p3'] .pt-panel .pt-row[data-selected],
+html[data-persona='p3'] .pt-panel .pt-section.pt-selected {
+  --onw-vermilion: #0a22d8;
+  --foreground: #050b2e;
+  --muted-foreground: #33447c;
+  --ss-text: #050b2e;
+  --ss-text-muted: #33447c;
+  --ss-text-faint: #4d5f98;
+  background: linear-gradient(98deg, #fff calc(100% - 15px), var(--p3-magenta) calc(100% - 14px));
+  color: #050b2e;
+}
+html[data-persona='p3'] .pt-panel .pt-row[data-selected] {
+  font-weight: 700;
+}
+html[data-persona='p3'] .pt-row[data-selected] .text-xs:not([data-row-number]) {
+  font-weight: 500;
+}
+html[data-persona='p3'] .pt-panel .pt-row[data-selected] [data-row-number] {
+  color: #050b2e;
+}
+html[data-persona='p3'] .pt-panel .pt-row[data-selected]:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--p3-ultra);
+}
+
+/* --- Above the page --- */
+
+html[data-persona='p3'] [data-pt='context-bar'] {
+  height: 2.125rem;
+  font-weight: 500;
+}
+html[data-persona='p3'] [data-pt='progress'] {
+  height: 3px;
+  background: var(--pt-line);
+}
+html[data-persona='p3'] [data-pt='marks'] span {
+  background: var(--pt-ink-3);
+  border-radius: 0;
+}
+
+/* --- On the page: only the heads are dressed --- */
+
+html[data-persona='p3'] [data-pt='head-number'] {
+  font-family: var(--p3-text);
+  font-size: 0.8125rem;
+  font-style: italic;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+/* The rule is the same shape as what marks a choice: a point that opens to the right. */
+html[data-persona='p3'] [data-pt='head-rule'] {
+  width: 9.5rem;
+  height: 7px;
+  background: var(--pt-accent);
+  clip-path: polygon(0 100%, 100% 0, calc(100% - 5px) 100%);
+}
+html[data-persona='p3'] [data-pt='act-head'] {
+  position: relative;
+  border-bottom-width: 1px;
+}
+html[data-persona='p3'] [data-pt='act-head']::before {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-family: var(--p3-display);
+  font-size: 4.25rem;
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 118%;
+  letter-spacing: -0.06em;
+  line-height: 0.86;
+  color: var(--pt-accent);
+  content: attr(data-pt-number) / '';
+}
+
+/* --- On a phone the sea runs along the top --- */
+
+html[data-persona='p3'] [data-pt='mobile-header'] {
+  --foreground: #fff;
+  --primary: #fff;
+  --primary-foreground: #050b2e;
+  --muted-foreground: #dcefff;
+  --border: rgb(233 251 255 / 40%);
+  --ring: #fff;
+  --p3-tint: rgb(233 251 255 / 16%);
+  --p3-tint-2: rgb(233 251 255 / 30%);
+  position: relative;
+  z-index: 25;
+  border-bottom: 0;
+  background: linear-gradient(168deg, #2f8dff, #1238f5 34%, #0a18c8 78%, #0818b4);
+  color: #fff;
+}
+/* The waterline, dropping away to the right. */
+html[data-persona='p3'] [data-pt='mobile-header']::after {
+  display: block;
+  height: 7px;
+  background: var(--p3-foam);
+  clip-path: polygon(0 0, 100% 5px, 100% 100%, 0 100%);
+  content: '';
+}
+html[data-persona='p3'] [data-pt='mobile-header'] > div:first-child > div {
+  border: 0;
+  background: rgb(2 10 43 / 34%);
+}
+html[data-persona='p3'] [data-pt='mobile-header'] > div:first-child [aria-pressed='true'] {
+  background: #fff;
+  color: #050b2e;
+}
+html[data-persona='p3'] [data-pt='mobile-header'] > div + div > button {
+  padding-inline: 0.8125rem 1.0625rem;
+}
+/* The open page: the same white slip as on the rail. */
+html[data-persona='p3'] [data-pt='mobile-header'] > div + div > button.bg-primary {
+  background: linear-gradient(102deg, transparent 6px, #fff 6.75px calc(100% - 13px), var(--p3-magenta) calc(100% - 12.25px) calc(100% - 5px), transparent calc(100% - 4.25px));
+  color: #050b2e;
+  font-weight: 800;
+}
+html[data-persona='p3'] .pt-menu-button svg {
+  width: 2rem;
+  height: 2rem;
+}

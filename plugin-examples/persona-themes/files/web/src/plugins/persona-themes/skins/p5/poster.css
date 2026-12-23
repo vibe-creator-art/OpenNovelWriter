@@ -1,0 +1,164 @@
+/* The poster in the chooser. Until it is highlighted only its middle 19rem show, and as the last of the three it
+   runs off the window's right side: what matters stands a little to the left until then. Its sizes are in --u,
+   which is 1rem in a 1440 x 900 window and grows with the window. */
+.p5-poster {
+  --u: clamp(0.85rem, min(1.78vh, 1.12vw), 1.75rem);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--p5-red);
+  color: #fff;
+  font-family: var(--p5-label);
+}
+.p5-poster .p5-rays {
+  --rays-x: 50%;
+  --rays-y: 42%;
+}
+.p5-poster .p5-dots {
+  bottom: 0;
+  left: 0;
+  width: 120px;
+  height: 100%;
+  color: #0a0a0a;
+  transform: scale(3);
+  transform-origin: 0 100%;
+}
+.p5-poster-star {
+  position: absolute;
+  top: 41%;
+  left: 50%;
+  width: calc(var(--u) * 34);
+  height: calc(var(--u) * 34);
+  transform: translate(-50%, -50%) rotate(-8deg);
+  transition: transform 0.22s var(--p5-slam);
+}
+.p5-poster-star.is-back {
+  transform: translate(-51%, -51%) rotate(-12deg) scale(1.04);
+}
+.p5-poster[data-selected] .p5-poster-star {
+  transform: translate(-50%, -50%) rotate(10deg) scale(1.42);
+}
+.p5-poster[data-selected] .p5-poster-star.is-back {
+  transform: translate(-51%, -51%) rotate(6deg) scale(1.48);
+}
+/* Stuck in the card with the name, clear of the words. */
+.p5-poster-pen {
+  position: absolute;
+  top: 80%;
+  left: 62%;
+  height: calc(var(--u) * 48);
+  transform: translate(-50%, -98.4%) rotate(31deg);
+  transform-origin: 50% 98.4%;
+}
+.p5-poster-words {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 0.125em;
+  /* No wider than what shows of a poster that is not highlighted. */
+  font-size: min(calc(var(--u) * 3), 3.1vw);
+  transform: translate(calc(-50% - 0.5em), -50%) rotate(-7deg);
+  transition: transform 0.2s var(--p5-slam);
+}
+.p5-poster-words .p5-ransom:first-child {
+  transform: translateX(-0.25em);
+}
+.p5-poster-words .p5-ransom:last-child {
+  font-size: 1.5em;
+}
+.p5-poster-words .p5-ransom-line {
+  flex-wrap: nowrap;
+}
+.p5-poster[data-selected] .p5-poster-words {
+  transform: translate(calc(-50% - 0.33em), -50%) rotate(-7deg) scale(1.95);
+}
+.p5-poster-name {
+  position: absolute;
+  bottom: 8%;
+  left: 50%;
+  display: grid;
+  width: calc(var(--u) * 17.5);
+  gap: calc(var(--u) * 0.375);
+  padding: calc(var(--u) * 0.875) calc(var(--u) * 1) calc(var(--u) * 1);
+  color: #0a0a0a;
+  text-align: center;
+  transform: translateX(calc(-50% - var(--u) * 2.5)) rotate(-3deg);
+  transition: transform 0.2s var(--p5-slam);
+}
+.p5-poster-name::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: #fff;
+  clip-path: polygon(0 5%, 62% 0, 63% 3%, 100% 1%, 98% 96%, 3% 100%);
+}
+.p5-poster[data-selected] .p5-poster-name {
+  transform: translateX(-50%) rotate(-3deg) scale(1.16);
+}
+.p5-poster-name b {
+  font-size: calc(var(--u) * 1.875);
+  font-weight: 900;
+  line-height: 1.2;
+}
+.p5-poster-name span {
+  font-size: calc(var(--u) * 0.9375);
+  font-weight: 700;
+  line-height: 1.5;
+}
+.p5-poster-badge {
+  position: absolute;
+  top: 5.5%;
+  left: 50%;
+  padding: calc(var(--u) * 0.25) calc(var(--u) * 1.25);
+  background: #0a0a0a;
+  clip-path: polygon(3% 0, 100% 10%, 97% 100%, 0 90%);
+  font-size: calc(var(--u) * 0.9375);
+  font-weight: 800;
+  transform: translateX(-50%) rotate(3deg);
+}
+@media (max-width: 47.99rem) {
+  .p5-poster {
+    --u: 1rem;
+  }
+  .p5-poster-star,
+  .p5-poster[data-selected] .p5-poster-star {
+    top: 46%;
+    transform: translate(-50%, -50%) rotate(-8deg) scale(0.9);
+  }
+  .p5-poster[data-selected] .p5-poster-star.is-back {
+    transform: translate(-51%, -51%) rotate(-12deg) scale(0.94);
+  }
+  .p5-poster-pen {
+    display: none;
+  }
+  /* One of three bands: the words are all that a closed one has room for. */
+  .p5-poster-words,
+  .p5-poster[data-selected] .p5-poster-words {
+    top: 48%;
+    font-size: 2.5rem;
+    transform: translate(-50%, -50%) rotate(-7deg);
+  }
+  .p5-poster-words .p5-ransom:last-child {
+    font-size: 3rem;
+  }
+  .p5-poster[data-selected] .p5-poster-words {
+    top: 37%;
+    transform: translate(-50%, -50%) rotate(-7deg) scale(1.2);
+  }
+  .p5-poster:not([data-selected]) .p5-poster-name {
+    visibility: hidden;
+  }
+  .p5-poster-name {
+    bottom: 24%;
+    padding: 0.375rem 1rem 0.5rem;
+  }
+  .p5-poster-name b {
+    font-size: 1.25rem;
+  }
+  .p5-poster-name span {
+    font-size: 0.8125rem;
+  }
+}

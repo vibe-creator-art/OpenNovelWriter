@@ -1,0 +1,17 @@
+{
+  "name": "P 系主题（P3 / P4 / P5 风格）",
+  "version": "1.0.0",
+  "author": "OpenNovelWriter",
+  "description": "三套连布局、菜单和转场都重做的界面主题：月海（P3 风）、深夜频道（P4 风）、预告信（P5 风）。稿纸保持安静，不影响写作",
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/libre-caslon-condensed": "^5.3.2",
+    "@fontsource-variable/noto-sans-sc": "^5.3.2",
+    "@fontsource-variable/noto-serif-sc": "^5.3.2",
+    "@fontsource/zcool-qingke-huangyou": "^5.3.1",
+    "@fontsource/anton": "^5.3.1",
+    "@fontsource/alfa-slab-one": "^5.3.1",
+    "@fontsource/abril-fatface": "^5.3.1",
+    "@fontsource/special-elite": "^5.3.1"
+  }
+}

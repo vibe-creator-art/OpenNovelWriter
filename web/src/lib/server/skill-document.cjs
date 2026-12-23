@@ -1,92 +1,7 @@
 /**
- * How a skill's SKILL.md frontmatter is read, and how its folder is named after it. Shared by the
- * server (skill-storage.ts) and the launcher's data migration (scripts/skill-folder-names.cjs).
+ * How a skill's folder is named after it. Shared by the server (skill-storage.ts) and the launcher's
+ * data migration (scripts/skill-folder-names.cjs).
  */
-
-/** @param {string} markdown */
-function splitFrontmatter(markdown) {
-    const normalized = markdown.replace(/\r\n/g, '\n')
-    if (!normalized.startsWith('---\n')) return { frontmatter: '', body: normalized }
-
-    const closingIndex = normalized.indexOf('\n---\n', 4)
-    if (closingIndex === -1) return { frontmatter: '', body: normalized }
-
-    return {
-        frontmatter: normalized.slice(4, closingIndex).trim(),
-        body: normalized.slice(closingIndex + 5),
-    }
-}
-
-/** @param {string} frontmatter */
-function parseFrontmatterFields(frontmatter) {
-    /** @type {Record<string, string>} */
-    const result = {}
-    const lines = frontmatter.split('\n')
-
-    /** @type {string | null} */
-    let blockKey = null
-    let blockFolded = false
-    /** @type {string[]} */
-    let blockLines = []
-
-    const flushBlock = () => {
-        if (!blockKey) return
-        result[blockKey] = blockFolded
-            ? blockLines.map((line) => line.trim()).join(' ').replace(/\s+/g, ' ').trim()
-            : blockLines.join('\n').trim()
-        blockKey = null
-        blockFolded = false
-        blockLines = []
-    }
-
-    for (const rawLine of lines) {
-        if (blockKey) {
-            if (rawLine.trim() === '') {
-                blockLines.push('')
-                continue
-            }
-            if (/^\s/.test(rawLine)) {
-                blockLines.push(rawLine.replace(/^\s+/, ''))
-                continue
-            }
-            flushBlock()
-        }
-
-        const line = rawLine.trim()
-        if (!line) continue
-
-        const separatorIndex = line.indexOf(':')
-        if (separatorIndex === -1) continue
-
-        const key = line.slice(0, separatorIndex).trim()
-        const rawValue = line.slice(separatorIndex + 1).trim()
-        if (!key) continue
-
-        if (rawValue === '|' || rawValue === '|-' || rawValue === '>' || rawValue === '>-') {
-            blockKey = key
-            blockFolded = rawValue.startsWith('>')
-            blockLines = []
-            continue
-        }
-
-        result[key] = stripScalarQuotes(rawValue)
-    }
-
-    flushBlock()
-    return result
-}
-
-/** @param {string} value */
-function stripScalarQuotes(value) {
-    const trimmed = value.trim()
-    if (
-        (trimmed.startsWith('"') && trimmed.endsWith('"'))
-        || (trimmed.startsWith("'") && trimmed.endsWith("'"))
-    ) {
-        return trimmed.slice(1, -1)
-    }
-    return trimmed
-}
 
 /**
  * A skill's name as a folder name. Dots are taken off both ends: a folder that starts with one is hidden
@@ -163,9 +78,7 @@ function planSkillDirectoryNames(skills, reserved = []) {
 }
 
 module.exports = {
-    parseFrontmatterFields,
     pickSkillDirectoryName,
     planSkillDirectoryNames,
     sanitizeSkillDirectoryName,
-    splitFrontmatter,
 }

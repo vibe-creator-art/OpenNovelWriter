@@ -30,7 +30,7 @@ export function PreviewCheckboxInputCard({
             collapseLabel={t('advanced.inputs.collapse')}
             disabled={model.disabled}
         >
-            <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <label className="flex cursor-pointer items-center gap-2 text-sm max-md:min-h-10">
                 <Checkbox
                     className="accent-ss-accent"
                     checked={checked}

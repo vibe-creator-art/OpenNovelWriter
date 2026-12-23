@@ -94,7 +94,7 @@ export function LibraryPresetSection({
                             <Button
                                 variant="outline"
                                 size="sm"
-                                className="h-7 w-full gap-1.5 text-xs"
+                                className="h-7 w-full gap-1.5 text-xs max-md:h-10"
                                 onClick={onCloneAll}
                                 disabled={cloningAll || cloningId !== null}
                             >
@@ -118,7 +118,7 @@ export function LibraryPresetSection({
                                     <Button
                                         variant="ghost"
                                         size="sm"
-                                        className="h-6 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                                        className="h-6 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground max-md:h-10 max-md:px-3"
                                         onClick={() => onClone(preset.id)}
                                         disabled={cloningId === preset.id}
                                     >

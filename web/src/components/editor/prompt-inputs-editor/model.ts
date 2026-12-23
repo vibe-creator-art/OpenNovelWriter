@@ -1333,9 +1333,11 @@ export function useInputsEditorModel({
         if (!promptId) return
         const raw = safeGetLocalStorage(PROMPT_INPUT_NAVIGATION_KEY)
         if (!raw) return
+        let forThisPrompt = true
         try {
             const parsed = JSON.parse(raw) as { promptId?: unknown; inputId?: unknown }
-            if (parsed.promptId !== promptId) return
+            forThisPrompt = parsed.promptId === promptId
+            if (!forThisPrompt) return
             const nextInputId = typeof parsed.inputId === 'string' && parsed.inputId.trim() ? parsed.inputId : null
             if (nextInputId && inputEntryById.has(nextInputId)) {
                 setSelectedInputId(nextInputId)
@@ -1343,7 +1345,8 @@ export function useInputsEditorModel({
         } catch {
             // Ignore invalid pending navigation state.
         } finally {
-            safeRemoveLocalStorage(PROMPT_INPUT_NAVIGATION_KEY)
+            // One for another prompt stays: that prompt is about to open.
+            if (forThisPrompt) safeRemoveLocalStorage(PROMPT_INPUT_NAVIGATION_KEY)
         }
     }, [inputEntryById, promptId])
 

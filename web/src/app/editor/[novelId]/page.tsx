@@ -1672,7 +1672,7 @@ export default function EditorPage({ params }: EditorPageProps) {
 		                        ref={editorScrollRef}
 		                        className="absolute inset-0 overflow-auto bg-background onw-editor-scrollbar"
 		                    >
-		                        <div ref={editorScrollContentRef} className={cn('min-h-full', isLibraryTab && 'h-full')}>
+		                        <div ref={editorScrollContentRef} className={cn('min-h-full', isLibraryTab && 'h-full', activeTab === 'storyState' && 'max-md:h-full')}>
 	                            {/* Menu View - Drag and drop reordering */}
 	                            {activeTab === 'menu' && novelId && (
 	                                <MiddlePanelMenu

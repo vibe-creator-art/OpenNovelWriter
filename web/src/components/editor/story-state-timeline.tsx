@@ -13,18 +13,18 @@ import {
     type StoryLane,
     type StoryStateIndex,
 } from '@/components/editor/story-state-visualization-utils'
+import { useIsMobile } from '@/hooks/use-is-mobile'
 import { UNCATEGORIZED_STORY_FACT, storyFactHolds, storyFactPhase } from '@/lib/story-state-model'
 import { cn } from '@/lib/utils'
 
-const LABEL_WIDTH = 236
 const COLUMN_WIDTH = 112
 const HEADER_HEIGHT = 78
-const ROW_HEIGHT = 20
-const BAR_HEIGHT = 14
-const EVENT_ROW_HEIGHT = 22
 const LANE_PADDING = 10
-/** A folded lane shows this many rows of states. */
-const FOLDED_ROWS = 4
+/** The column of names, and the rows of a lane: `foldedRows` is how many rows of states a folded lane shows. */
+type TimelineSizes = { labelWidth: number; markSize: number; rowHeight: number; barHeight: number; eventRowHeight: number; foldedRows: number }
+const DESK_SIZES: TimelineSizes = { labelWidth: 236, markSize: 28, rowHeight: 20, barHeight: 14, eventRowHeight: 22, foldedRows: 4 }
+/** A narrower column of names, and rows as tall as a fingertip: a tap anywhere in one is a tap on its bar. */
+const PHONE_SIZES: TimelineSizes = { labelWidth: 132, markSize: 24, rowHeight: 40, barHeight: 28, eventRowHeight: 34, foldedRows: 3 }
 /** Bars narrower than this carry no text. */
 const BAR_TEXT_MIN_WIDTH = 64
 
@@ -63,6 +63,7 @@ export function StoryStateTimeline({
 }) {
     const t = useTranslations('editor.storyStateDashboard')
     const ts = useTranslations('editor.storyState')
+    const { labelWidth, markSize, rowHeight, barHeight, eventRowHeight, foldedRows } = useIsMobile() ? PHONE_SIZES : DESK_SIZES
     const scrollRef = useRef<HTMLDivElement>(null)
     const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set())
     const moments = index.moments
@@ -72,15 +73,15 @@ export function StoryStateTimeline({
     useEffect(() => {
         const container = scrollRef.current
         if (!container || atOrder === null) return
-        const x = LABEL_WIDTH + columnCenter(atOrder)
-        const visibleFrom = container.scrollLeft + LABEL_WIDTH + 24
+        const x = labelWidth + columnCenter(atOrder)
+        const visibleFrom = container.scrollLeft + labelWidth + 24
         const visibleTo = container.scrollLeft + container.clientWidth - 24
         if (x >= visibleFrom && x <= visibleTo) return
         container.scrollTo({
-            left: Math.max(0, x - LABEL_WIDTH - (container.clientWidth - LABEL_WIDTH) / 2),
+            left: Math.max(0, x - labelWidth - (container.clientWidth - labelWidth) / 2),
             behavior: prefersReducedMotion() ? 'auto' : 'smooth',
         })
-    }, [atOrder])
+    }, [atOrder, labelWidth])
 
     if (moments.length === 0) {
         return (
@@ -105,10 +106,10 @@ export function StoryStateTimeline({
 
     return (
         <div ref={scrollRef} className="h-full overflow-auto onw-editor-scrollbar">
-            <div className="relative" style={{ width: LABEL_WIDTH + trackWidth, minWidth: '100%' }}>
+            <div className="relative" style={{ width: labelWidth + trackWidth, minWidth: '100%' }}>
                 <div className="sticky top-0 z-30 flex border-b border-ss-border bg-ss-sticky" style={{ height: HEADER_HEIGHT }}>
-                    <div className="sticky left-0 z-40 flex shrink-0 items-end border-r border-ss-border bg-ss-sticky px-5 pb-3" style={{ width: LABEL_WIDTH }}>
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ss-accent-text">{t('lanesTitle')}</div>
+                    <div className="sticky left-0 z-40 flex shrink-0 items-end border-r border-ss-border bg-ss-sticky px-5 pb-3 max-md:px-3" style={{ width: labelWidth }}>
+                        <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ss-accent-text max-md:tracking-normal">{t('lanesTitle')}</div>
                     </div>
                     <div className="relative shrink-0" style={{ width: trackWidth }}>
                         {playheadX !== null && (
@@ -138,40 +139,45 @@ export function StoryStateTimeline({
                 </div>
 
                 {lanes.length === 0 ? (
-                    <div className="flex h-64 items-center justify-center text-sm text-ss-text-muted" style={{ width: `min(100%, ${LABEL_WIDTH + trackWidth}px)` }}>{t('timelineEmpty')}</div>
+                    <div className="flex h-64 items-center justify-center text-sm text-ss-text-muted" style={{ width: `min(100%, ${labelWidth + trackWidth}px)` }}>{t('timelineEmpty')}</div>
                 ) : lanes.map((lane) => {
                     const entityId = lane.entity.id
                     const open = unfolded.has(entityId)
-                    const rows = open ? lane.rows : lane.rows.slice(0, FOLDED_ROWS)
+                    const rows = open ? lane.rows : lane.rows.slice(0, foldedRows)
                     const hiddenFacts = lane.rows.slice(rows.length).reduce((sum, row) => sum + row.length, 0)
                     const hasEvents = lane.eventGroups.length > 0
-                    const height = LANE_PADDING * 2 + (hasEvents ? EVENT_ROW_HEIGHT : 0) + rows.length * ROW_HEIGHT
+                    const height = LANE_PADDING * 2 + (hasEvents ? eventRowHeight : 0) + rows.length * rowHeight
                     const selected = entityId === selectedEntityId
                     return (
                         <div key={entityId} className={cn('group/lane flex border-b border-ss-border transition-colors', selected ? 'bg-ss-row-selected' : 'hover:bg-ss-fill')}>
                             <div
-                                className={cn('sticky left-0 z-20 flex shrink-0 items-start gap-2.5 border-r border-ss-border bg-ss-sticky px-4', selected && 'shadow-[inset_3px_0_0_var(--ss-accent-2)]')}
-                                style={{ width: LABEL_WIDTH, minHeight: Math.max(height, 52), paddingTop: LANE_PADDING }}
+                                className={cn('sticky left-0 z-20 flex shrink-0 items-start gap-2.5 border-r border-ss-border bg-ss-sticky px-4 max-md:gap-2 max-md:px-3', selected && 'shadow-[inset_3px_0_0_var(--ss-accent-2)]')}
+                                style={{ width: labelWidth, minHeight: Math.max(height, 52), paddingTop: LANE_PADDING }}
                             >
-                                <StoryEntityMark entity={lane.entity} size={28} className={cn('mt-0.5', selected && 'is-selected')} />
+                                <StoryEntityMark entity={lane.entity} size={markSize} className={cn('mt-0.5', selected && 'is-selected')} />
                                 <div className="min-w-0 flex-1">
                                     <button
                                         type="button"
                                         onClick={() => onSelectEntity(entityId)}
-                                        className={cn('block max-w-full truncate text-left text-[13px] font-semibold transition-colors', selected ? 'text-ss-accent-2' : 'text-ss-text-secondary hover:text-ss-text')}
+                                        className={cn(
+                                            'block max-w-full truncate text-left text-[13px] font-semibold transition-colors',
+                                            // On a phone a long name takes a second line, and the whole cell picks the entity.
+                                            'max-md:line-clamp-2 max-md:whitespace-normal max-md:break-words max-md:leading-4 max-md:after:absolute max-md:after:inset-0',
+                                            selected ? 'text-ss-accent-2' : 'text-ss-text-secondary hover:text-ss-text'
+                                        )}
                                     >
                                         {lane.entity.name}
                                     </button>
                                     <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-ss-text-faint">
-                                        <span>{ts(`kinds.${lane.entity.kind}`)}</span>
-                                        <span>·</span>
+                                        <span className="max-md:hidden">{ts(`kinds.${lane.entity.kind}`)}</span>
+                                        <span className="max-md:hidden">·</span>
                                         <span className="tabular-nums">{t('laneFacts', { count: lane.factCount })}</span>
                                     </div>
-                                    {(hiddenFacts > 0 || open) && lane.rows.length > FOLDED_ROWS && (
+                                    {(hiddenFacts > 0 || open) && lane.rows.length > foldedRows && (
                                         <button
                                             type="button"
                                             onClick={() => toggleLane(entityId)}
-                                            className="mt-1 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] text-ss-accent-text transition-colors hover:bg-ss-fill-hover"
+                                            className="mt-1 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] text-ss-accent-text transition-colors hover:bg-ss-fill-hover max-md:relative max-md:z-10 max-md:-ml-1.5 max-md:mt-0 max-md:min-h-10 max-md:whitespace-nowrap max-md:text-[11px]"
                                         >
                                             <ChevronDown className={cn('h-3 w-3 transition-transform', open && 'rotate-180')} />
                                             {open ? t('laneFold') : t('laneMore', { count: hiddenFacts })}
@@ -197,8 +203,8 @@ export function StoryStateTimeline({
                                             key={group.order}
                                             type="button"
                                             onClick={() => (single ? onOpenFact(group.facts[0].id, entityId) : onOpenEvents(entityId, group.order))}
-                                            className={cn('onw-ss-event absolute z-10 flex items-center gap-1', happensHere && 'is-now', single && group.facts[0].id === selectedFactId && 'is-selected')}
-                                            style={{ left: columnCenter(group.order) - 6, top: LANE_PADDING + (EVENT_ROW_HEIGHT - 12) / 2, '--tone': storyFactCategoryColor('EVENT') } as CSSProperties}
+                                            className={cn('onw-ss-event absolute z-10 flex items-center gap-1 max-md:after:absolute max-md:after:-inset-3.5', happensHere && 'is-now', single && group.facts[0].id === selectedFactId && 'is-selected')}
+                                            style={{ left: columnCenter(group.order) - 6, top: LANE_PADDING + (eventRowHeight - 12) / 2, '--tone': storyFactCategoryColor('EVENT') } as CSSProperties}
                                             title={group.facts.map((fact) => fact.factText).join('\n')}
                                         >
                                             <span className="onw-ss-event-mark h-3 w-3 rotate-45 rounded-[3px]" />
@@ -212,7 +218,9 @@ export function StoryStateTimeline({
                                         fact={fact}
                                         index={index}
                                         atOrder={atOrder}
-                                        top={LANE_PADDING + (hasEvents ? EVENT_ROW_HEIGHT : 0) + rowIndex * ROW_HEIGHT + (ROW_HEIGHT - BAR_HEIGHT) / 2}
+                                        top={LANE_PADDING + (hasEvents ? eventRowHeight : 0) + rowIndex * rowHeight + (rowHeight - barHeight) / 2}
+                                        height={barHeight}
+                                        textFrom={labelWidth}
                                         trackWidth={trackWidth}
                                         selected={fact.id === selectedFactId}
                                         onOpen={() => onOpenFact(fact.id, entityId)}
@@ -232,6 +240,8 @@ function StateBar({
     index,
     atOrder,
     top,
+    height,
+    textFrom,
     trackWidth,
     selected,
     onOpen,
@@ -240,6 +250,9 @@ function StateBar({
     index: StoryStateIndex
     atOrder: number | null
     top: number
+    height: number
+    /** Where the track starts in the view: on a phone, where little of a bar is in sight, its text stops there instead of sliding under the names. */
+    textFrom: number
     trackWidth: number
     selected: boolean
     onOpen: () => void
@@ -256,15 +269,18 @@ function StateBar({
             title={fact.factText}
             className={cn(
                 'onw-ss-bar absolute z-10 flex items-center overflow-hidden rounded-full px-2 text-left text-[10px] leading-none',
+                'max-md:px-3 max-md:text-[11px] max-md:leading-4',
+                // The rest of the row takes taps too; the mask that fades an open end must not cut that area off.
+                'max-md:overflow-visible max-md:mask-no-clip max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-[7px]',
                 fact.category === UNCATEGORIZED_STORY_FACT && 'is-unfiled',
                 fact.fromOrder === null && 'is-open-start',
                 fact.toOrder === null && 'is-open-end',
                 storyFactHolds(phase) ? 'is-holding' : phase === 'ends' ? 'is-ending' : 'is-elsewhen',
                 selected && 'is-selected'
             )}
-            style={{ left, width, top, height: BAR_HEIGHT, '--tone': storyFactCategoryColor(fact.category) } as CSSProperties}
+            style={{ left, width, top, height, '--tone': storyFactCategoryColor(fact.category) } as CSSProperties}
         >
-            {text && width >= BAR_TEXT_MIN_WIDTH && <span className="truncate font-medium">{text}</span>}
+            {text && width >= BAR_TEXT_MIN_WIDTH && <span className="truncate font-medium max-md:sticky" style={{ left: textFrom + 12 }}>{text}</span>}
         </button>
     )
 }

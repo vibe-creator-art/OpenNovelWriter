@@ -1,0 +1,185 @@
+/* The pieces every part is built from: stripes, bars, the date, the television itself. */
+
+.p4-rainbow {
+  display: block;
+  background: var(--p4-stripes);
+}
+.p4-bars {
+  display: block;
+  background: linear-gradient(
+    to right,
+    var(--p4-cream) 0 14.28%,
+    var(--p4-yellow) 0 28.57%,
+    var(--p4-sky) 0 42.85%,
+    var(--p4-green) 0 57.14%,
+    var(--p4-orange) 0 71.42%,
+    var(--p4-pink) 0 85.71%,
+    var(--p4-plum-2) 0
+  );
+}
+.p4-flower,
+.p4-puff,
+.p4-dial,
+.p4-pen {
+  display: block;
+  overflow: visible;
+}
+.p4-dial-knob {
+  transition:
+    transform 0.26s var(--p4-pop),
+    rotate 0.2s var(--p4-pop);
+}
+
+.p4-date {
+  display: inline-flex;
+  height: 2rem;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.875rem 0 0.25rem;
+  border-radius: 999px;
+  background: var(--p4-plum);
+  color: var(--p4-cream);
+  font-size: 0.8125rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+.p4-date:not([data-ready]) {
+  visibility: hidden;
+}
+.p4-date b {
+  font-family: var(--p4-digit);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+.p4-date i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--p4-orange);
+}
+.p4-date-icon {
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+}
+.p4-date-icon svg {
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 2.4;
+}
+
+/* ---- The television ---- */
+
+.p4-tv {
+  --tv: 1rem;
+  position: relative;
+  display: block;
+}
+.p4-tv-ears {
+  position: absolute;
+  bottom: calc(100% - 0.35 * var(--tv));
+  left: 50%;
+  width: calc(13 * var(--tv));
+  overflow: visible;
+  transform: translateX(-60%);
+}
+.p4-tv-body {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+  gap: calc(0.5 * var(--tv)) calc(0.625 * var(--tv));
+  padding: calc(0.75 * var(--tv));
+  border: calc(0.22 * var(--tv)) solid var(--p4-plum);
+  border-radius: calc(1.75 * var(--tv));
+  background: var(--p4-tv-case, var(--p4-orange));
+  box-shadow:
+    inset 0 calc(0.18 * var(--tv)) 0 rgb(255 255 255 / 38%),
+    inset 0 calc(-0.3 * var(--tv)) 0 rgb(34 16 26 / 22%);
+}
+.p4-tv-screen {
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: calc(0.26 * var(--tv)) solid var(--p4-plum);
+  border-radius: calc(1.35 * var(--tv)) / calc(1.15 * var(--tv));
+  background: var(--p4-plum);
+  isolation: isolate;
+}
+.p4-tv-side {
+  display: flex;
+  width: calc(2.75 * var(--tv));
+  flex-direction: column;
+  align-items: center;
+  gap: calc(0.5 * var(--tv));
+}
+.p4-tv-side .p4-dial {
+  width: 100%;
+  flex-shrink: 0;
+}
+.p4-tv-grille {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  border-radius: calc(0.4 * var(--tv));
+  background: repeating-linear-gradient(to bottom, var(--p4-plum) 0 3px, transparent 3px 7px);
+  opacity: 0.85;
+}
+.p4-tv-plate {
+  grid-column: 1 / -1;
+}
+.p4-tv-feet {
+  position: absolute;
+  top: calc(100% - 0.2 * var(--tv));
+  right: 14%;
+  left: 14%;
+  height: calc(0.7 * var(--tv));
+  background:
+    linear-gradient(var(--p4-plum), var(--p4-plum)) left / calc(2.2 * var(--tv)) 100% no-repeat,
+    linear-gradient(var(--p4-plum), var(--p4-plum)) right / calc(2.2 * var(--tv)) 100% no-repeat;
+  clip-path: polygon(0 0, 100% 0, 98% 100%, 2% 100%);
+}
+/* Fine lines over a picture. Never over prose. */
+.p4-scan {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: repeating-linear-gradient(to bottom, rgb(34 16 26 / 16%) 0 1px, transparent 1px 3px);
+  pointer-events: none;
+}
+
+@keyframes p4-switch-on {
+  from {
+    clip-path: inset(49.4% 0 49.4% 0);
+  }
+  45% {
+    clip-path: inset(49.4% 0 49.4% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes p4-switch-off {
+  from {
+    clip-path: inset(0);
+  }
+  70% {
+    clip-path: inset(49.7% 0 49.7% 0);
+  }
+  to {
+    clip-path: inset(49.7% 50% 49.7% 50%);
+  }
+}
+/* The colours snap into register. */
+@keyframes p4-register {
+  from {
+    text-shadow: -7px -3px 0 var(--p4-green), 7px 3px 0 var(--p4-pink);
+  }
+}

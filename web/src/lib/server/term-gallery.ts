@@ -4,6 +4,7 @@ import path from 'path'
 
 import { prisma } from '@/lib/db'
 import { getAgentSessionWorkspacePath } from '@/lib/server/agent-session-workspace'
+import { writeNovelTerms } from '@/lib/server/novel-terms'
 import { deleteImage, saveImageBuffer } from '@/lib/server/storage'
 import { getTermStateEntries } from '@/lib/term-state'
 
@@ -55,24 +56,10 @@ export async function appendTermGalleryImage(input: {
     })
     if (!novel) throw new TermGalleryError('Novel not found', 404)
 
-    const record = await prisma.novelTermState.findUnique({
-        where: { novelId: input.novelId },
-        select: { stateJson: true },
+    const { gallery } = await writeNovelTerms(input.ownerId, input.novelId, (stored) => {
+        const { gallery, changed } = appendTermGalleryItem(stored?.state, input.termId, input.url)
+        return { state: changed && stored ? stored.state : null, gallery }
     })
-    let state: unknown = null
-    try {
-        state = record ? JSON.parse(record.stateJson) : null
-    } catch {
-        state = null
-    }
-    const { gallery, changed } = appendTermGalleryItem(state, input.termId, input.url)
-    if (changed) {
-        await prisma.novelTermState.update({
-            where: { novelId: input.novelId },
-            data: { stateJson: JSON.stringify(state) },
-        })
-    }
-
     return gallery
 }
 

@@ -1,0 +1,121 @@
+/*
+ * One small palette, --pt-*, per theme and paper; the app's own hundred-odd colour tokens all follow from it
+ * here. A theme sets its palette in its own file: on html[data-persona='…'][data-persona-paper='…'] for the
+ * page, and on .pt-panel for side panels that keep colours of their own.
+ *
+ *   --pt-bg         the page                     --pt-key      a filled button     --pt-key-ink     text on it
+ *   --pt-surface    a card on the page           --pt-accent   the leading colour  --pt-accent-ink  text on it
+ *   --pt-fill       a quiet fill                 --pt-accent-text  the leading colour, as text on the page
+ *   --pt-hover      a row under the pointer      --pt-second   the other colour, for the second thing in a pair
+ *   --pt-ink, -2, -3    text: main, muted, faint     --pt-danger
+ *   --pt-line, -2       borders: quiet, clear        --pt-pop, --pt-pop-ink   menus and tips (default: a card)
+ */
+html[data-persona],
+html[data-persona] .pt-panel,
+html[data-persona] .onw-story-state-shell,
+/* The graph in it wears the app's dark class itself. */
+html[data-persona] .onw-story-state-shell .react-flow {
+  --background: var(--pt-bg);
+  --foreground: var(--pt-ink);
+  --card: var(--pt-surface);
+  --card-foreground: var(--pt-ink);
+  --popover: var(--pt-pop, var(--pt-surface));
+  --popover-foreground: var(--pt-pop-ink, var(--pt-ink));
+  --primary: var(--pt-key);
+  --primary-foreground: var(--pt-key-ink);
+  --secondary: var(--pt-fill);
+  --secondary-foreground: var(--pt-ink);
+  --muted: var(--pt-fill);
+  --muted-foreground: var(--pt-ink-2);
+  --accent: var(--pt-hover);
+  --accent-foreground: var(--pt-ink);
+  --destructive: var(--pt-danger);
+  --border: var(--pt-line);
+  --input: var(--pt-line-2);
+  --ring: var(--pt-accent);
+  --onw-vermilion: var(--pt-accent-text);
+
+  --review-accent: var(--pt-accent);
+
+  /* Story State, and the panels that borrow its tokens. */
+  --ss-canvas: var(--pt-bg);
+  --ss-surface: var(--pt-surface);
+  --ss-header: var(--pt-bg);
+  --ss-sidebar: var(--pt-surface);
+  --ss-sticky: var(--pt-surface);
+  --ss-text: var(--pt-ink);
+  --ss-text-secondary: color-mix(in srgb, var(--pt-ink) 82%, var(--pt-bg));
+  --ss-text-muted: var(--pt-ink-2);
+  --ss-text-faint: var(--pt-ink-3);
+  --ss-border: var(--pt-line);
+  --ss-border-strong: var(--pt-line-2);
+  --ss-fill: var(--pt-fill);
+  --ss-fill-hover: var(--pt-hover);
+  --ss-accent: var(--pt-accent-text);
+  --ss-accent-2: var(--pt-second, var(--pt-accent-text));
+  --ss-accent-soft: color-mix(in srgb, var(--pt-accent) 14%, transparent);
+  --ss-accent-text: var(--pt-ink);
+  --ss-accent-border: color-mix(in srgb, var(--pt-accent) 42%, transparent);
+  --ss-episodes: var(--pt-second, var(--pt-accent-text));
+  /* Small figures on a tint of the same colour: a little towards the ink. */
+  --ss-episodes-text: color-mix(in srgb, var(--pt-second, var(--pt-accent-text)) 86%, var(--pt-ink));
+  --ss-node-bg: var(--pt-surface);
+  --ss-row-selected: color-mix(in srgb, var(--pt-accent) 10%, transparent);
+  --ss-ink: var(--pt-ink);
+  --ss-ink-contrast: var(--pt-bg);
+  --ss-edge: var(--pt-line-2);
+  --ss-edge-strong: var(--pt-ink-3);
+  --ss-minimap-bg: var(--pt-fill);
+  --ss-minimap-mask: color-mix(in srgb, var(--pt-bg) 60%, transparent);
+  --ss-minimap-stroke: var(--pt-accent);
+  --ss-dot: var(--pt-line-2);
+  --ss-slider-track: var(--pt-line-2);
+  --ss-slider-track-glow: none;
+  --ss-slider-thumb: var(--pt-accent);
+  --ss-slider-thumb-border: var(--pt-bg);
+  --ss-slider-thumb-glow: none;
+  --ss-node-shadow: none;
+  --ss-playhead: var(--pt-accent);
+  --ss-playhead-glow: none;
+  --ss-moment-dot-glow: none;
+  --ss-grid-line: var(--pt-line);
+  --ss-pattern-opacity: 0;
+  --ss-pattern-image: none;
+  --ss-wash-opacity: 0;
+  --ss-wash-image: none;
+}
+
+/* The graph library paints its own black behind a dark graph. */
+html[data-persona] .onw-story-state-shell .react-flow {
+  --xy-background-color: transparent;
+}
+
+/* The review page marks things in Tailwind's orange. Only there: elsewhere orange can be a colour the author
+   picked for an entry. */
+html[data-persona] :is([data-pt='review-title'], [data-pt='review-card'], [data-pt='stat-tile']) {
+  --color-orange-50: color-mix(in srgb, var(--pt-accent) 9%, var(--pt-bg));
+  --color-orange-200: color-mix(in srgb, var(--pt-accent) 40%, var(--pt-bg));
+  --color-orange-400: var(--pt-accent-text);
+  --color-orange-500: var(--pt-accent);
+  --color-orange-600: var(--pt-accent-text);
+  --color-orange-900: color-mix(in srgb, var(--pt-accent) 45%, var(--pt-bg));
+  --color-orange-950: color-mix(in srgb, var(--pt-accent) 22%, var(--pt-bg));
+}
+
+/* The colours an author gives entries, lifted until they read as text on something dark. */
+html[data-persona].dark .term-mention,
+html[data-persona] .dark .term-mention {
+  --color-slate-600: #b6c2d6;
+  --color-amber-700: #dba66b;
+  --color-orange-600: #ff9d57;
+  --color-yellow-600: #f2cf4a;
+  --color-emerald-600: #4fd6a2;
+  --color-blue-600: #79b2ff;
+  --color-purple-600: #c79bff;
+  --color-pink-600: #ff8ec2;
+  --color-red-600: #ff8a8a;
+}
+
+html[data-persona] ::selection {
+  background: var(--pt-selection, color-mix(in srgb, var(--pt-accent) 34%, transparent));
+}

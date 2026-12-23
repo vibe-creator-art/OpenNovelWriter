@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import {
     DndContext,
@@ -25,6 +25,7 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import type { TermEntry } from '@/components/editor/terms/types'
 import { getTermEntryColorClasses, getTermEntryColorId } from '@/components/editor/terms/term-entry-colors'
+import { useCommitOnUnmount } from '@/components/editor/terms/use-commit-on-unmount'
 import { splitTermExperiences } from '@/lib/term-template'
 
 type TermEntryExperiencesTabProps = {
@@ -39,8 +40,13 @@ type ExperienceItem = { id: string; text: string }
 type ExperiencesState = { entryId: string; value: string; items: ExperienceItem[] }
 
 let experienceIdCounter = 0
-function makeExperienceItems(lines: string[]): ExperienceItem[] {
-    return lines.map((text) => ({ id: `experience-${++experienceIdCounter}`, text }))
+/** The cards of these lines. A line that has a card among `cards` keeps it. */
+function makeExperienceItems(lines: string[], cards: ExperienceItem[] = []): ExperienceItem[] {
+    const left = [...cards]
+    return lines.map((text) => {
+        const index = left.findIndex((item) => item.text === text)
+        return index < 0 ? { id: `experience-${++experienceIdCounter}`, text } : left.splice(index, 1)[0]
+    })
 }
 
 export function TermEntryExperiencesTab({ entry, onUpdate }: TermEntryExperiencesTabProps) {
@@ -55,12 +61,14 @@ export function TermEntryExperiencesTab({ entry, onUpdate }: TermEntryExperience
         setState({
             entryId: entry.id,
             value: externalValue,
-            items: makeExperienceItems(splitTermExperiences(externalValue)),
+            items: makeExperienceItems(splitTermExperiences(externalValue), state.items),
         })
     }
     const items = state.items
 
-    const [editing, setEditing] = useState<{ id: string; draft: string } | null>(null)
+    const [editing, setEditing] = useState<ExperienceItem & { draft: string } | null>(null)
+    // Its line was changed or deleted elsewhere, while it was being edited here.
+    const editedCardIsGone = editing !== null && !items.some((item) => item.id === editing.id)
     const [newDraft, setNewDraft] = useState('')
 
     const colorId = getTermEntryColorId(entry.color)
@@ -92,11 +100,19 @@ export function TermEntryExperiencesTab({ entry, onUpdate }: TermEntryExperience
     const commitEdit = () => {
         if (!editing) return
         const draft = editing.draft.trim()
-        const current = items.find((item) => item.id === editing.id)
         setEditing(null)
-        if (!current || !draft || draft === current.text) return
-        commitItems(items.map((item) => (item.id === editing.id ? { ...item, text: draft } : item)))
+        if (!draft || draft === editing.text) return
+        commitItems(editedCardIsGone
+            ? [...items, ...makeExperienceItems([draft])]
+            : items.map((item) => (item.id === editing.id ? { ...item, text: draft } : item)))
     }
+    useCommitOnUnmount(commitEdit)
+
+    // What was typed becomes a line of its own then.
+    const commitWithoutCard = useEffectEvent(commitEdit)
+    useEffect(() => {
+        if (editedCardIsGone) commitWithoutCard()
+    }, [editedCardIsGone])
 
     const deleteItem = (id: string) => {
         setEditing(null)
@@ -132,8 +148,8 @@ export function TermEntryExperiencesTab({ entry, onUpdate }: TermEntryExperience
                                         text={item.text}
                                         dotClassName={colorClasses.dot}
                                         editing={editing?.id === item.id ? editing.draft : null}
-                                        onEditStart={() => setEditing({ id: item.id, draft: item.text })}
-                                        onEditChange={(draft) => setEditing({ id: item.id, draft })}
+                                        onEditStart={() => setEditing({ ...item, draft: item.text })}
+                                        onEditChange={(draft) => setEditing((current) => current && { ...current, draft })}
                                         onEditCommit={commitEdit}
                                         onEditCancel={() => setEditing(null)}
                                         onDelete={() => deleteItem(item.id)}

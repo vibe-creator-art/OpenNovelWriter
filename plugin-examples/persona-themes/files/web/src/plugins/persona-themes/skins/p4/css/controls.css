@@ -1,0 +1,411 @@
+/* Buttons, fields, menus and dialogs, wherever the app uses them. */
+
+html[data-persona='p4'] {
+  accent-color: var(--pt-accent);
+  --radius: 0.8125rem;
+  --radius-2xl: 1.125rem;
+  --radius-3xl: 1.375rem;
+}
+
+/* The app thins its muted ink further in places; on coloured panels that is too little to read. */
+html[data-persona='p4']
+  :is(.text-muted-foreground\/80, .text-muted-foreground\/70, .text-muted-foreground\/60, .text-muted-foreground\/50) {
+  color: var(--muted-foreground);
+}
+html[data-persona='p4'] ::placeholder {
+  color: var(--pt-ink-3);
+}
+/* The colours an author can give entries, dark enough to read on cream and on yellow, which the open row is on
+   either paper. */
+html[data-persona='p4'][data-persona-paper='light'],
+html[data-persona='p4'] .pt-row[data-selected='true'] {
+  --color-slate-600: #45556c;
+  --color-amber-600: #a34100;
+  --color-amber-700: #8f3a00;
+  --color-orange-600: #a63500;
+  --color-yellow-600: #765300;
+  --color-emerald-600: #04694c;
+  --color-blue-600: #1d4fd8;
+  --color-purple-600: #7f1fd2;
+  --color-pink-600: #ae1459;
+  --color-red-600: #b41414;
+  --color-yellow-700: #7a4a00;
+  --color-emerald-700: #00634a;
+}
+/* And light enough where it is dark. */
+html[data-persona='p4'][data-persona-paper='dark'],
+html[data-persona='p4']
+  :is(
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='select-content'],
+    [data-slot='popover-content'],
+    [data-pt='composer']
+  ) {
+  --color-slate-600: #b6c2d6;
+  --color-amber-700: #e0aa6e;
+  --color-orange-600: #ff9d57;
+  --color-yellow-600: #f2cf4a;
+  --color-emerald-600: #4fd6a2;
+  --color-blue-600: #79b2ff;
+  --color-purple-600: #c79bff;
+  --color-pink-600: #ff8ec2;
+  --color-red-600: #ff8a8a;
+}
+
+/* What is dark in this theme whatever the paper: menus, tips, the composer. The app's own variables, once more. */
+html[data-persona='p4']
+  :is(
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='select-content'],
+    [data-slot='popover-content'],
+    [data-pt='composer'],
+    [data-pt='context-bar']
+  ) {
+  --background: #1a0b12;
+  --foreground: #fff8dc;
+  --card: #371a28;
+  --card-foreground: #fff8dc;
+  --popover: #2b141f;
+  --popover-foreground: #fff8dc;
+  --primary: #ffd91a;
+  --primary-foreground: #22101a;
+  --secondary: #4a2838;
+  --secondary-foreground: #fff8dc;
+  --muted: #402130;
+  --muted-foreground: #dcc3a8;
+  --accent: #5a3347;
+  --accent-foreground: #fff8dc;
+  --destructive: #ff8a9b;
+  --border: rgb(255 228 92 / 22%);
+  --input: rgb(255 228 92 / 38%);
+  --ring: #ffd91a;
+  --ss-text: #fff8dc;
+  --ss-text-secondary: #f0dfc0;
+  --ss-text-muted: #dcc3a8;
+  --ss-text-faint: #b69a86;
+  --ss-accent: #ffd91a;
+  --ss-accent-text: #ffe45c;
+  --ss-accent-soft: rgb(255 217 26 / 18%);
+  --ss-accent-border: #ffd91a;
+  --ss-border: rgb(255 228 92 / 22%);
+  --ss-fill: #402130;
+  --ss-fill-hover: #4a2838;
+  --onw-vermilion: #ffc94a;
+  --pt-ink-3: #c9ae95;
+  --color-amber-600: #ffc94a;
+  --color-amber-700: #ffc94a;
+  --color-orange-700: #ffb27a;
+  --color-yellow-700: #f2cf4a;
+  --color-emerald-700: #6fe0b1;
+  --color-cyan-700: #74dcec;
+  --color-sky-700: #86cdff;
+  --color-indigo-700: #aebcff;
+  --color-violet-600: #c9b0ff;
+  --color-violet-700: #c9b0ff;
+  --color-rose-600: #ff9db0;
+  --color-rose-700: #ff9db0;
+  accent-color: var(--p4-yellow);
+  color: var(--foreground);
+  color-scheme: dark;
+}
+
+/* ---- Buttons ---- */
+
+/* A button that opens a menu carries the menu's data-slot, so buttons are told by their variant and size. */
+html[data-persona='p4'] [data-variant][data-size] {
+  border-radius: 1.125rem;
+  font-weight: 600;
+  transition:
+    background-color 0.14s,
+    color 0.14s,
+    box-shadow 0.14s;
+}
+html[data-persona='p4'] [data-variant][data-size]:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--background),
+    0 0 0 4px var(--pt-accent);
+}
+html[data-persona='p4'] [data-variant='default'][data-size] {
+  box-shadow: inset 0 -2.5px 0 rgb(0 0 0 / 28%);
+}
+html[data-persona='p4'] [data-variant='default'][data-size]:hover {
+  background: var(--p4-orange);
+  color: var(--p4-plum);
+}
+html[data-persona='p4'] [data-variant='outline'][data-size] {
+  border: 1.5px solid var(--foreground);
+  background: var(--card);
+  box-shadow: inset 0 -2.5px 0 var(--border);
+}
+html[data-persona='p4'] :is([data-variant='outline'], [data-variant='ghost'])[data-size]:is(:hover, [data-state='open']) {
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+}
+/* What is in it goes along, whatever colour of its own it had: the name of a model, or that there is none. */
+html[data-persona='p4']
+  :is([data-variant='outline'], [data-variant='ghost'])[data-size]:is(:hover, [data-state='open'])
+  :is(span, svg) {
+  color: inherit;
+}
+html[data-persona='p4'] [data-variant='destructive'][data-size] {
+  background: var(--pt-danger);
+  color: var(--pt-bg);
+  box-shadow: inset 0 -2.5px 0 rgb(0 0 0 / 22%);
+}
+
+/* In the top of the set, what the app puts there takes the case's colours. */
+html[data-persona='p4'] .p4-top-tools {
+  --muted-foreground: var(--p4-body-ink);
+  font-weight: 600;
+}
+html[data-persona='p4'] .p4-top-tools [data-variant][data-size] {
+  /* The name of an act may be long; the channels keep their room. */
+  max-width: clamp(7rem, 11vw, 14rem);
+  height: 34px;
+  border: 0;
+  background: var(--p4-plum);
+  color: var(--p4-cream);
+  box-shadow: none;
+}
+html[data-persona='p4'] .p4-top-tools [data-variant][data-size]:is(:hover, [data-state='open']) {
+  background: var(--p4-orange);
+  color: var(--p4-plum);
+}
+html[data-persona='p4'] .p4-top-tools [data-variant][data-size]:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--p4-body),
+    0 0 0 4px var(--p4-body-ink);
+}
+html[data-persona='p4'] .p4-top-tools [data-variant][data-size] svg {
+  color: inherit;
+}
+
+/* ---- Fields ---- */
+
+html[data-persona='p4'] :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger']) {
+  border-width: 1.5px;
+  background: var(--card);
+  box-shadow: none;
+}
+html[data-persona='p4'] :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger']):focus-visible {
+  border-color: var(--pt-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--p4-yellow) 60%, transparent);
+}
+html[data-persona='p4'] [data-pt='composer'] [data-slot='textarea'],
+html[data-persona='p4'] [data-pt='composer'] [data-slot='textarea']:focus-visible {
+  border-width: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html[data-persona='p4'] [data-slot='switch'][aria-checked='true'] {
+  background: var(--p4-green);
+}
+
+/* ---- A few choices side by side: a strip of keys, the lamp is on behind the one that is in ---- */
+
+html[data-persona='p4'] [role='group']:has(> button[aria-pressed]),
+html[data-persona='p4'] [role='group'] > button[aria-pressed] {
+  border-radius: 999px;
+}
+html[data-persona='p4'] [role='group'] > button[aria-pressed='true'] {
+  background: var(--p4-yellow);
+  box-shadow: none;
+  color: var(--p4-plum);
+  font-weight: 700;
+}
+/* The Story State panel slides its lamp from key to key. */
+html[data-persona='p4'] [role='group'] > span[aria-hidden]:first-child {
+  border-radius: 999px;
+  background: var(--p4-yellow);
+  box-shadow: none;
+}
+html[data-persona='p4'] [role='group'] > span[aria-hidden]:first-child ~ button[aria-pressed='true'] {
+  background: transparent;
+}
+/* Tabs with a line under them: the line is the station's stripes. */
+html[data-persona='p4'] [role='tablist'] > [role='tab'].border-ss-accent {
+  border-color: transparent;
+  background: var(--p4-stripes) 0 100% / 100% 5px no-repeat;
+  background-origin: border-box;
+}
+html[data-persona='p4'] [role='tablist'] > span[aria-hidden].bg-foreground {
+  height: 5px;
+  background: var(--p4-stripes);
+}
+
+/* The writing format menu: its tabs, and the tiles that show what they do. */
+html[data-persona='p4'] [data-slot='dropdown-menu-content'] button.rounded-lg.bg-background.shadow-sm {
+  border-radius: 999px;
+  background: var(--p4-yellow);
+  box-shadow: none;
+  color: var(--p4-plum);
+  font-weight: 700;
+}
+html[data-persona='p4'] [data-slot='dropdown-menu-content'] button.border.bg-accent {
+  border-color: transparent;
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+}
+html[data-persona='p4'] [data-slot='dropdown-menu-content'] button.border-foreground.shadow-sm {
+  --muted-foreground: #5a3324;
+  border-color: transparent;
+  background: var(--p4-yellow);
+  box-shadow:
+    -2.5px -2px 0 var(--p4-green),
+    2.5px 2px 0 var(--p4-pink);
+  color: var(--p4-plum);
+}
+/* The sample in it is a piece of the page. */
+html[data-persona='p4'] [data-slot='dropdown-menu-content'] button.rounded-xl > .space-y-3 > .rounded-lg {
+  --background: var(--pt-bg);
+  --muted: var(--pt-fill);
+  --muted-foreground: var(--pt-ink-2);
+  background-color: var(--pt-bg);
+}
+html[data-persona='p4'] [data-slot='dropdown-menu-content'] button.ring-2.ring-foreground {
+  --muted-foreground: #22101a;
+  background: var(--p4-yellow);
+  box-shadow:
+    -2.5px -2px 0 var(--p4-green),
+    2.5px 2px 0 var(--p4-pink);
+  color: var(--p4-plum);
+}
+
+/* ---- Menus and tips: a dark box in a yellow-to-orange outline ---- */
+
+html[data-persona='p4']
+  :is(
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='select-content'],
+    [data-slot='popover-content'],
+    [data-pt='composer'] .bg-popover.bottom-full
+  ) {
+  border: 2.5px solid transparent;
+  border-radius: 1.125rem;
+  background:
+    linear-gradient(#2b141f, #2b141f) padding-box,
+    linear-gradient(100deg, var(--p4-yellow), var(--p4-orange)) border-box;
+  box-shadow: 4px 5px 0 rgb(34 16 26 / 26%);
+}
+html[data-persona='p4']
+  :is(
+    [data-slot='dropdown-menu-item'],
+    [data-slot='dropdown-menu-checkbox-item'],
+    [data-slot='dropdown-menu-radio-item'],
+    [data-slot='dropdown-menu-sub-trigger'],
+    [data-slot='select-item']
+  ) {
+  border-radius: 0.875rem;
+}
+html[data-persona='p4']
+  :is(
+    [data-slot='dropdown-menu-item'],
+    [data-slot='dropdown-menu-checkbox-item'],
+    [data-slot='dropdown-menu-radio-item'],
+    [data-slot='dropdown-menu-sub-trigger'],
+    [data-slot='select-item']
+  ):is([data-highlighted], :focus, [data-state='open']) {
+  --muted-foreground: #5a3324;
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+}
+html[data-persona='p4']
+  :is([data-slot='dropdown-menu-item'], [data-slot='dropdown-menu-sub-trigger'], [data-slot='select-item']):is(
+    [data-highlighted],
+    :focus
+  )
+  svg {
+  color: inherit;
+}
+html[data-persona='p4'] [data-slot='dropdown-menu-item'][data-variant='destructive']:is([data-highlighted], :focus) {
+  background: var(--p4-pink);
+  color: #22101a !important;
+}
+
+/* The lists that / and @ open above the composer. */
+html[data-persona='p4'] [data-pt='composer'] .bg-popover.bottom-full {
+  right: 0;
+  left: 0;
+}
+html[data-persona='p4'] [data-pt='composer'] .bg-popover.bottom-full button {
+  width: calc(100% - 0.75rem);
+  margin: 0 0.375rem;
+  border-radius: 0.875rem;
+}
+html[data-persona='p4'] [data-pt='composer'] .bg-popover.bottom-full button.bg-accent {
+  --muted-foreground: #5a3324;
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+}
+html[data-persona='p4'] [data-pt='composer'] .bg-popover.bottom-full button.bg-accent svg {
+  color: inherit;
+}
+
+/* ---- Dialogs: a small set put down in front of the big one ---- */
+
+html[data-persona='p4'] :is([data-slot='dialog-overlay'], [data-slot='alert-dialog-overlay'], [data-slot='sheet-overlay']) {
+  background: rgb(34 16 26 / 64%);
+}
+/* A phone's dialog leaves 8px around it: the case is thinner there. */
+html[data-persona='p4'] :is([data-slot='dialog-content'], [data-slot='alert-dialog-content']) {
+  border: 2px solid var(--p4-plum);
+  border-radius: 1.25rem;
+  box-shadow:
+    0 0 0 4px var(--p4-yellow),
+    0 0 0 6px var(--p4-plum);
+}
+@media (min-width: 48rem) {
+  html[data-persona='p4'] :is([data-slot='dialog-content'], [data-slot='alert-dialog-content']) {
+    border-width: 3px;
+    border-radius: 1.625rem;
+    box-shadow:
+      0 0 0 7px var(--p4-yellow),
+      0 0 0 10px var(--p4-plum),
+      8px 14px 0 8px rgb(34 16 26 / 34%);
+  }
+}
+html[data-persona='p4'] [data-slot='dialog-close'] {
+  top: 0.625rem;
+  right: 0.625rem;
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--foreground);
+  opacity: 1;
+}
+html[data-persona='p4'] [data-slot='dialog-close']:hover {
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+}
+@media (max-width: 47.99rem) {
+  html[data-persona='p4'] [data-slot='dialog-close'] {
+    top: 0.25rem;
+    right: 0.25rem;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+html[data-persona='p4'] :is([data-slot='dialog-title'], [data-slot='alert-dialog-title'], [data-slot='sheet-title']) {
+  font-family: var(--p4-name);
+  font-size: 1.375rem;
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+html[data-persona='p4'] [data-slot='badge'] {
+  border-radius: 999px;
+}
+
+/* ---- Scrollbars ---- */
+
+html[data-persona='p4'] [data-slot='scroll-area-thumb'] {
+  background: var(--pt-line-2);
+}
+html[data-persona='p4'] [data-slot='scroll-area-thumb']:hover {
+  background: var(--pt-accent);
+}

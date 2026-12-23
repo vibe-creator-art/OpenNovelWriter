@@ -1,0 +1,319 @@
+/* Scene changes. At rest each piece is the finished picture, covering everything: that is what shows without motion. */
+
+.p4-wipe,
+.p4-wipe-off {
+  position: absolute;
+  inset: 0;
+}
+.p4-wipe-off {
+  display: grid;
+  align-content: center;
+  background: var(--p4-plum);
+}
+/* What is under the cover shows through a slot that shuts to a line, and opens from it. */
+.pt-wipe[data-phase='cover'] .p4-wipe-off {
+  animation: p4-slot-shut var(--pt-cover) both;
+}
+.pt-wipe[data-phase='reveal'] .p4-wipe-off {
+  animation: p4-slot-open var(--pt-reveal) both;
+}
+@keyframes p4-slot-shut {
+  from {
+    clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 0 0, 100% 0, 100% 100%, 0 100%, 0 0);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6);
+  }
+  66%,
+  to {
+    clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 0 50%, 100% 50%, 100% 50%, 0 50%, 0 50%);
+  }
+}
+@keyframes p4-slot-open {
+  from {
+    clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 0 50%, 100% 50%, 100% 50%, 0 50%, 0 50%);
+    animation-timing-function: cubic-bezier(0.2, 0.75, 0.3, 1);
+  }
+  to {
+    clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 0 0, 100% 0, 100% 100%, 0 100%, 0 0);
+  }
+}
+
+/* The slot's two bright edges. */
+.p4-wipe-edge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 6px;
+  background: linear-gradient(to bottom, var(--p4-green) 0 2px, #fff 0);
+  opacity: 0;
+}
+.p4-wipe-edge-below {
+  background: linear-gradient(to bottom, #fff 0 4px, var(--p4-pink) 0);
+}
+.pt-wipe[data-phase='cover'] .p4-wipe-edge {
+  animation: p4-edge-shut var(--pt-cover) both;
+}
+.pt-wipe[data-phase='reveal'] .p4-wipe-edge {
+  animation: p4-edge-open var(--pt-reveal) both;
+}
+.p4-wipe-edge {
+  --from: -6px;
+  --to: calc(50vh - 6px);
+}
+.p4-wipe-edge-below {
+  --from: 100vh;
+  --to: 50vh;
+}
+@keyframes p4-edge-shut {
+  from {
+    opacity: 1;
+    transform: translateY(var(--from));
+    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6);
+  }
+  66% {
+    opacity: 1;
+    transform: translateY(var(--to));
+  }
+  67%,
+  to {
+    opacity: 0;
+    transform: translateY(var(--to));
+  }
+}
+@keyframes p4-edge-open {
+  from {
+    opacity: 1;
+    transform: translateY(var(--to));
+    animation-timing-function: cubic-bezier(0.2, 0.75, 0.3, 1);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(var(--from));
+  }
+}
+
+/* The last of the picture: a line that draws together into a spot. */
+.p4-wipe-beam {
+  position: absolute;
+  top: calc(50% - 3px);
+  right: 0;
+  left: 0;
+  height: 6px;
+  border-radius: 999px;
+  background: #fff;
+  opacity: 0;
+}
+.pt-wipe[data-phase='cover'] .p4-wipe-beam {
+  animation: p4-beam var(--pt-cover) both;
+}
+@keyframes p4-beam {
+  from,
+  65% {
+    opacity: 0;
+    transform: none;
+  }
+  66% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(0.008);
+  }
+}
+
+/* The station's card, which comes on while the next page loads. */
+.p4-ident {
+  --tone: #ffdb2e;
+  --tone-2: #ffe97a;
+  animation: p4-switch-on 0.26s var(--pt-cover) var(--p4-snap) backwards;
+}
+.p4-ident > .p4-rainbow {
+  height: 1.25rem;
+}
+.pt-wipe[data-kind='close'] .p4-ident {
+  --tone: #7fd7ff;
+  --tone-2: #b6eaff;
+}
+.pt-wipe[data-kind='enter'] .p4-ident {
+  --tone: #ff9f3d;
+  --tone-2: #ffc07c;
+}
+.pt-wipe[data-kind='leave'] .p4-ident {
+  --tone: #ff8fa1;
+  --tone-2: #ffb9c4;
+}
+.p4-ident-card {
+  position: relative;
+  display: flex;
+  height: clamp(17rem, 50vh, 34rem);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.75rem, 2.6vh, 1.75rem);
+  overflow: hidden;
+  background: var(--tone);
+  color: var(--p4-plum);
+}
+.p4-ident-rings {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 120vmax;
+  border-radius: 50%;
+  aspect-ratio: 1;
+  background: repeating-radial-gradient(circle, var(--tone-2) 0 5vmax, transparent 5vmax 10vmax);
+  transform: translate(-50%, -50%);
+}
+.p4-ident em {
+  position: relative;
+  font-family: var(--p4-word);
+  font-size: clamp(5rem, min(17vw, 27vh), 17rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 0.9;
+  text-shadow:
+    -0.035em -0.025em 0 var(--p4-green),
+    0.035em 0.025em 0 var(--p4-pink);
+  transform: rotate(-5deg);
+  white-space: nowrap;
+}
+.p4-ident-plate {
+  position: relative;
+  display: flex;
+  max-width: min(88vw, 64rem);
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 1.75rem 0.625rem;
+  border-radius: 999px;
+  background: var(--p4-plum);
+  color: var(--p4-cream);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.4;
+  transform: rotate(-5deg);
+}
+.p4-ident-plate > span {
+  flex-shrink: 0;
+}
+.p4-ident-plate strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--p4-yellow);
+  font-family: var(--p4-name);
+  font-size: clamp(1.5rem, 2.6vw, 2.5rem);
+  font-weight: 400;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Between channels ---- */
+
+.p4-tabwipe {
+  position: absolute;
+  inset: 0;
+  background: var(--p4-plum);
+  animation: p4-slot-change var(--pt-tab) both;
+}
+.p4-tabwipe > span {
+  position: absolute;
+  inset: 27% 0;
+  display: grid;
+  place-items: center;
+  border-top: 0.75rem solid var(--p4-pink);
+  border-bottom: 0.75rem solid var(--p4-sky);
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+}
+.p4-tabwipe em {
+  font-family: var(--p4-word);
+  font-size: clamp(4rem, 12vw, 11rem);
+  font-weight: 700;
+  line-height: 1;
+  text-shadow:
+    -0.035em -0.025em 0 var(--p4-green),
+    0.035em 0.025em 0 var(--p4-pink);
+  transform: rotate(-5deg);
+  animation: p4-register 0.1s steps(3, end);
+}
+@keyframes p4-slot-change {
+  from,
+  42% {
+    clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 0 50%, 100% 50%, 100% 50%, 0 50%, 0 50%);
+    animation-timing-function: cubic-bezier(0.3, 0.5, 0.3, 1);
+  }
+  to {
+    clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 0 0, 100% 0, 100% 100%, 0 100%, 0 0);
+  }
+}
+
+/* ---- Stand by ---- */
+
+.p4-standby {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--p4-plum);
+}
+.p4-standby > .p4-bars {
+  position: absolute;
+  inset: 0 0 24%;
+  border-bottom: 1.25rem solid var(--p4-plum-2);
+  /* A page that is there at once never shows the card. */
+  animation: pt-fade-in 0.2s 0.12s backwards;
+}
+.p4-standby p {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 4;
+  display: grid;
+  align-items: center;
+  column-gap: 1.25rem;
+  grid-template-columns: auto auto;
+  padding: 1rem 2.25rem 1.125rem 1.25rem;
+  border: 5px solid var(--p4-plum);
+  border-radius: 999px;
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+  transform: translate(-50%, -50%) rotate(-4deg);
+  white-space: nowrap;
+  animation: pt-fade-in 0.16s 0.12s backwards;
+}
+.p4-standby .p4-flower {
+  width: 5rem;
+  grid-row: 1 / 3;
+  color: #fff;
+  animation: p4-turn 2.4s linear infinite;
+}
+.p4-standby em {
+  align-self: end;
+  font-family: var(--p4-word);
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 0.95;
+}
+.p4-standby p > span {
+  align-self: start;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+@keyframes p4-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .p4-ident-plate {
+    padding: 0.5rem 1.25rem 0.625rem;
+  }
+  .p4-standby .p4-flower {
+    width: 3.5rem;
+  }
+  .p4-standby em {
+    font-size: 2.25rem;
+  }
+}

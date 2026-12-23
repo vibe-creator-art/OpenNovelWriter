@@ -1,0 +1,285 @@
+/* ---------- Buttons ---------- */
+/* Told by data-variant with data-size: a button that opens a menu carries the menu's data-slot instead. */
+html[data-persona='p5'] [data-variant][data-size] {
+  font-family: var(--p5-label);
+  font-weight: 700;
+  transition: none;
+}
+html[data-persona='p5'] [data-variant][data-size]:focus-visible {
+  box-shadow: none;
+  outline: 3px solid var(--p5-red);
+  outline-offset: -3px;
+}
+/* A filled button is cut on the slant at its end, and turns red under the pointer. */
+html[data-persona='p5'] [data-size]:is([data-variant='default'], [data-variant='destructive']) {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  font-weight: 800;
+}
+html[data-persona='p5'] [data-size][data-variant='default']:hover {
+  background: var(--p5-red);
+  color: #fff;
+}
+html[data-persona='p5'] [data-size][data-variant='destructive'] {
+  background: var(--p5-red);
+  color: #fff;
+}
+html[data-persona='p5'] [data-size][data-variant='destructive']:hover {
+  background: var(--p5-red-deep);
+}
+html[data-persona='p5'] [data-size]:is([data-variant='default'], [data-variant='destructive']):focus-visible {
+  outline-color: var(--pt-bg);
+  outline-offset: -5px;
+}
+html[data-persona='p5'] [data-size][data-variant='outline'] {
+  border: 2px solid var(--p5-edge);
+  background: var(--pt-surface);
+  box-shadow: none;
+}
+html[data-persona='p5'] [data-size][data-variant='outline']:is(:hover, [data-state='open']) {
+  background: var(--p5-edge);
+  color: var(--pt-bg);
+}
+html[data-persona='p5'] [data-size][data-variant='ghost']:is(:hover, [data-state='open']) {
+  background: var(--pt-ink);
+  color: var(--pt-bg);
+}
+html[data-persona='p5'] [data-size][data-variant='secondary']:hover {
+  background: var(--pt-ink);
+  color: var(--pt-bg);
+}
+/* What is inside follows when the letters turn over. */
+html[data-persona='p5'] [data-size]:is([data-variant='outline'], [data-variant='ghost'], [data-variant='secondary']):is(:hover, [data-state='open']) {
+  --foreground: currentColor;
+  --muted-foreground: currentColor;
+}
+
+/* ---------- Fields ---------- */
+html[data-persona='p5'] :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger']) {
+  border: 2px solid var(--pt-line-2);
+  background: transparent;
+  box-shadow: none;
+  transition: none;
+}
+html[data-persona='p5'] :is([data-slot='input'], [data-slot='textarea']):not([class~='border-0']):focus-visible,
+html[data-persona='p5'] [data-slot='select-trigger']:is(:focus-visible, [data-state='open']) {
+  border-color: var(--pt-ink);
+  background: var(--pt-surface);
+  box-shadow: 4px 4px 0 var(--p5-red);
+}
+html[data-persona='p5'] :is([data-slot='input'], [data-slot='textarea'])[class~='border-0'] {
+  border: 0;
+}
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) [data-pt='search'] input:focus-visible {
+  --pt-ink-3: #6f6965;
+  background: #fff;
+  color: #0a0a0a;
+}
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) [data-pt='search']:focus-within > svg {
+  z-index: 1;
+  color: #0a0a0a;
+}
+html[data-persona='p5'] [data-slot='switch'] {
+  border: 2px solid var(--pt-ink);
+  border-radius: 0;
+  transform: skewX(-14deg);
+}
+html[data-persona='p5'] [data-slot='switch'] > * {
+  border-radius: 0;
+  background: var(--pt-ink);
+  box-shadow: none;
+}
+html[data-persona='p5'] [data-slot='switch'][aria-checked='false'] {
+  background: transparent;
+}
+html[data-persona='p5'] [data-slot='switch'][aria-checked='true'] {
+  border-color: var(--p5-red);
+  background: var(--p5-red);
+}
+html[data-persona='p5'] [data-slot='switch'][aria-checked='true'] > * {
+  background: #fff;
+}
+html[data-persona='p5'] :is([data-slot='checkbox'], input[type='checkbox'], input[type='radio'], input[type='range']) {
+  accent-color: var(--p5-red);
+}
+html[data-persona='p5'] [data-slot='scroll-area-thumb'] {
+  border-radius: 0;
+  background: var(--pt-ink);
+}
+/* The open row runs out to the edge, white under the white thumb: a black line keeps the two apart. */
+html[data-persona='p5'] :is([data-pt='left'], [data-pt='library-list']) [data-slot='scroll-area-thumb'] {
+  box-shadow: 0 0 0 2px #0a0a0a;
+}
+
+/* ---------- Menus ---------- */
+@keyframes p5-unfold {
+  from {
+    clip-path: polygon(0 0, 100% 0, 100% 0, 0 12%);
+  }
+  to {
+    clip-path: polygon(0 0, 110% 0, 110% 110%, 0 110%);
+  }
+}
+@keyframes p5-slam {
+  from {
+    opacity: 0;
+    transform: rotate(-2.4deg) scale(1.07);
+  }
+}
+
+html[data-persona='p5'] :is([data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content'], [data-slot='select-content'], [data-slot='popover-content']) {
+  border: 3px solid var(--p5-edge);
+  border-radius: 0;
+  background: var(--pt-surface);
+  box-shadow: 7px 7px 0 var(--p5-red);
+}
+html[data-persona='p5'] :is([data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content'], [data-slot='select-content'], [data-slot='popover-content'])[data-state='open'] {
+  animation: p5-unfold 0.13s var(--p5-slam);
+}
+html[data-persona='p5'] :is([data-slot='dropdown-menu-item'], [data-slot='dropdown-menu-checkbox-item'], [data-slot='dropdown-menu-radio-item'], [data-slot='dropdown-menu-sub-trigger'], [data-slot='select-item']) {
+  border-radius: 0;
+  font-weight: 600;
+}
+html[data-persona='p5'] :is([data-slot='dropdown-menu-item'], [data-slot='dropdown-menu-checkbox-item'], [data-slot='dropdown-menu-radio-item'], [data-slot='dropdown-menu-sub-trigger'], [data-slot='select-item']):is(:focus, [data-state='open']) {
+  --muted-foreground: var(--pt-bg);
+  --destructive: #ff5a64;
+  background: linear-gradient(100deg, var(--p5-red) 0 7px, var(--pt-ink) 7px);
+  color: var(--pt-bg);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+html[data-persona='p5'][data-persona-paper='dark'] :is([data-slot='dropdown-menu-item'], [data-slot='select-item']):focus {
+  --destructive: #b8000e;
+}
+html[data-persona='p5'] :is([data-slot='dropdown-menu-separator'], [data-slot='select-separator']) {
+  height: 2px;
+  background: var(--p5-edge);
+  clip-path: polygon(0 0, 100% 50%, 100% 100%, 0 100%);
+}
+html[data-persona='p5'] [data-slot='dropdown-menu-label'] {
+  font-weight: 800;
+}
+/* What floats without being one of those: the AI menu, the bar over a selection, an entry's preview, the lists over
+   the Agent's box, tips on a chart. */
+html[data-persona='p5'] :is(.bg-popover, .bg-popover\/95).border:not([data-slot]),
+html[data-persona='p5'] [data-term-floating-panel] > .bg-card {
+  border: 3px solid var(--p5-edge);
+  background: var(--pt-surface);
+  box-shadow: 7px 7px 0 var(--p5-red);
+  backdrop-filter: none;
+}
+html[data-persona='p5'] :is(.bg-popover, .bg-popover\/95).border.pointer-events-none {
+  border-width: 2px;
+  box-shadow: 4px 4px 0 var(--p5-red);
+}
+html[data-persona='p5'] [data-editor-command-menu] button:is(:hover, :focus-visible),
+html[data-persona='p5'] .bg-popover.border button.bg-accent:not([data-slot]) {
+  --muted-foreground: var(--pt-bg);
+  background: linear-gradient(100deg, var(--p5-red) 0 7px, var(--pt-ink) 7px);
+  color: var(--pt-bg);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+html[data-persona='p5'] [data-editor-command-menu] button svg {
+  color: var(--pt-ink);
+}
+html[data-persona='p5'] [data-editor-command-menu] button > div {
+  align-items: center;
+}
+/* The format menu's own choices: the chosen one is ink, as everywhere else. */
+html[data-persona='p5'] [data-slot='dropdown-menu-content'] :is(.grid-cols-3.rounded-xl, .grid-cols-2) > button {
+  border-color: var(--pt-line-2);
+  font-family: var(--p5-label);
+  font-weight: 700;
+  transition: none;
+}
+html[data-persona='p5'] [data-slot='dropdown-menu-content'] .grid-cols-3.rounded-xl {
+  padding: 0;
+  background: none;
+  box-shadow: inset 0 -3px 0 var(--p5-edge);
+}
+html[data-persona='p5'] [data-slot='dropdown-menu-content'] .grid-cols-3.rounded-xl > button {
+  color: var(--pt-ink);
+}
+html[data-persona='p5'] [data-slot='dropdown-menu-content'] .grid-cols-3.rounded-xl > button:hover {
+  background: var(--pt-hover);
+}
+html[data-persona='p5'] [data-slot='dropdown-menu-content'] .grid-cols-3.rounded-xl > button.shadow-sm {
+  background: var(--p5-edge);
+  box-shadow: none;
+  color: var(--pt-bg);
+  clip-path: polygon(6px 6%, calc(100% - 4px) 0, 100% 100%, 0 100%);
+}
+html[data-persona='p5'] [data-slot='dropdown-menu-content'] .grid-cols-2 > button.bg-accent {
+  border-color: var(--p5-edge);
+  background: var(--p5-edge);
+  color: var(--pt-bg);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+html[data-persona='p5'] [data-slot='dropdown-menu-content'] :is(.grid-cols-3.rounded-xl, .grid-cols-2) > button:focus-visible {
+  outline: 3px solid var(--p5-red);
+  outline-offset: -3px;
+}
+
+/* ---------- Dialogs ---------- */
+html[data-persona='p5'] [data-slot='dialog-overlay'] {
+  background: rgb(10 10 10 / 72%);
+}
+html[data-persona='p5'] [data-slot='dialog-content'] {
+  border: 4px solid var(--p5-edge);
+  border-radius: 0;
+  box-shadow: 14px 14px 0 var(--p5-red);
+}
+html[data-persona='p5'] [data-slot='dialog-content'][data-state='open'] {
+  animation: p5-slam 0.16s var(--p5-slam);
+}
+html[data-persona='p5'] [data-slot='dialog-title'] {
+  align-self: flex-start;
+  padding: 0.375rem 1.375rem 0.3125rem 0.875rem;
+  background: var(--pt-ink);
+  color: var(--pt-bg);
+  clip-path: polygon(0 5%, 99% 0, calc(100% - 9px) 100%, 6px 94%);
+  font-family: var(--p5-label);
+  font-size: 1.125rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1.5rem;
+}
+html[data-persona='p5'] [data-slot='dialog-header']:not(.text-left) > [data-slot='dialog-title'] {
+  max-width: calc(100% - 2rem);
+}
+html[data-persona='p5'] [data-slot='dialog-close'] {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 0;
+  background: var(--pt-ink);
+  box-shadow: none;
+  color: var(--pt-bg);
+  opacity: 1;
+}
+html[data-persona='p5'] [data-slot='dialog-close'] svg {
+  stroke-width: 4;
+}
+html[data-persona='p5'] [data-slot='dialog-close']:is(:hover, :focus-visible) {
+  background: var(--p5-red);
+  color: #fff;
+}
+/* On a phone a dialog fills the screen: what it holds stays together at the top. */
+@media (max-width: 47.99rem) {
+  html[data-persona='p5'] [data-slot='dialog-content'] {
+    align-content: start;
+    box-shadow: 6px 6px 0 var(--p5-red);
+  }
+  html[data-persona='p5'] [data-slot='dialog-header'] {
+    text-align: left;
+  }
+}
+html[data-persona='p5'] [data-slot='badge'] {
+  border-radius: 0;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-persona='p5'] :is([data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content'], [data-slot='select-content'], [data-slot='popover-content'], [data-slot='dialog-content'])[data-state='open'] {
+    animation: pt-fade-in 0.12s;
+  }
+}

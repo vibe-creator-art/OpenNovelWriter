@@ -18,11 +18,11 @@
 const fs = require('node:fs')
 const path = require('node:path')
 
-const { parseFrontmatterFields, splitFrontmatter } = require('../src/lib/server/skill-document.cjs')
+const { readFrontmatterField } = require('../src/lib/skill-frontmatter.cjs')
 const { readFolders, renameOwnerSkillFolders } = require('./skill-folder-names.cjs')
 
 const PRESET_ASSETS_DIR = path.join(__dirname, '..', 'src', 'skill-presets', 'assets')
-/** SKILL.md front matter, as splitFrontmatter in src/lib/server/skill-document.cjs finds it. */
+/** SKILL.md front matter, as splitFrontmatter in src/lib/skill-frontmatter.cjs finds it. */
 const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---\r?\n/
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -46,7 +46,7 @@ function listDirectories(root) {
 }
 
 function skillName(content) {
-    return (parseFrontmatterFields(splitFrontmatter(content).frontmatter).name ?? '').trim()
+    return (readFrontmatterField(content, 'name') ?? '').trim()
 }
 
 /** SKILL.md with its `name` line set to `name`, or null when it has no line that reads back as that name. */

@@ -1,4 +1,4 @@
-/** Builds and starts ONW with plugins, from .plugin-build. */
+/** Builds and starts ONW with plugins, from .plugin-build/source. */
 
 import fs from 'node:fs'
 import { createRequire } from 'node:module'

@@ -1,0 +1,93 @@
+/* A list to choose from, on the red scenes. --row is a line's height.
+   The box leans with its word, so what is hit is what is seen; it neither moves nor grows. */
+.p5-choice {
+  position: relative;
+  display: flex;
+  height: var(--row);
+  align-items: center;
+  outline: none;
+  transform: rotate(var(--lean));
+  transform-origin: 0 50%;
+}
+.p5-choice[data-selected] {
+  z-index: 1;
+}
+/* The others make room above and below; only the scraps move, the boxes stay. */
+.p5-choice-scrap {
+  position: relative;
+  z-index: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.125rem 1.125rem 0.125rem 0.625rem;
+  transform: translateY(calc(var(--side) * var(--row) * 0.26));
+  color: #fff;
+  font-size: calc(var(--row) * 0.6);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.p5-choice-scrap::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 8% 0 6%;
+  background: #0a0a0a;
+  clip-path: polygon(1% 12%, 100% 0, 96.5% 92%, 0 100%);
+}
+.p5-choice-scrap .p5-ransom-line {
+  flex-wrap: nowrap;
+}
+.p5-choice-label {
+  font-family: var(--p5-label);
+  font-size: 0.9375rem;
+  font-weight: 800;
+}
+.p5-choice[data-selected] .p5-choice-scrap {
+  color: #0a0a0a;
+  transform: translateX(1.75rem) scale(1.34);
+  transform-origin: 0 50%;
+  animation: p5-shout 0.13s var(--p5-slam);
+}
+.p5-choice[data-selected] .p5-choice-scrap::before {
+  content: none;
+}
+.p5-choice[data-selected] .p5-choice-label {
+  padding: 0.1875rem 0.5625rem 0.1875rem 0.5rem;
+  background: var(--p5-red);
+  color: #fff;
+  clip-path: polygon(6% 0, 100% 8%, 95% 100%, 0 92%);
+  font-size: 0.75rem;
+}
+/* 135 / 100 of the word's box: the part of the drawing between -100 and 100 is the box itself. */
+.p5-choice-shout {
+  position: absolute;
+  z-index: -1;
+  top: -17.5%;
+  left: -20.5%;
+  width: 141%;
+  height: 135%;
+}
+.p5-choice-shout.is-under {
+  z-index: -2;
+  transform: translate(0.625rem, 0.5rem);
+}
+
+@keyframes p5-shout {
+  from {
+    transform: translateX(0) scale(1.02);
+  }
+  55% {
+    transform: translateX(2.25rem) scale(1.46);
+  }
+}
+@keyframes p5-throw-left {
+  from {
+    transform: translateX(-60vw) rotate(calc(var(--lean) * 2.4));
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .p5-choice[data-selected] .p5-choice-scrap {
+    transform: translateX(0.75rem) scale(1.2);
+  }
+}

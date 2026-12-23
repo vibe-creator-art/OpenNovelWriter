@@ -1,0 +1,978 @@
+diff --git a/web/src/app/(front)/layout.tsx b/web/src/app/(front)/layout.tsx
+index b8903cb749a8ca9d6bd625cc20bd264bdc7af297..1f332e6a49faef6edf507ce12450488949c831c4 100644
+--- a/web/src/app/(front)/layout.tsx
++++ b/web/src/app/(front)/layout.tsx
+@@ -1,7 +1,8 @@
+ import type { ReactNode } from 'react'
+ import { HomeScene } from '@/components/home-scene'
++import { PersonaFrontScene } from '@/plugins/persona-themes/persona-front'
+ 
+ /** The homepage and the pages for signing in share one scene, which stays up while they change. */
+ export default function FrontLayout({ children }: { children: ReactNode }) {
+-    return <HomeScene>{children}</HomeScene>
++    return <PersonaFrontScene original={HomeScene}>{children}</PersonaFrontScene>
+ }
+diff --git a/web/src/app/(front)/page.tsx b/web/src/app/(front)/page.tsx
+index 6bcfc7009b4fe3fc3f0af5f6e2d3aa877e9fe584..ac0f37b011f7d0d4f45c43ed567d81173bb3e3af 100644
+--- a/web/src/app/(front)/page.tsx
++++ b/web/src/app/(front)/page.tsx
+@@ -8,6 +8,8 @@ import { ArrowRight, BookOpenText, Globe, Sparkles, WandSparkles } from 'lucide-
+ import { registrationEnabled } from '@/lib/registration'
+ import { useShelfPortalStore } from '@/lib/shelf-portal'
+ import { useAuthStore } from '@/lib/store'
++import { PersonaTitle } from '@/plugins/persona-themes/persona-front'
++import { usePersonaSkin } from '@/plugins/persona-themes/store'
+ 
+ /** The name's words, each with the place of its first letter in the whole name. */
+ const WORDMARK = ['Open', 'Novel', 'Writer'].map((word, index, words) => ({
+@@ -91,12 +93,15 @@ export default function HomePage() {
+     // Back from the bookshelf, the page waits under the cover that closes over it (HomeScene).
+     const held = useShelfPortalStore((state) => state.passage?.direction === 'out')
+     const taglines = TAGLINES.map((key) => t(`taglines.${key}`))
++    const personaSkin = usePersonaSkin()
+ 
+     // Someone signed in is one click from the bookshelf: have it loaded.
+     useEffect(() => {
+         if (token) router.prefetch('/bookshelf')
+     }, [token, router])
+ 
++    if (personaSkin) return <PersonaTitle skin={personaSkin} taglines={taglines} />
++
+     return (
+         <main className="onw-home-hero">
+             <p className="onw-home-eyebrow onw-home-rise" style={{ '--rise-delay': '150ms' } as CSSProperties}>
+diff --git a/web/src/app/bookshelf/page.tsx b/web/src/app/bookshelf/page.tsx
+index 8f6c36635820dd240093de7b20c592fd9c1ae956..caec6185604808f679970e93900de58d17ff0fa5 100644
+--- a/web/src/app/bookshelf/page.tsx
++++ b/web/src/app/bookshelf/page.tsx
+@@ -36,6 +36,9 @@ import {
+ import { Plus, LogOut, BookOpen, Settings, ChevronDown, Import, Loader2, MoreHorizontal } from 'lucide-react'
+ import { SettingsDialog } from '@/components/settings-dialog'
+ import { TavernImportDialog } from '@/components/tavern-import-dialog'
++import { PersonaLoading } from '@/plugins/persona-themes/persona-loading'
++import { PersonaShelf } from '@/plugins/persona-themes/persona-shelf'
++import { usePersonaSkin } from '@/plugins/persona-themes/store'
+ 
+ /**
+  * The shelf's books land one after another on the way in from the front pages, and take off one
+@@ -72,6 +75,7 @@ export default function BookshelfPage() {
+     const tAuth = useTranslations('auth')
+     const tCommon = useTranslations('common')
+     const locale = useLocale()
++    const personaSkin = usePersonaSkin()
+     const defaultNovelLanguage = locale?.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
+ 
+     useEffect(() => {
+@@ -398,6 +402,7 @@ export default function BookshelfPage() {
+     )
+ 
+     if (!isHydrated || !token) {
++        if (personaSkin) return <PersonaLoading skin={personaSkin} label={tCommon('loading')} />
+         return (
+             <div className="min-h-dvh flex items-center justify-center">
+                 <div className="text-lg">{tCommon('loading')}</div>
+@@ -405,6 +410,110 @@ export default function BookshelfPage() {
+         )
+     }
+ 
++    const importInputs = (
++        <>
++            <input
++                ref={importInputRef}
++                type="file"
++                multiple
++                className="hidden"
++                onChange={handleImportInputChange}
++                {...directoryPickerProps}
++            />
++
++            <input
++                ref={tavernImportInputRef}
++                type="file"
++                accept="image/png"
++                className="hidden"
++                onChange={handleTavernInputChange}
++            />
++        </>
++    )
++
++    const dialogs = (
++        <>
++            {/* Novel Form Dialog */}
++            <NovelFormDialog
++                open={formOpen}
++                onOpenChange={setFormOpen}
++                novel={editingNovel}
++                onSubmit={editingNovel ? handleEdit : handleCreate}
++            />
++
++            {/* Delete Confirmation Dialog */}
++            <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
++                <DialogContent>
++                    <DialogHeader>
++                        <DialogTitle>{t('deleteConfirm.title')}</DialogTitle>
++                        <DialogDescription>
++                            {t('deleteConfirm.description', { title: deletingNovel?.title ?? '' })}
++                        </DialogDescription>
++                    </DialogHeader>
++                    <DialogFooter>
++                        <Button variant="outline" onClick={() => setDeleteConfirmOpen(false)}>
++                            {tCommon('cancel')}
++                        </Button>
++                        <Button variant="destructive" onClick={handleDelete}>
++                            {tCommon('delete')}
++                        </Button>
++                    </DialogFooter>
++                </DialogContent>
++            </Dialog>
++
++            {/* Settings Dialog */}
++            <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
++
++            {/* Tavern card macro options */}
++            <TavernImportDialog
++                key={tavernCardSeq}
++                open={tavernDialogOpen}
++                cardName={tavernCard?.data.name?.trim() || ''}
++                hasCharMacro={Boolean(tavernCard?.hasCharMacro)}
++                hasUserMacro={Boolean(tavernCard?.hasUserMacro)}
++                onConfirm={handleTavernDialogConfirm}
++                onOpenChange={(open) => {
++                    if (!open) {
++                        setTavernDialogOpen(false)
++                        setTavernCard(null)
++                    }
++                }}
++            />
++        </>
++    )
++
++    if (personaSkin) {
++        return (
++            <>
++                <PersonaShelf
++                    skin={personaSkin}
++                    novels={novels}
++                    loading={loading}
++                    username={user?.username ?? ''}
++                    importing={importing}
++                    error={importError}
++                    onOpen={handleNovelOpen}
++                    onCreate={openCreateDialog}
++                    onEdit={(novel) => {
++                        setEditingNovel(novel)
++                        setFormOpen(true)
++                    }}
++                    onDelete={(novel) => {
++                        setDeletingNovel(novel)
++                        setDeleteConfirmOpen(true)
++                    }}
++                    onImportNovelCrafter={handleImportNovelCrafter}
++                    onImportTavernCard={handleImportTavernCard}
++                    onSettings={() => setSettingsOpen(true)}
++                    onHome={() => leaveShelf(false)}
++                    onLogout={handleLogout}
++                />
++                {importInputs}
++                {dialogs}
++            </>
++        )
++    }
++
+     return (
+         <div
+             className="onw-shelf min-h-dvh bg-background"
+@@ -476,22 +585,7 @@ export default function BookshelfPage() {
+                     <div className="hidden md:block">{renderPrimaryActions()}</div>
+                 </div>
+ 
+-                <input
+-                    ref={importInputRef}
+-                    type="file"
+-                    multiple
+-                    className="hidden"
+-                    onChange={handleImportInputChange}
+-                    {...directoryPickerProps}
+-                />
+-
+-                <input
+-                    ref={tavernImportInputRef}
+-                    type="file"
+-                    accept="image/png"
+-                    className="hidden"
+-                    onChange={handleTavernInputChange}
+-                />
++                {importInputs}
+ 
+                 {importError && (
+                     <div className="mb-6 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+@@ -541,34 +635,6 @@ export default function BookshelfPage() {
+                 )}
+             </main>
+ 
+-            {/* Novel Form Dialog */}
+-            <NovelFormDialog
+-                open={formOpen}
+-                onOpenChange={setFormOpen}
+-                novel={editingNovel}
+-                onSubmit={editingNovel ? handleEdit : handleCreate}
+-            />
+-
+-            {/* Delete Confirmation Dialog */}
+-            <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+-                <DialogContent>
+-                    <DialogHeader>
+-                        <DialogTitle>{t('deleteConfirm.title')}</DialogTitle>
+-                        <DialogDescription>
+-                            {t('deleteConfirm.description', { title: deletingNovel?.title ?? '' })}
+-                        </DialogDescription>
+-                    </DialogHeader>
+-                    <DialogFooter>
+-                        <Button variant="outline" onClick={() => setDeleteConfirmOpen(false)}>
+-                            {tCommon('cancel')}
+-                        </Button>
+-                        <Button variant="destructive" onClick={handleDelete}>
+-                            {tCommon('delete')}
+-                        </Button>
+-                    </DialogFooter>
+-                </DialogContent>
+-            </Dialog>
+-
+             <Button
+                 type="button"
+                 size="icon"
+@@ -579,24 +645,7 @@ export default function BookshelfPage() {
+                 <Plus className="h-6 w-6" />
+             </Button>
+ 
+-            {/* Settings Dialog */}
+-            <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+-
+-            {/* Tavern card macro options */}
+-            <TavernImportDialog
+-                key={tavernCardSeq}
+-                open={tavernDialogOpen}
+-                cardName={tavernCard?.data.name?.trim() || ''}
+-                hasCharMacro={Boolean(tavernCard?.hasCharMacro)}
+-                hasUserMacro={Boolean(tavernCard?.hasUserMacro)}
+-                onConfirm={handleTavernDialogConfirm}
+-                onOpenChange={(open) => {
+-                    if (!open) {
+-                        setTavernDialogOpen(false)
+-                        setTavernCard(null)
+-                    }
+-                }}
+-            />
++            {dialogs}
+         </div>
+     )
+ }
+diff --git a/web/src/app/editor/[novelId]/page.tsx b/web/src/app/editor/[novelId]/page.tsx
+index e7b492fef92e928baac33c235032c577ca77045f..5da57382645b1ac843450d761976be29057744b5 100644
+--- a/web/src/app/editor/[novelId]/page.tsx
++++ b/web/src/app/editor/[novelId]/page.tsx
+@@ -71,6 +71,11 @@ import {
+     Bot,
+     Orbit,
+ } from 'lucide-react'
++import { PersonaEditorHeader } from '@/plugins/persona-themes/persona-editor-header'
++import { PersonaLoading } from '@/plugins/persona-themes/persona-loading'
++import { PersonaTabWipe } from '@/plugins/persona-themes/persona-tab-wipe'
++import { personaPanelClass } from '@/plugins/persona-themes/persona-panels'
++import { usePersonaSkin } from '@/plugins/persona-themes/store'
+ 
+ // View filter enum
+ type ViewFilter = 'everything' | 'act' | 'chapter'
+@@ -152,6 +157,7 @@ export default function EditorPage({ params }: EditorPageProps) {
+     const { token, isHydrated } = useAuthStore()
+     const t = useTranslations('editor')
+     const tCommon = useTranslations('common')
++    const personaSkin = usePersonaSkin()
+     const infoPanelActiveTab = useInfoPanelStore((state) => state.activeTab)
+     const setInfoPanelActiveTab = useInfoPanelStore((state) => state.setActiveTab)
+     const escapeRegex = useCallback((value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), [])
+@@ -1228,7 +1234,9 @@ export default function EditorPage({ params }: EditorPageProps) {
+     const handleMouseMove = useCallback((e: MouseEvent) => {
+         if (!isResizing.current) return
+         e.preventDefault()
+-        const newWidth = Math.max(180, Math.min(400, e.clientX))
++        // A skin's header may stand left of the panel, so the width counts from the panel's own edge.
++        const panelLeft = document.querySelector('[data-pt="left"]')?.getBoundingClientRect().left ?? 0
++        const newWidth = Math.max(180, Math.min(400, e.clientX - panelLeft))
+         setSidebarWidth(newWidth)
+     }, [])
+ 
+@@ -1263,6 +1271,7 @@ export default function EditorPage({ params }: EditorPageProps) {
+     }
+ 
+     if (!editorReady) {
++        if (personaSkin) return <PersonaLoading skin={personaSkin} label={tCommon('loading')} />
+         return (
+             <div className="min-h-dvh flex items-center justify-center">
+                 <div className="text-lg">{tCommon('loading')}</div>
+@@ -1296,7 +1305,7 @@ export default function EditorPage({ params }: EditorPageProps) {
+                 }}
+             >
+                 <DropdownMenuTrigger asChild>
+-                    <Button variant="outline" size="sm" className="h-9 max-w-[8.5rem] gap-1 shrink-0 md:h-8 md:max-w-none">
++                    <Button data-pt="view-filter" variant="outline" size="sm" className="h-9 max-w-[8.5rem] gap-1 shrink-0 md:h-8 md:max-w-none">
+                         <span className="truncate">{viewFilterLabel}</span>
+                         <ChevronDown className="h-4 w-4 shrink-0" />
+                     </Button>
+@@ -1465,7 +1474,12 @@ export default function EditorPage({ params }: EditorPageProps) {
+     ) : null
+ 
+     return (
+-        <div className="h-dvh flex flex-col bg-background">
++        <div
++            className="h-dvh flex flex-col bg-background"
++            data-pt="editor"
++            data-pt-tab={activeTab}
++            data-pt-page={focusMode ? 'focus' : isStandaloneTab ? 'standalone' : 'write'}
++        >
+             {!focusMode && (
+                 <EditorMobileHeader
+                     onBack={handleBackToBookshelf}
+@@ -1481,8 +1495,26 @@ export default function EditorPage({ params }: EditorPageProps) {
+                     writeTools={renderWriteChromeTools()}
+                 />
+             )}
++            {!focusMode && personaSkin && (
++                <PersonaEditorHeader
++                    skin={personaSkin}
++                    novel={novel}
++                    chapters={chapters}
++                    totalWords={totalWordCount}
++                    tabs={navTabs}
++                    activeTab={activeTab}
++                    onTabChange={(id) => handleActiveTabChange(id as NavTab)}
++                    tools={renderWriteChromeTools()}
++                    onBack={handleBackToBookshelf}
++                    onSettings={() => {
++                        setSettingsInitialTab('metadata')
++                        setSettingsOpen(true)
++                    }}
++                    onFocusMode={isStandaloneTab ? null : () => void toggleFullscreen()}
++                />
++            )}
+             {/* Header - hidden in focus mode */}
+-            {!focusMode && (
++            {!focusMode && !personaSkin && (
+                 <header className="hidden md:flex h-14 border-b bg-card items-center px-4 gap-2 shrink-0">
+                     {/* Back button and novel info */}
+                     <Button variant="ghost" size="icon" onClick={handleBackToBookshelf}>
+@@ -1558,12 +1590,14 @@ export default function EditorPage({ params }: EditorPageProps) {
+                 </header>
+             )}
+ 
+-	            <div className="flex-1 flex overflow-hidden relative">
++	            <div className="flex-1 flex overflow-hidden relative" data-pt="body">
+ 	                {/* Sidebar - hidden in focus mode. Phone: full-screen when left pane is selected. */}
+ 	                {!focusMode && (
+ 	                <div
++	                    data-pt="left"
+ 	                    className={cn(
+ 	                        'max-md:z-20 max-md:min-h-0',
++	                        personaPanelClass(personaSkin),
+ 	                        mobilePane === 'left' ? 'max-md:absolute max-md:inset-0 max-md:flex max-md:w-full' : 'max-md:hidden',
+ 	                        sidebarOpen && !isStandaloneTab ? 'md:flex' : 'md:hidden',
+ 	                    )}
+@@ -1644,7 +1678,8 @@ export default function EditorPage({ params }: EditorPageProps) {
+ 	                )}
+ 
+ 		                {/* Main Editor - Scrollable chapters view */}
+-                <div className={cn('flex-1 min-w-0 relative overflow-hidden flex flex-col', mobilePane !== 'middle' && 'max-md:hidden')}>
++                <div data-pt="center" className={cn('flex-1 min-w-0 relative overflow-hidden flex flex-col', mobilePane !== 'middle' && 'max-md:hidden')}>
++                    <PersonaTabWipe tab={activeTab} />
+                     {/* A row of its own above the scroll area, so it never covers the caret or a chapter scrolled to the top. */}
+                     {activeTab === 'write' && !focusMode && chapters.length > 0 && (
+                         <WriteContextBar
+@@ -1670,6 +1705,7 @@ export default function EditorPage({ params }: EditorPageProps) {
+                     <div className="relative flex-1 min-h-0 overflow-hidden">
+ 		                    <main
+ 		                        ref={editorScrollRef}
++		                        data-pt="paper"
+ 		                        className="absolute inset-0 overflow-auto bg-background onw-editor-scrollbar"
+ 		                    >
+ 		                        <div ref={editorScrollContentRef} className={cn('min-h-full', isLibraryTab && 'h-full', activeTab === 'storyState' && 'max-md:h-full')}>
+@@ -1802,8 +1838,10 @@ export default function EditorPage({ params }: EditorPageProps) {
+                 {/* Right Sidebar */}
+                 {!focusMode && (
+                 <div
++                    data-pt="right"
+                     className={cn(
+                         'max-md:z-20 max-md:min-h-0',
++                        personaPanelClass(personaSkin),
+                         mobilePane === 'right' ? 'max-md:absolute max-md:inset-0 max-md:flex max-md:w-full' : 'max-md:hidden',
+                         rightSidebarOpen && !isStandaloneTab ? 'md:flex' : 'md:hidden',
+                     )}
+diff --git a/web/src/app/layout.tsx b/web/src/app/layout.tsx
+index 7ef7d15a4b44b84873c060e1bef27f42ca5916b4..d0b56bc9cb4f144f2d7351e585c9e2d9cb2360f6 100644
+--- a/web/src/app/layout.tsx
++++ b/web/src/app/layout.tsx
+@@ -8,6 +8,9 @@ import { ShelfPortalLayer } from "@/components/shelf-portal-layer";
+ import { IPhoneViewport } from "@/components/iphone-viewport";
+ import { APP_COLOR_THEME_STORAGE_KEY } from "@/lib/app-theme";
+ import { FRONT_LOADING_ATTRIBUTE, FRONT_PATHS } from "@/lib/front-pages";
++import "@/plugins/persona-themes/styles";
++import { personaBootScript } from "@/plugins/persona-themes/apply";
++import { PersonaRoot } from "@/plugins/persona-themes/persona-root";
+ 
+ export const metadata: Metadata = {
+   title: "OpenNovelWriter - AI 驱动小说创作平台",
+@@ -45,6 +48,7 @@ export default function RootLayout({
+     <html lang="zh-CN" suppressHydrationWarning>
+       <head>
+         <script dangerouslySetInnerHTML={{ __html: appBootstrapScript }} />
++        <script dangerouslySetInnerHTML={{ __html: personaBootScript }} />
+       </head>
+       <body
+         className="font-sans antialiased"
+@@ -56,6 +60,7 @@ export default function RootLayout({
+           <AiRunUi />
+           <NovelBookLayer />
+           <ShelfPortalLayer />
++          <PersonaRoot />
+         </I18nProvider>
+       </body>
+     </html>
+diff --git a/web/src/components/editor/chapter-editor.tsx b/web/src/components/editor/chapter-editor.tsx
+index 4d3c3cd96707a444b9102796f90937196593cf65..9bd9d48601b8bccd8c8264287b3eae8b5d12ce55 100644
+--- a/web/src/components/editor/chapter-editor.tsx
++++ b/web/src/components/editor/chapter-editor.tsx
+@@ -589,7 +589,7 @@ export const ChapterEditor = memo(function ChapterEditor({
+         <>
+             {/* The rest of the chapter's head, under its title: a short rule, its size, its actions and labels, its summary */}
+             <div className="mb-6">
+-                <div className="ml-2 mt-3 h-[1.5px] w-7 bg-foreground" aria-hidden="true" />
++                <div data-pt="head-rule" className="ml-2 mt-3 h-[1.5px] w-7 bg-foreground" aria-hidden="true" />
+                 <div className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 pl-2 text-xs text-muted-foreground">
+                     <span className="tabular-nums">
+                         {chapter.wordCount.toLocaleString()} {chapter.wordCount === 1 ? tCommon('word') : tCommon('words')}
+diff --git a/web/src/components/editor/chapter-scrollbar-marks.tsx b/web/src/components/editor/chapter-scrollbar-marks.tsx
+index 4cab5d99c461222a64b82ee560a9afb913824260..f4eafcf97ba1c8d409283203414aca2f387a1ef4 100644
+--- a/web/src/components/editor/chapter-scrollbar-marks.tsx
++++ b/web/src/components/editor/chapter-scrollbar-marks.tsx
+@@ -83,6 +83,7 @@ export function ChapterScrollbarMarks({
+ 
+     return (
+         <div
++            data-pt="marks"
+             className="pointer-events-none absolute top-0 bottom-0 z-10"
+             style={{
+                 right: 'var(--onw-scrollbar-size, 6px)',
+diff --git a/web/src/components/editor/editor-mobile-header.tsx b/web/src/components/editor/editor-mobile-header.tsx
+index 4e4b4198480b88c166dccbbd79a8fe45b0c88bd3..84af322de208af7fbaf5032bd0f52c59befe46aa 100644
+--- a/web/src/components/editor/editor-mobile-header.tsx
++++ b/web/src/components/editor/editor-mobile-header.tsx
+@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
+ import { ChevronLeft, PanelLeft, PanelRight, Settings, Square } from 'lucide-react'
+ import { Button } from '@/components/ui/button'
+ import { cn } from '@/lib/utils'
++import { PersonaMenuButton } from '@/plugins/persona-themes/persona-editor-header'
+ 
+ export type MobileEditorPane = 'left' | 'middle' | 'right'
+ 
+@@ -47,7 +48,7 @@ export function EditorMobileHeader({
+     ]
+ 
+     return (
+-        <header className="shrink-0 border-b bg-card md:hidden">
++        <header data-pt="mobile-header" className="shrink-0 border-b bg-card md:hidden">
+             <div className="flex items-center gap-1 px-2 h-12 pt-[max(0.25rem,env(safe-area-inset-top,0px))]">
+                 <Button variant="ghost" size="icon" className="h-11 w-11" onClick={onBack} aria-label={t('back')}>
+                     <ChevronLeft className="h-5 w-5" />
+@@ -55,6 +56,7 @@ export function EditorMobileHeader({
+                 <Button variant="ghost" size="icon" className="h-11 w-11" onClick={onSettings} aria-label={t('settings')}>
+                     <Settings className="h-4 w-4" />
+                 </Button>
++                <PersonaMenuButton />
+                 <div className="ml-auto flex rounded-md border p-0.5">
+                     {panes.map((item) => (
+                         <Button
+diff --git a/web/src/components/editor/left-panel-menu.tsx b/web/src/components/editor/left-panel-menu.tsx
+index 355631c0b2d131628f421228e25839061e8fb0ef..c2977b83b07819e6b3f7c5024f3ad820937acaa2 100644
+--- a/web/src/components/editor/left-panel-menu.tsx
++++ b/web/src/components/editor/left-panel-menu.tsx
+@@ -135,7 +135,7 @@ export function LeftPanelMenu({
+                 className="border-r bg-card shrink-0 flex flex-col overflow-hidden max-md:!w-full"
+                 style={{ width: sidebarWidth }}
+             >
+-                <div className="border-b">
++                <div className="border-b" data-pt="panel-tabs">
+                     <div className="grid grid-cols-4">
+                         {[
+                             {
+@@ -164,6 +164,7 @@ export function LeftPanelMenu({
+                                 variant="ghost"
+                                 size="sm"
+                                 className={`w-full rounded-none text-xs gap-1 px-1 ${sidebarTab === tab.id ? 'border-b-2 border-primary' : ''}`}
++                                data-active={sidebarTab === tab.id || undefined}
+                                 onClick={() => onSidebarTabChange(tab.id)}
+                                 title={tab.label}
+                             >
+@@ -176,6 +177,7 @@ export function LeftPanelMenu({
+                             variant="ghost"
+                             size="sm"
+                             className={`w-full rounded-none text-xs gap-0.5 px-0.5 ${sidebarTab === 'agent' ? 'border-b-2 border-primary' : ''}`}
++                            data-active={sidebarTab === 'agent' || undefined}
+                             onClick={() => onSidebarTabChange('agent')}
+                             title={t('sidebar.agent')}
+                         >
+@@ -306,6 +308,7 @@ export function LeftPanelMenu({
+             </aside>
+ 
+             <div
++                data-pt="resizer"
+                 className="w-1 hover:bg-primary/20 cursor-col-resize shrink-0 transition-colors max-md:hidden"
+                 onMouseDown={onStartResize}
+             />
+diff --git a/web/src/components/editor/library/library-frame.tsx b/web/src/components/editor/library/library-frame.tsx
+index 559179071b679bd0d39afd6e0df99524dbb278fc..2d23307ffac913298d4f1385718ce108eed94d0b 100644
+--- a/web/src/components/editor/library/library-frame.tsx
++++ b/web/src/components/editor/library/library-frame.tsx
+@@ -91,7 +91,7 @@ export function LibrarySidebar({ toolbar, error, footer, children }: {
+     children: ReactNode
+ }) {
+     return (
+-        <section className="flex w-[320px] min-w-0 shrink-0 flex-col border-r bg-card">
++        <section data-pt="library-list" className="flex w-[320px] min-w-0 shrink-0 flex-col border-r bg-card">
+             <PanelToolbar error={error}>{toolbar}</PanelToolbar>
+             <PanelScroll className="space-y-2">{children}</PanelScroll>
+             {footer && (
+@@ -683,7 +683,7 @@ const SKELETON = 'animate-pulse rounded-md bg-muted/60 motion-reduce:animate-non
+ export function LibrarySkeleton({ label, width }: { label: string; width: LibraryWidth }) {
+     return (
+         <LibraryLayout>
+-            <section role="status" className="flex w-[320px] shrink-0 flex-col border-r bg-card">
++            <section role="status" data-pt="library-list" className="flex w-[320px] shrink-0 flex-col border-r bg-card">
+                 <span className="sr-only">{label}</span>
+                 <div aria-hidden className="border-b p-2">
+                     <div className={cn(SKELETON, 'h-8')} />
+diff --git a/web/src/components/editor/middle-panel-write.tsx b/web/src/components/editor/middle-panel-write.tsx
+index 9eb1f5ef83f99911dc457da9e9c30688e709df3b..9fd7b33283aa9e3048d0bde2a70a168ebe5b7d11 100644
+--- a/web/src/components/editor/middle-panel-write.tsx
++++ b/web/src/components/editor/middle-panel-write.tsx
+@@ -401,9 +401,9 @@ export function MiddlePanelWrite({
+         return (
+         <Fragment key={chapter.id}>
+         <div id={`chapter-${chapter.id}`} className={insertAfter ? undefined : 'mb-16'}>
+-            <div className="pl-2">
++            <div className="pl-2" data-pt="chapter-head" data-pt-number={String(getGlobalChapterIndex(chapter.id)).padStart(2, '0')}>
+                 {/* Chapter number */}
+-                <div className={`text-xs uppercase tracking-[0.3em] text-vermilion ${titleIsNumber ? 'invisible' : ''}`}>
++                <div data-pt="head-number" className={`text-xs uppercase tracking-[0.3em] text-vermilion ${titleIsNumber ? 'invisible' : ''}`}>
+                     {t('chapter.defaultTitle', { number: getGlobalChapterIndex(chapter.id) })}
+                 </div>
+                 {/* Chapter title */}
+@@ -483,9 +483,9 @@ export function MiddlePanelWrite({
+             && !(editingActNumber === actNum && editingActTitle.trim() !== '')
+ 
+         return (
+-        <div id={`act-${actNum}`} className="mb-12 flex flex-col items-center border-b px-2 pt-6 pb-10">
++        <div id={`act-${actNum}`} data-pt="act-head" data-pt-number={String(getActDisplayIndex(actNum)).padStart(2, '0')} className="mb-12 flex flex-col items-center border-b px-2 pt-6 pb-10">
+             {/* Act number; hidden when the title says the same. The left padding makes up for the tracking after the last letter. */}
+-            <div className={`pl-[0.3em] text-xs uppercase tracking-[0.3em] text-vermilion ${actTitleIsNumber ? 'invisible' : ''}`}>
++            <div data-pt="head-number" className={`pl-[0.3em] text-xs uppercase tracking-[0.3em] text-vermilion ${actTitleIsNumber ? 'invisible' : ''}`}>
+                 {t('act.defaultTitle', { number: getActDisplayIndex(actNum) })}
+             </div>
+             {/* Act title */}
+@@ -521,7 +521,7 @@ export function MiddlePanelWrite({
+                         : 'hover:bg-muted/30'}
+                     placeholder:text-muted-foreground`}
+             />
+-            <div className="mt-3 h-[1.5px] w-7 bg-foreground" aria-hidden="true" />
++            <div data-pt="head-rule" className="mt-3 h-[1.5px] w-7 bg-foreground" aria-hidden="true" />
+             {/* Act stats */}
+             <div className="mt-3 text-xs text-muted-foreground tabular-nums">
+                 {actChapters.length.toLocaleString()} {actChapters.length === 1 ? t('view.chapter') : t('view.chapters')}
+diff --git a/web/src/components/editor/panel-list.tsx b/web/src/components/editor/panel-list.tsx
+index d9af06862e2adf4e8785760b4e4ec61f012cbf45..382fb04a40ecb87aabd2047fea0cf06fbab48808 100644
+--- a/web/src/components/editor/panel-list.tsx
++++ b/web/src/components/editor/panel-list.tsx
+@@ -22,7 +22,7 @@ export function PanelToolbar({
+     error?: string | null
+ }) {
+     return (
+-        <div className="border-b p-2">
++        <div className="border-b p-2" data-pt="toolbar">
+             <div className="flex items-center gap-1">{children}</div>
+             {error && <div className="mt-2 text-xs text-destructive">{error}</div>}
+         </div>
+@@ -41,7 +41,7 @@ export function PanelSearch({
+     className?: string
+ }) {
+     return (
+-        <div className="relative min-w-0 flex-1">
++        <div className="relative min-w-0 flex-1" data-pt="search">
+             <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+             <Input
+                 placeholder={placeholder}
+@@ -105,8 +105,8 @@ export function PanelSectionHeader({
+     const folds = expanded !== undefined && Boolean(onToggle)
+     const Chevron = expanded ? ChevronDown : ChevronRight
+     const shell = cn(
+-        'flex h-7 w-full items-center gap-1 rounded-md px-2 text-left text-xs font-medium text-muted-foreground transition-colors',
+-        selected && cn(SELECTED, 'text-foreground'),
++        'pt-section flex h-7 w-full items-center gap-1 rounded-md px-2 text-left text-xs font-medium text-muted-foreground transition-colors',
++        selected && cn(SELECTED, 'pt-selected text-foreground'),
+         highlighted && 'ring-2 ring-ring',
+         dimmed && 'opacity-60',
+         className
+@@ -251,7 +251,7 @@ export function PanelRow({
+             title={tooltip}
+             data-selected={selected ? 'true' : undefined}
+             className={cn(
+-                'group/row flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50',
++                'pt-row group/row flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50',
+                 selected ? cn(SELECTED, '[&>[data-row-number]]:text-foreground') : PANEL_HOVER,
+                 highlighted && 'ring-2 ring-ring',
+                 className
+@@ -372,7 +372,7 @@ export function PanelEmpty({
+     action?: ReactNode
+ }) {
+     return (
+-        <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
++        <div data-pt="empty" className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+             {icon && (
+                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-foreground/[0.05] text-muted-foreground [&_svg]:h-5 [&_svg]:w-5">
+                     {icon}
+diff --git a/web/src/components/editor/review/review-ui.tsx b/web/src/components/editor/review/review-ui.tsx
+index 34c607adc8d2fdd8fbe706944c62767e1c7ff4c5..56e565cab973645d9c026719aa08d254cfd1f439 100644
+--- a/web/src/components/editor/review/review-ui.tsx
++++ b/web/src/components/editor/review/review-ui.tsx
+@@ -76,7 +76,7 @@ export function ReviewSection({ title, actions, children }: { title: string; act
+     return (
+         <section className="space-y-3">
+             <div className="flex items-center gap-3 px-1">
+-                <h2 className="flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground/85">
++                <h2 data-pt="review-title" className="flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground/85">
+                     <span className="h-3.5 w-1 rounded-full bg-orange-400" aria-hidden="true" />
+                     {title}
+                 </h2>
+@@ -108,8 +108,8 @@ export function ReviewCard({
+     children: ReactNode
+ }) {
+     return (
+-        <div className={cn('flex min-w-0 flex-col rounded-2xl border bg-card shadow-sm', className)}>
+-            <div className="flex min-h-[56px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 pt-4">
++        <div data-pt="review-card" className={cn('flex min-w-0 flex-col rounded-2xl border bg-card shadow-sm', className)}>
++            <div data-pt="review-card-head" className="flex min-h-[56px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 pt-4">
+                 <div className="flex min-w-0 items-center gap-2.5">
+                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-orange-500/10 text-orange-600 dark:text-orange-400 [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">
+                         {icon}
+diff --git a/web/src/components/editor/review/stat-strip.tsx b/web/src/components/editor/review/stat-strip.tsx
+index 678e73dcdddc688c99addde9cc6c4499d8d38312..ca8c56d7950180a8fcd2a7572f264d2f11a803b1 100644
+--- a/web/src/components/editor/review/stat-strip.tsx
++++ b/web/src/components/editor/review/stat-strip.tsx
+@@ -117,7 +117,7 @@ export function StatTile({
+ }) {
+     const shown = useCountUp(value)
+     return (
+-        <div className={cn(
++        <div data-pt="stat-tile" className={cn(
+             'relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card px-4 py-3.5 shadow-sm',
+             hero && 'border-orange-200/80 bg-gradient-to-br from-card via-card to-orange-50 dark:border-orange-900/50 dark:to-orange-950/30'
+         )}>
+diff --git a/web/src/components/editor/right-panel-agent.tsx b/web/src/components/editor/right-panel-agent.tsx
+index 172c0557743a55237b3d27462762fba0b51f5993..912485ea01d626a2de9bac1fc44efba237a677a0 100644
+--- a/web/src/components/editor/right-panel-agent.tsx
++++ b/web/src/components/editor/right-panel-agent.tsx
+@@ -1836,7 +1836,7 @@ function TimelineErrorRow({ message }: { message: AgentSessionMessage }) {
+ }
+ 
+ /** The author's bubble: their own messages, and what they add while a turn runs. */
+-const AUTHOR_BUBBLE = 'max-w-full overflow-hidden rounded-2xl bg-ss-accent-soft px-3.5 py-2.5 text-sm leading-6 text-foreground break-words [overflow-wrap:anywhere]'
++const AUTHOR_BUBBLE = 'pt-bubble max-w-full overflow-hidden rounded-2xl bg-ss-accent-soft px-3.5 py-2.5 text-sm leading-6 text-foreground break-words [overflow-wrap:anywhere]'
+ 
+ /**
+  * One message. The author's sits in a bubble on the right; Agent's is plain text across the
+@@ -1938,7 +1938,7 @@ function MessageBubble({ message, streaming = false, aside = false }: { message:
+     }
+ 
+     return (
+-        <div className="group min-w-0">
++        <div className="group min-w-0" data-pt="reply">
+             <div className={cn('min-w-0 text-sm leading-6 break-words [overflow-wrap:anywhere]', aside ? 'text-foreground/80' : 'text-foreground')}>
+                 <ImageThumbnails urls={message.attachments} className={cn(message.content.trim() && 'mb-1.5')} />
+                 <SelectableAssistantMessage message={message} streaming={streaming} />
+@@ -4368,8 +4368,8 @@ export function RightPanelAgent({ novelId, onNavigateToWrite }: RightPanelAgentP
+         <ImageViewerExtraActionsProvider render={(src) => <TermGalleryImportButton novelId={novelId} src={src} />}>
+         <AgentImageEditContext.Provider value={openImageEditor}>
+         <AgentImageCatalogContext.Provider value={registerGeneratedImages}>
+-        <div ref={panelRef} className="flex h-full min-h-0 flex-col bg-background">
+-            <div className="flex h-11 shrink-0 items-center gap-2 border-b px-3">
++        <div ref={panelRef} data-pt="agent" className="flex h-full min-h-0 flex-col bg-background">
++            <div data-pt="agent-head" className="flex h-11 shrink-0 items-center gap-2 border-b px-3">
+                 <div className="flex min-w-0 flex-1 items-center gap-2">
+                     {activeEditingImage ? <ImageIcon className="h-4 w-4 shrink-0 text-primary" /> : <Bot className="h-4 w-4 shrink-0 text-primary" />}
+                     {selectedSession && titleDraft?.sessionId === selectedSession.id ? (
+@@ -4480,6 +4480,7 @@ export function RightPanelAgent({ novelId, onNavigateToWrite }: RightPanelAgentP
+             />}
+             <div
+                 ref={attachTimelineRoot}
++                data-pt="timeline"
+                 className={cn('min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain', activeEditingImage && 'invisible pointer-events-none')}
+                 inert={activeEditingImage ? true : undefined}
+                 aria-hidden={activeEditingImage ? true : undefined}
+@@ -4497,7 +4498,7 @@ export function RightPanelAgent({ novelId, onNavigateToWrite }: RightPanelAgentP
+                             </> : <><Loader2 className="h-5 w-5 animate-spin" /><span>{tCommon('loading')}</span></>}
+                         </div>
+                     ) : !selectedSession || timelineMessages.length === 0 ? (
+-                        <div className="flex flex-1 flex-col items-center justify-center gap-5 px-2 text-center">
++                        <div data-pt="agent-empty" className="flex flex-1 flex-col items-center justify-center gap-5 px-2 text-center">
+                             <div className="agent-halo relative flex h-14 w-14 items-center justify-center rounded-full border border-ss-accent-border bg-ss-accent-soft text-ss-accent-text">
+                                 <Sparkles className="h-6 w-6" />
+                             </div>
+@@ -4683,6 +4684,7 @@ export function RightPanelAgent({ novelId, onNavigateToWrite }: RightPanelAgentP
+                         </div>
+                     )}
+                     <div
++                        data-pt="composer"
+                         className={cn(
+                             'relative rounded-2xl border bg-background px-3 py-3 shadow-sm transition-[border-color,box-shadow] has-[textarea:focus]:border-ss-accent-border has-[textarea:focus]:ring-2 has-[textarea:focus]:ring-ss-accent/15',
+                             composerDragActive && 'border-ss-accent'
+diff --git a/web/src/components/editor/right-panel.tsx b/web/src/components/editor/right-panel.tsx
+index 715988edcc0797bfe3216d168995bb0a6b465997..07e1d91be695d273bfba09799dcff34dada6d5fa 100644
+--- a/web/src/components/editor/right-panel.tsx
++++ b/web/src/components/editor/right-panel.tsx
+@@ -90,6 +90,7 @@ export function RightPanel({
+         <>
+             {/* Right resize handle */}
+             <div
++                data-pt="resizer"
+                 className="w-1 hover:bg-primary/20 cursor-col-resize shrink-0 transition-colors max-md:hidden"
+                 onMouseDown={handleStartResize}
+             />
+@@ -99,7 +100,7 @@ export function RightPanel({
+ 	                className="min-h-0 overflow-hidden bg-background/80 border-l flex flex-col shrink-0 max-md:!w-full"
+ 	                style={{ width: expanded ? 520 + 256 : width }}
+ 	            >
+-	                <div className="border-b">
++	                <div className="border-b" data-pt="panel-tabs">
+ 	                    <div className="grid grid-cols-[repeat(3,minmax(0,1fr))_2rem]">
+ 	                        <Button
+ 	                            variant="ghost"
+@@ -108,6 +109,7 @@ export function RightPanel({
+ 	                                'w-full rounded-none text-xs gap-1 px-1 border-b-2',
+ 	                                activeTab === 'agent' ? 'border-primary' : 'border-transparent'
+ 	                            )}
++	                            data-active={activeTab === 'agent' || undefined}
+ 	                            onClick={() => setActiveTab('agent')}
+ 	                            title={t('infoPanel.tabs.agent')}
+ 	                        >
+@@ -122,6 +124,7 @@ export function RightPanel({
+ 	                                'w-full rounded-none text-xs gap-1 px-1 border-b-2',
+ 	                                activeTab === 'materials' ? 'border-primary' : 'border-transparent'
+ 	                            )}
++	                            data-active={activeTab === 'materials' || undefined}
+ 	                            onClick={() => setActiveTab('materials')}
+ 	                            title={t('infoPanel.tabs.materials')}
+ 	                        >
+@@ -136,6 +139,7 @@ export function RightPanel({
+ 	                                'h-8 w-full rounded-none text-xs gap-1 px-1 border-b-2',
+ 	                                activeTab === 'storyState' ? 'border-primary' : 'border-transparent'
+ 	                            )}
++	                            data-active={activeTab === 'storyState' || undefined}
+ 	                            onClick={() => setActiveTab('storyState')}
+ 	                            title={t('infoPanel.tabs.storyState')}
+ 	                        >
+diff --git a/web/src/components/editor/story-state-graph.tsx b/web/src/components/editor/story-state-graph.tsx
+index 4269c544e3ba89c6110c9e719b5ce71ebf2037f8..a6d863bb38c8c45cc46e2e28126d4aff2416c3c9 100644
+--- a/web/src/components/editor/story-state-graph.tsx
++++ b/web/src/components/editor/story-state-graph.tsx
+@@ -50,6 +50,7 @@ import {
+     type StoryStateIndex,
+ } from '@/components/editor/story-state-visualization-utils'
+ import { useAppThemeStore } from '@/lib/app-theme-store'
++import { usePersonaColorMode } from '@/plugins/persona-themes/store'
+ import { UNCATEGORIZED_STORY_FACT, isStoryEvent, type StoryStateEntity } from '@/lib/story-state-model'
+ import { cn } from '@/lib/utils'
+ import { useIsMobile } from '@/hooks/use-is-mobile'
+@@ -577,7 +578,7 @@ function GraphCanvas({
+     overlay,
+     notice,
+ }: StoryStateGraphProps) {
+-    const colorTheme = useAppThemeStore((state) => state.colorTheme)
++    const colorMode = usePersonaColorMode(useAppThemeStore((state) => state.colorTheme))
+     const [hover, setHover] = useState<Hover>(null)
+     const overlayRef = useRef<HTMLDivElement>(null)
+     const isMobile = useIsMobile()
+@@ -732,7 +733,7 @@ function GraphCanvas({
+             onEdgeMouseLeave={() => pointAt?.(null)}
+             minZoom={0.12}
+             maxZoom={1.8}
+-            colorMode={colorTheme === 'dark' ? 'dark' : 'light'}
++            colorMode={colorMode}
+             proOptions={{ hideAttribution: true }}
+         >
+             <GraphCamera fitKey={cameraKey} bounds={bounds} pick={pick} overlayRef={overlayRef} />
+diff --git a/web/src/components/editor/write-context-bar.tsx b/web/src/components/editor/write-context-bar.tsx
+index 12fdf56746bc788fff9599d01a896e5a2fa988d9..feb9f3343428d869e28287711adfceae1371c623 100644
+--- a/web/src/components/editor/write-context-bar.tsx
++++ b/web/src/components/editor/write-context-bar.tsx
+@@ -285,6 +285,8 @@ export function WriteContextBar({
+     return (
+         <nav
+             aria-label={t('contextBar.label')}
++            data-pt="context-bar"
++            data-pt-chapter={chapterText}
+             className={cn('relative h-8 shrink-0 bg-background text-xs text-muted-foreground', className)}
+         >
+             <div className="flex h-full items-center gap-3 pl-7 pr-4">
+@@ -367,7 +369,7 @@ export function WriteContextBar({
+                     </span>
+                 )}
+             </div>
+-            <div className="absolute inset-x-0 bottom-0 h-0.5 bg-border" aria-hidden="true">
++            <div data-pt="progress" className="absolute inset-x-0 bottom-0 h-0.5 bg-border" aria-hidden="true">
+                 <div ref={setFillElement} className="h-full origin-left bg-vermilion" />
+             </div>
+         </nav>
+diff --git a/web/src/components/editor/write-format-menu.tsx b/web/src/components/editor/write-format-menu.tsx
+index 91961bfe3984e101f795acaa2a8f73b35fe243e4..3fcd3bb25acb93a74df34419ec3037c07ecb77d7 100644
+--- a/web/src/components/editor/write-format-menu.tsx
++++ b/web/src/components/editor/write-format-menu.tsx
+@@ -8,6 +8,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
+ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+ import { type AppColorTheme } from '@/lib/app-theme'
+ import { useAppThemeStore } from '@/lib/app-theme-store'
++import { PersonaPicker } from '@/plugins/persona-themes/persona-picker'
++import { usePersonaStore } from '@/plugins/persona-themes/store'
+ import { cn } from '@/lib/utils'
+ import {
+     WRITE_AI_OUTPUT_CARD_CLASS,
+@@ -225,6 +227,8 @@ export function WriteFormatMenu() {
+     const colorTheme = useAppThemeStore((state) => state.colorTheme)
+     const setColorTheme = useAppThemeStore((state) => state.setColorTheme)
+     const resetColorTheme = useAppThemeStore((state) => state.resetColorTheme)
++    const personaSkin = usePersonaStore((state) => state.skin)
++    const setPersonaSkin = usePersonaStore((state) => state.setSkin)
+     const {
+         fontFamily,
+         textSize,
+@@ -272,7 +276,7 @@ export function WriteFormatMenu() {
+                 }}
+             >
+                 <div className="space-y-5">
+-                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-muted/40 p-1">
++                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-muted/40 p-1" data-pt="format-tabs">
+                         <button
+                             type="button"
+                             className={cn(
+@@ -507,13 +511,17 @@ export function WriteFormatMenu() {
+                                     <ThemePreviewCard
+                                         key={theme}
+                                         theme={theme}
+-                                        selected={colorTheme === theme}
+-                                        onClick={() => setColorTheme(theme)}
++                                        selected={!personaSkin && colorTheme === theme}
++                                        onClick={() => {
++                                            setPersonaSkin(null)
++                                            setColorTheme(theme)
++                                        }}
+                                         title={t(`themeOptions.${theme}.title`)}
+                                         description={t(`themeOptions.${theme}.description`)}
+                                     />
+                                 ))}
+                             </div>
++                            <PersonaPicker />
+                         </div>
+                     )}
+ 
+@@ -522,7 +530,11 @@ export function WriteFormatMenu() {
+                             variant="ghost"
+                             size="sm"
+                             className="gap-1"
+-                            onClick={activeTab === 'theme' ? resetColorTheme : reset}
++                            onClick={() => {
++                                if (activeTab !== 'theme') return reset()
++                                setPersonaSkin(null)
++                                resetColorTheme()
++                            }}
+                         >
+                             <RotateCcw className="h-4 w-4" />
+                             {t('reset')}
+diff --git a/web/src/components/novel-book-layer.tsx b/web/src/components/novel-book-layer.tsx
+index 76a81ee90577ff75e7ccb19ffcc6b47f6d247cd1..0e78b1b33c97339480973e375f723c8ba40888b4 100644
+--- a/web/src/components/novel-book-layer.tsx
++++ b/web/src/components/novel-book-layer.tsx
+@@ -14,6 +14,8 @@ import {
+     type NovelBookTransition,
+ } from '@/lib/novel-book'
+ import { useSettingsStore } from '@/lib/store'
++import { PersonaBookTransition } from '@/plugins/persona-themes/persona-transitions'
++import { usePersonaSkin } from '@/plugins/persona-themes/store'
+ 
+ /** How long the book takes to open into the whole window (--book-time in globals.css). */
+ const OPENING_MS = 1200
+@@ -68,7 +70,9 @@ const MOTES = Array.from({ length: 18 }, (_, index) => {
+  */
+ export function NovelBookLayer() {
+     const transition = useNovelBookStore((state) => state.transition)
++    const personaSkin = usePersonaSkin()
+     if (!transition) return null
++    if (personaSkin) return <PersonaBookTransition skin={personaSkin} transition={transition} />
+     return transition.kind === 'opening' ? (
+         <OpeningScene key={`opening:${transition.novel.novelId}`} transition={transition} />
+     ) : (
+diff --git a/web/src/components/settings/settings-shell.tsx b/web/src/components/settings/settings-shell.tsx
+index 8dd2e4126e826bf3aede050ba6224e77d07b472c..dc766d4cc4ec9f806149ce02f3b9bfd979b32a77 100644
+--- a/web/src/components/settings/settings-shell.tsx
++++ b/web/src/components/settings/settings-shell.tsx
+@@ -32,7 +32,7 @@ export function SettingsDialogShell<Tab extends string>({ title, tabs, activeTab
+                 <DialogTitle className="text-xl font-semibold">{title}</DialogTitle>
+             </DialogHeader>
+ 
+-            <div className="min-w-0 shrink-0 overflow-x-auto border-b px-4 md:px-6">
++            <div data-pt="dialog-tabs" className="min-w-0 shrink-0 overflow-x-auto border-b px-4 md:px-6">
+                 <div role="tablist" className="flex min-w-max gap-1">
+                     {tabs.map((tab) => {
+                         const active = tab.id === activeTab
+@@ -113,7 +113,7 @@ export function SettingSection({ title, description, action, className, children
+ 
+ /** One bordered list of rows, split by hairlines: rows never wear a box of their own. */
+ export function SettingGroup({ className, children }: { className?: string; children: ReactNode }) {
+-    return <div className={cn('divide-y rounded-lg border', className)}>{children}</div>
++    return <div data-pt="setting-group" className={cn('divide-y rounded-lg border', className)}>{children}</div>
+ }
+ 
+ /**
+diff --git a/web/src/components/shelf-portal-layer.tsx b/web/src/components/shelf-portal-layer.tsx
+index 57aab6b75a9a21b66fa28ea222da7faa60775fbc..0db7fadaf79eb99fa51e6f146b2a67d889405156 100644
+--- a/web/src/components/shelf-portal-layer.tsx
++++ b/web/src/components/shelf-portal-layer.tsx
+@@ -6,6 +6,8 @@ import { useFinishElsewhere } from '@/hooks/use-finish-elsewhere'
+ import { seededRandom } from '@/lib/seeded-random'
+ import { useShelfPortalStore, type PassageDirection } from '@/lib/shelf-portal'
+ import { useAuthStore } from '@/lib/store'
++import { PersonaPortalTransition } from '@/plugins/persona-themes/persona-transitions'
++import { usePersonaSkin } from '@/plugins/persona-themes/store'
+ 
+ const BOOKSHELF_PATH = '/bookshelf'
+ const HOME_PATH = '/'
+@@ -53,6 +55,8 @@ function times(direction: PassageDirection) {
+  */
+ export function ShelfPortalLayer() {
+     const direction = useShelfPortalStore((state) => state.passage?.direction ?? null)
++    const personaSkin = usePersonaSkin()
++    if (direction && personaSkin) return <PersonaPortalTransition key={direction} skin={personaSkin} direction={direction} />
+     return direction ? <PortalScene key={direction} direction={direction} /> : null
+ }
+ 
+diff --git a/web/src/lib/app-theme.ts b/web/src/lib/app-theme.ts
+index d6c57f955b51bbecd651cf98bbaa8c25ebee433c..e9aaf3e1a47da27ddf90358269e58609e31d6eb3 100644
+--- a/web/src/lib/app-theme.ts
++++ b/web/src/lib/app-theme.ts
+@@ -1,3 +1,5 @@
++import { keepPersona } from '@/plugins/persona-themes/apply'
++
+ export const APP_COLOR_THEME_STORAGE_KEY = 'onw-color-theme'
+ 
+ export type AppColorTheme = 'light' | 'eyeCare' | 'dark'
+@@ -10,4 +12,5 @@ export function applyAppColorTheme(theme: AppColorTheme) {
+     const root = document.documentElement
+     root.dataset.colorTheme = theme
+     root.classList.toggle('dark', theme === 'dark')
++    keepPersona()
+ }

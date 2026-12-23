@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { TermIconPicker } from '@/components/editor/terms/term-icon-picker'
+import { useCommitOnUnmount } from '@/components/editor/terms/use-commit-on-unmount'
 import type { CustomCategoryIcon, CustomTermCategory, TermCategoryId } from '@/components/editor/terms/types'
 
 const NEW_CATEGORY_ICON: CustomCategoryIcon = { type: 'lucide', name: 'shapes' }
@@ -56,6 +57,7 @@ export function TermCategoriesDialog({ open, onOpenChange, categories, entryCoun
         // Closing the dialog may have ended the rename already: an error must not bring it back.
         setRenaming((current) => (current && error ? { ...current, error } : null))
     }
+    useCommitOnUnmount(commitRename)
 
     return (
         <Dialog

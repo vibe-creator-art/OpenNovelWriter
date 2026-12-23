@@ -16,13 +16,13 @@ set "DEPENDENCY_MARKER=%WEB_DIR%\node_modules\.open-novel-writer-dependency-stat
 set "DATABASE_MARKER=%WEB_DIR%\node_modules\.open-novel-writer-database-state"
 if not defined PORT set "PORT=3000"
 
-rem "launcher.bat plugins" opens the plugin page before starting, "launcher.bat plugins <list>" starts a saved list.
+rem This file starts without plugins. launcher-plugins.bat starts with them, and calls this file with --with-plugins [list].
 set "USE_PLUGINS=0"
 set "PLUGIN_LIST="
 if not "%~1"=="" (
-    if /I not "%~1"=="plugins" (
+    if /I not "%~1"=="--with-plugins" (
         echo.
-        echo Error: Unknown option: %~1. Use no option for the native start, or "plugins" to start with plugins.
+        echo Error: launcher.bat has no options. To start with plugins, run launcher-plugins.bat.
         goto :fail
     )
     set "USE_PLUGINS=1"
@@ -245,6 +245,19 @@ if "!NEEDS_INSTALL!"=="1" (
     )
 )
 
+rem better-sqlite3 is built for one major version of Node.js. When that has changed, the install above has no reason to
+rem run, and Bun leaves the package as it is even then. A require does not load the module yet, opening a database does.
+node -e "new (require('better-sqlite3'))(':memory:')" >nul 2>nul
+if errorlevel 1 (
+    echo.
+    echo ==^> The database module does not work with this version of Node.js. Installing it again...
+    call npm rebuild better-sqlite3
+    if errorlevel 1 (
+        echo Error: The database module could not be installed. Stop OpenNovelWriter if it is running, check the network, then run this launcher again.
+        goto :fail
+    )
+)
+
 if "!NEEDS_DATABASE!"=="1" (
     rem Migrations that move or remove user data, Codex to agent, the connection merge, notes to Markdown, the
     rem removal of AI chat, the removal of scenes, the new prompt template syntax and categories for Story State
@@ -305,6 +318,10 @@ if errorlevel 1 (
     goto :fail
 )
 
+rem The copy with the plugins was .plugin-build itself until December 2026, now it is .plugin-build\source. One-time:
+rem remove after March 2027, with the script.
+if exist "%ROOT_DIR%\.plugin-build\web" node scripts\plugins\remove-old-copy.mjs
+
 rem With plugins, a copy of the source is built and started instead of web\.
 if "!USE_PLUGINS!"=="1" (
     node scripts\plugins\launch.mjs "!PACKAGE_MANAGER!" "!PLUGIN_LIST!"
@@ -312,10 +329,13 @@ if "!USE_PLUGINS!"=="1" (
     goto :server_stopped
 )
 
+set "LOCAL_CHANGES=0"
+if "!GIT_REPOSITORY!"=="1" call :check_local_changes
+
 set "NEEDS_BUILD=0"
 if "!NEEDS_INSTALL!"=="1" set "NEEDS_BUILD=1"
 if "!NEEDS_DATABASE!"=="1" set "NEEDS_BUILD=1"
-if "!WORKTREE_DIRTY!"=="1" set "NEEDS_BUILD=1"
+if "!LOCAL_CHANGES!"=="1" set "NEEDS_BUILD=1"
 if not exist "%WEB_DIR%\.next\BUILD_ID" set "NEEDS_BUILD=1"
 if "!GIT_REPOSITORY!"=="1" (
     set "BUILT_COMMIT="
@@ -333,8 +353,13 @@ if "!NEEDS_BUILD!"=="1" (
     )
 
     if "!GIT_REPOSITORY!"=="1" (
+        rem Once more, for changes that arrived while the build was reading the files.
+        call :check_local_changes
+        set "BUILT_COMMIT=!CURRENT_COMMIT!"
+        rem The commit alone would match again once the changes are undone, and the build with them would go on running.
+        if "!LOCAL_CHANGES!"=="1" set "BUILT_COMMIT=!CURRENT_COMMIT! with local changes"
         if not exist "%WEB_DIR%\.next" mkdir "%WEB_DIR%\.next"
-        >"%BUILD_MARKER%" echo !CURRENT_COMMIT!
+        >"%BUILD_MARKER%" echo !BUILT_COMMIT!
     )
 )
 
@@ -363,6 +388,17 @@ if not errorlevel 1 exit /b 0
 if exist "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" exit /b 0
 echo.
 echo Warning: PowerShell was not found. The editor can start, but Agent sessions cannot run commands.
+exit /b 0
+
+:check_local_changes
+rem Sets LOCAL_CHANGES unless the source is exactly CURRENT_COMMIT; HEAD can have moved on since that was read.
+rem WORKTREE_DIRTY is not enough here: it is about the update, where new files are not in the way, while a build takes
+rem them in. They are looked for only in web\, as a build reads nothing else, and not among the images users upload
+rem there: those are not source, and .gitignore covers only the PNG files. A start with plugins goes by the same rule,
+rem NEW_FILES in web\scripts\plugins\git.mjs.
+for /f "delims=" %%A in ('git -C "%ROOT_DIR%" rev-parse HEAD 2^>nul') do if not "%%A"=="!CURRENT_COMMIT!" set "LOCAL_CHANGES=1"
+for /f "delims=" %%A in ('git -C "%ROOT_DIR%" status --porcelain --untracked-files^=no') do set "LOCAL_CHANGES=1"
+for /f "delims=" %%A in ('git -C "%ROOT_DIR%" ls-files --others --exclude-standard -- web ":(exclude)web/public/uploads"') do set "LOCAL_CHANGES=1"
 exit /b 0
 
 :fail

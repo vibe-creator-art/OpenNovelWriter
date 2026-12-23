@@ -19,7 +19,7 @@ import { getOptionColorDotStyle } from '@/components/editor/prompt-inputs-editor
 /** The line a column starts with: its name, and what can be done there. */
 export function ColumnHead({ title, actions }: { title: string; actions?: ReactNode }) {
     return (
-        <div className="flex h-7 items-center justify-between gap-2">
+        <div className="flex h-7 items-center justify-between gap-2 max-md:h-10">
             <h3 className="truncate text-sm font-semibold">{title}</h3>
             {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
         </div>
@@ -141,7 +141,7 @@ export function ToggleChip({ icon: Icon, label, pressed, disabled, onPressedChan
             disabled={disabled}
             aria-pressed={pressed}
             className={cn(
-                'inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60',
+                'inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 max-md:h-10 max-md:px-3',
                 pressed ? 'bg-ss-accent-soft text-ss-accent-text' : 'bg-foreground/[0.06] text-muted-foreground enabled:hover:text-foreground'
             )}
             onClick={() => onPressedChange(!pressed)}
@@ -183,13 +183,13 @@ export function SortableOptionRow({
             ref={setNodeRef}
             style={style}
             className={cn(
-                'flex h-9 items-center gap-1 rounded-md pr-1 transition-colors hover:bg-foreground/[0.04]',
+                'flex h-9 items-center gap-1 rounded-md pr-1 transition-colors hover:bg-foreground/[0.04] max-md:h-11 max-md:[&>button]:h-10 max-md:[&>button]:min-w-10',
                 isDragging && 'relative z-10 bg-card opacity-80 shadow-sm ring-2 ring-ss-accent/30'
             )}
         >
             <button
                 type="button"
-                className="flex h-7 w-6 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground/60 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-7 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted-foreground/60 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-50"
                 aria-label={t('advanced.dropdown.reorder')}
                 title={t('advanced.dropdown.reorder')}
                 disabled={disabled}
@@ -223,7 +223,7 @@ export function SortableOptionRow({
 
 // Reads as a text field: the same box as an Input, holding the name in use.
 const FIELD_BUTTON =
-    'flex h-9 w-full min-w-0 items-center rounded-md border border-input bg-transparent px-3 text-left text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30'
+    'flex h-9 w-full min-w-0 items-center rounded-md border border-input bg-transparent px-3 text-left text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 max-md:h-10 dark:bg-input/30'
 
 export function DisplayNameEditor({
     id,

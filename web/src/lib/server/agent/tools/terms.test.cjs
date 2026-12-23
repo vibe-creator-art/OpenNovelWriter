@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
 const { test } = require('node:test')
 const { createLoader, createSessionWorkspace, createToolRunner } = require('./test-harness.cjs')
 
@@ -10,27 +12,35 @@ const DESCRIPTION = '白帝楼创始人，九州第一剑仙。\r\n\r\n\r\n性�
 function terms(t, entries) {
     const workspace = createSessionWorkspace(t)
     let stateJson = JSON.stringify({ entries })
+    let updatedAt = new Date()
     const saved = []
     const prisma = {
         novel: { findFirst: async () => ({ id: 'novel', language: 'zh-CN' }) },
         novelTermState: {
-            findUnique: async () => ({ stateJson }),
+            findUnique: async () => ({ stateJson, updatedAt }),
             upsert: async ({ update }) => {
-                stateJson = update.stateJson
+                ({ stateJson, updatedAt } = update)
                 saved.push(JSON.parse(stateJson))
             },
         },
+        $transaction: (run) => run(prisma),
     }
-    const load = createLoader({
-        mocks: {
-            '@/lib/db': { prisma },
-            '@/lib/server/agent-session-workspace': { refreshAgentSessionNovelContext: async () => {} },
-            '@/lib/server/novel-workspace': { syncNovelWorkspaceTerms: async () => {} },
-        },
-    })
+    const mocks = {
+        '@/lib/db': { prisma },
+        '@/lib/server/agent-session-workspace': { refreshAgentSessionNovelContext: async () => {} },
+        '@/lib/server/image-gc': { scheduleImageGcSweep: () => {} },
+        '@/lib/server/novel-workspace': { syncNovelWorkspaceTerms: async () => {} },
+    }
+    mocks['@/lib/server/novel-terms'] = createLoader({ mocks })('lib/server/novel-terms.ts')
+    const load = createLoader({ mocks })
     const tools = createToolRunner(load, workspace.context, (context) => load('lib/server/agent/tools/terms.ts').createTermTools(context))
     const term = (id) => JSON.parse(stateJson).entries.find((entry) => entry.id === id)
-    return { saved, term, tools }
+    /** What the author writes in the app meanwhile. */
+    const write = (id, fields) => {
+        const { entries } = JSON.parse(stateJson)
+        stateJson = JSON.stringify({ entries: entries.map((entry) => (entry.id === id ? { ...entry, ...fields } : entry)) })
+    }
+    return { saved, term, tools, workspace, write }
 }
 
 const CHU = { id: 'chu', title: '楚天歌', categoryId: 'characters', description: DESCRIPTION }
@@ -89,4 +99,32 @@ test('aliases are a list of names, stored as the comma-separated field the app r
     await f.tools.call('edit_term', { termId: 'chu', aliases: [] })
     assert.equal(Object.hasOwn(f.term('chu'), 'aliases'), false)
     assert.match(await f.tools.fail('edit_term', { termId: 'chu', aliases: '白帝, 楚前辈' }), /aliases must be an array of strings, one name per item\./)
+})
+
+test('delete_term takes the term out, and the relations other terms have to it', async (t) => {
+    const relation = (id, otherId) => ({ id, otherId, direction: 'outgoing', label: '' })
+    const f = terms(t, [
+        CHU,
+        { id: 'lin', title: '林晚秋', categoryId: 'characters', relations: [relation('r1', 'chu'), relation('r2', 'sword')] },
+        { id: 'sword', title: '锈剑', categoryId: 'items', relations: [relation('r3', 'chu')] },
+    ])
+    assert.deepEqual((await f.tools.call('delete_term', { termId: 'chu' })).deleted, { id: 'chu', title: '楚天歌' })
+    assert.equal(f.term('chu'), undefined)
+    assert.deepEqual(f.term('lin').relations.map((item) => item.id), ['r2'])
+    assert.equal(Object.hasOwn(f.term('sword'), 'relations'), false)
+    assert.match(await f.tools.fail('delete_term', { termId: 'chu' }), /Term chu was not found in this novel\./)
+})
+
+test('what the author writes while a description is read from its file stays', async (t) => {
+    const f = terms(t, [CHU, { id: 'lin', title: '林晚秋', categoryId: 'characters' }])
+    const file = path.join(f.workspace.artifacts, 'chu.md')
+    fs.writeFileSync(file, 'Agent 写的描述。')
+    const { readFile } = fs.promises
+    t.mock.method(fs.promises, 'readFile', async (...args) => {
+        f.write('lin', { description: '作者写的描述。' })
+        return readFile(...args)
+    })
+    await f.tools.call('edit_term', { termId: 'chu', descriptionMdPath: file })
+    assert.equal(f.term('chu').description, 'Agent 写的描述。')
+    assert.equal(f.term('lin').description, '作者写的描述。')
 })

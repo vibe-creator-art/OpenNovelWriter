@@ -24,7 +24,7 @@ function NavItem({ id, active, depth, title, dimmed, onNavigate, children }: {
             title={title}
             aria-current={active ? 'location' : undefined}
             className={cn(
-                'relative flex h-7 w-full items-center gap-2 rounded-md pr-2 text-left text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50',
+                'relative flex h-7 w-full items-center gap-2 rounded-md pr-2 text-left text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 max-md:h-10',
                 depth === 0 ? 'pl-2.5 font-medium' : 'pl-5',
                 active
                     ? cn(LIBRARY_ROW_SELECTED, 'text-foreground')

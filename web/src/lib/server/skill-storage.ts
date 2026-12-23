@@ -2,12 +2,8 @@ import fs from 'fs/promises'
 import path from 'path'
 
 import { getOpenNovelWriterDataDir } from '@/lib/server/data-dir'
-import {
-    parseFrontmatterFields,
-    pickSkillDirectoryName,
-    sanitizeSkillDirectoryName,
-    splitFrontmatter,
-} from '@/lib/server/skill-document.cjs'
+import { pickSkillDirectoryName, sanitizeSkillDirectoryName } from '@/lib/server/skill-document.cjs'
+import { readFrontmatterField, setFrontmatterField, splitFrontmatter, writeField } from '@/lib/skill-frontmatter.cjs'
 import {
     isBuiltinSkillName,
     isReservedSkillSlashCommand,
@@ -282,7 +278,7 @@ export async function cloneSkill(input: { ownerId: string; skillId: string }) {
     const directory = path.join(root, directoryName)
 
     await copySkillDirectory(getSkillDirectory(input.ownerId, source.id), directory)
-    const content = setSkillFrontmatterField(source.content, 'name', cloneName)
+    const content = setFrontmatterField(source.content, 'name', cloneName)
     await fs.writeFile(path.join(directory, SKILL_FILE_NAME), normalizeDocumentContent(content), 'utf8')
     return readSkill(input.ownerId, directoryName)
 }
@@ -494,37 +490,11 @@ async function getUniqueSkillDirectoryName(root: string, name: string) {
     }
 }
 
-function escapeFrontmatterScalar(value: string) {
-    return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
-}
-
-/**
- * Set (or, with `value === null`, remove) a top-level scalar field in a SKILL.md frontmatter block.
- * Only matches fields at column 0, so it never touches indented block-scalar continuation lines.
- */
-function setSkillFrontmatterField(content: string, key: string, value: string | null): string {
-    const normalized = content.replace(/\r\n/g, '\n')
-    if (!normalized.startsWith('---\n')) return normalized
-
-    const closingIndex = normalized.indexOf('\n---\n', 4)
-    if (closingIndex === -1) return normalized
-
-    const frontmatter = normalized.slice(4, closingIndex)
-    const body = normalized.slice(closingIndex + 5)
-    const pattern = new RegExp(`^${key}\\s*:`)
-    const lines = frontmatter.split('\n').filter((line) => !pattern.test(line))
-    if (value !== null) {
-        lines.push(`${key}: ${escapeFrontmatterScalar(value)}`)
-    }
-
-    return `---\n${lines.join('\n')}\n---\n${body}`
-}
-
 function createDefaultSkillMarkdown(input: { name: string }) {
     return [
         '---',
-        `name: ${escapeFrontmatterScalar(input.name)}`,
-        'description: ""',
+        writeField('name', input.name),
+        writeField('description', ''),
         '---',
         '',
         '## Purpose',
@@ -545,14 +515,12 @@ function createDefaultSkillMarkdown(input: { name: string }) {
 }
 
 function parseSkillDocument(content: string): ParsedSkillDocument {
-    const { frontmatter } = splitFrontmatter(content)
-    if (!frontmatter) {
+    if (!splitFrontmatter(content).frontmatter) {
         throw new Error('Skills must start with YAML frontmatter in SKILL.md.')
     }
 
-    const fields = parseFrontmatterFields(frontmatter)
-    const name = fields.name?.trim() ?? ''
-    const description = fields.description?.trim() || null
+    const name = readFrontmatterField(content, 'name')?.trim() ?? ''
+    const description = readFrontmatterField(content, 'description')?.trim() || null
 
     if (!name) throw new Error('Skill frontmatter must include a non-empty `name`.')
 

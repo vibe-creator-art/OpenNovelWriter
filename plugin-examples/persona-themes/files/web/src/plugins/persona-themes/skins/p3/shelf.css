@@ -1,0 +1,795 @@
+/* The bookshelf. Measured like the menu, in pixels of a 1440 x 900 window; the list keeps to the left edge
+   and the paper to the right one, and a wider window has more water between them. */
+.p3-shelf {
+  --p3-u: min(calc(100vw / 1440), calc(100dvh / 900));
+  --slant: 9deg;
+  position: relative;
+  display: grid;
+  height: 100dvh;
+  grid-template: calc(var(--p3-u) * 140) minmax(0, 1fr) auto / 100%;
+  overflow: clip;
+  background: #0a18c8;
+  color: #fff;
+  font-family: var(--p3-text);
+}
+/* Further down than the menu, and with the light coming from behind the paper. */
+.p3-shelf-sea {
+  background: linear-gradient(187deg, #3f9dff 0, #1a5cff 9%, #1238f5 24%, #0a18c8 52%, #060c78 80%, #020a2b);
+}
+.p3-shelf-sea .p3-water-surface,
+.p3-shelf-sea .p3-water-net {
+  scale: -1 1;
+}
+.p3-shelf-sea .p3-water-net {
+  opacity: 0.24;
+}
+
+.p3-shelf-land {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: calc(var(--p3-u) * 660);
+  height: 100%;
+  pointer-events: none;
+}
+.p3-shelf-land svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.p3-shelf-foam {
+  fill: var(--p3-foam);
+}
+.p3-shelf-paper {
+  fill: #fff;
+}
+.p3-shelf-spray {
+  fill: none;
+  stroke: #dffaff;
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+}
+.p3-shelf-giant {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-family: var(--p3-display);
+  font-size: calc(var(--p3-u) * 318);
+  font-weight: 900;
+  letter-spacing: -0.055em;
+  line-height: 0.74;
+  color: #050b2e;
+  transform: translate(calc(var(--p3-u) * 672), calc(var(--p3-u) * 128)) rotate(90deg);
+  transform-origin: 0 0;
+}
+
+.p3-shelf-head {
+  position: absolute;
+  top: calc(var(--p3-u) * 30);
+  left: calc(var(--p3-u) * 48);
+  display: flex;
+  align-items: baseline;
+  color: #050b2e;
+}
+.p3-shelf-head h1 {
+  font-size: calc(var(--p3-u) * 64);
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+.p3-shelf-count {
+  margin-left: calc(var(--p3-u) * 20);
+  font-family: var(--p3-display);
+  font-size: calc(var(--p3-u) * 64);
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 112%;
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+.p3-shelf-user {
+  max-width: calc(var(--p3-u) * 260);
+  overflow: hidden;
+  margin-left: calc(var(--p3-u) * 22);
+  font-size: max(13px, calc(var(--p3-u) * 15));
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.p3-shelf-hud {
+  position: absolute;
+  top: calc(var(--p3-u) * 24);
+  right: calc(var(--p3-u) * 32);
+  display: flex;
+  align-items: center;
+  gap: calc(var(--p3-u) * 14);
+  text-align: right;
+  color: #050b2e;
+}
+.p3-shelf-hud .p3-date-day {
+  font-size: calc(var(--p3-u) * 46);
+}
+.p3-shelf-hud .p3-date-word {
+  margin-top: calc(var(--p3-u) * 3);
+  font-size: max(11px, calc(var(--p3-u) * 13));
+}
+.p3-shelf-hud svg {
+  width: calc(var(--p3-u) * 60);
+  height: calc(var(--p3-u) * 60);
+}
+
+/* --- The slots --- */
+
+/* The list leans as a whole, so its rows slide along the slant when it scrolls; what is in a row stands up again. */
+.p3-shelf-list {
+  position: relative;
+  grid-row: 2;
+  width: calc(var(--p3-u) * 960);
+  margin-left: calc(var(--p3-u) * -70);
+  overflow: hidden auto;
+  padding: calc(var(--p3-u) * 12) 0 calc(var(--p3-u) * 38);
+  mask-image: linear-gradient(transparent, #000 1.2%, #000 96%, transparent);
+  scrollbar-width: none;
+  transform: skewX(calc(var(--slant) * -1));
+}
+.p3-slot {
+  position: relative;
+  width: calc(var(--p3-u) * 790);
+  height: max(3.25rem, calc(var(--p3-u) * 76));
+  animation: p3-slot 0.42s var(--p3-sink) both;
+}
+.p3-slot + .p3-slot {
+  margin-top: calc(var(--p3-u) * 9);
+}
+.p3-slot:nth-child(2) {
+  animation-delay: 30ms;
+}
+.p3-slot:nth-child(3) {
+  animation-delay: 60ms;
+}
+.p3-slot:nth-child(4) {
+  animation-delay: 90ms;
+}
+.p3-slot:nth-child(5) {
+  animation-delay: 120ms;
+}
+.p3-slot:nth-child(6) {
+  animation-delay: 150ms;
+}
+.p3-slot:nth-child(n + 7) {
+  animation-delay: 180ms;
+}
+@keyframes p3-slot {
+  from {
+    opacity: 0;
+    transform: translate3d(calc(var(--p3-u) * -220), 0, 0);
+  }
+}
+.p3-slot-open {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: 1fr 1fr / calc(var(--p3-u) * 82) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: calc(var(--p3-u) * 20);
+  padding-right: max(3rem, calc(var(--p3-u) * 76));
+  padding-left: calc(var(--p3-u) * 138);
+  outline: none;
+  text-align: left;
+}
+.p3-slot-open::before,
+.p3-slot-open::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgb(2 10 43 / 66%), rgb(5 18 92 / 50%));
+  box-shadow: inset 0 -2px 0 rgb(125 243 255 / 30%);
+  content: '';
+}
+.p3-slot-open::after {
+  display: none;
+}
+.p3-slot-open > * {
+  transform: skewX(var(--slant));
+}
+.p3-slot-number {
+  grid-row: 1 / 3;
+  font-family: var(--p3-display);
+  font-size: calc(var(--p3-u) * 50);
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  color: var(--p3-foam);
+}
+.p3-slot-thumb {
+  display: none;
+}
+.p3-slot-title {
+  align-self: end;
+  overflow: hidden;
+  font-size: max(16px, calc(var(--p3-u) * 25));
+  font-weight: 800;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.p3-slot-meta {
+  display: flex;
+  align-self: start;
+  gap: calc(var(--p3-u) * 14);
+  overflow: hidden;
+  margin-top: calc(var(--p3-u) * 2);
+  font-size: max(12px, calc(var(--p3-u) * 13));
+  font-weight: 500;
+  white-space: nowrap;
+  color: #c3ddff;
+}
+.p3-slot-chapters {
+  grid-area: 1 / 3 / 3;
+  font-family: var(--p3-display);
+  font-size: max(15px, calc(var(--p3-u) * 23));
+  font-style: italic;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.p3-slot-more {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--p3-u) * 16);
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-top: -1.125rem;
+  place-items: center;
+  opacity: 0;
+  transform: skewX(var(--slant));
+}
+.p3-slot-more svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.p3-slot:hover .p3-slot-more,
+.p3-slot[data-selected] .p3-slot-more,
+.p3-slot-more:focus-visible,
+.p3-slot-more[data-state='open'] {
+  opacity: 1;
+}
+.p3-slot-more:hover,
+.p3-slot-more:focus-visible,
+.p3-slot-more[data-state='open'] {
+  outline: none;
+  background: #050b2e;
+  color: #fff;
+}
+
+/* Picked: the slot comes out of the water toward the book. Only the plate grows; the row stays where it is. */
+.p3-slot[data-selected] {
+  z-index: 1;
+  color: #050b2e;
+}
+.p3-slot[data-selected] .p3-slot-open::before,
+.p3-slot[data-selected] .p3-slot-open::after {
+  display: block;
+  inset: calc(var(--p3-u) * -5) calc(var(--p3-u) * -62) calc(var(--p3-u) * -5) 0;
+  background: #fff;
+  box-shadow: none;
+  animation: p3-slot-out 0.24s var(--p3-sink);
+}
+.p3-slot[data-selected] .p3-slot-open::before {
+  background: var(--p3-magenta);
+  transform: translate(calc(var(--p3-u) * 12), calc(var(--p3-u) * 9));
+}
+@keyframes p3-slot-out {
+  from {
+    clip-path: inset(0 12% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+.p3-slot[data-selected] .p3-slot-number {
+  color: #1238f5;
+}
+.p3-slot[data-selected] .p3-slot-title {
+  font-size: max(17px, calc(var(--p3-u) * 29));
+  font-weight: 900;
+}
+.p3-slot[data-selected] .p3-slot-meta {
+  color: #2f417c;
+}
+
+.p3-shelf-note {
+  position: absolute;
+  top: calc(var(--p3-u) * 300);
+  left: 0;
+  padding: calc(var(--p3-u) * 22) calc(var(--p3-u) * 90) calc(var(--p3-u) * 24) calc(var(--p3-u) * 48);
+  background: rgb(2 10 43 / 62%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+  font-size: calc(var(--p3-u) * 30);
+  font-style: italic;
+  font-weight: 800;
+}
+
+/* --- The book --- */
+
+.p3-book-float {
+  position: absolute;
+  top: calc(var(--p3-u) * 78);
+  right: calc(var(--p3-u) * 254);
+  width: calc(var(--p3-u) * 286);
+  animation: p3-float 6.5s ease-in-out infinite alternate;
+}
+@keyframes p3-float {
+  to {
+    transform: translate3d(0, calc(var(--p3-u) * 13), 0) rotate(-1.4deg);
+  }
+}
+.p3-book-cover {
+  transform: rotate(7deg);
+  animation: p3-book 0.4s var(--p3-sink);
+}
+@keyframes p3-book {
+  from {
+    opacity: 0;
+    transform: translate3d(calc(var(--p3-u) * 70), calc(var(--p3-u) * -56), 0) rotate(13deg);
+  }
+}
+.p3-book-cover::before {
+  position: absolute;
+  inset: 0;
+  background: var(--p3-magenta);
+  transform: translate(calc(var(--p3-u) * 13), calc(var(--p3-u) * 13));
+  content: '';
+}
+.p3-book-cover > * {
+  position: relative;
+}
+.p3-book-bubbles {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--p3-u) * -34);
+}
+.p3-book-text {
+  position: absolute;
+  top: calc(var(--p3-u) * 590);
+  right: calc(var(--p3-u) * 238);
+  width: calc(var(--p3-u) * 312);
+  color: #050b2e;
+  animation: p3-book-text 0.34s var(--p3-sink) 40ms both;
+}
+@keyframes p3-book-text {
+  from {
+    opacity: 0;
+    transform: translate3d(calc(var(--p3-u) * 34), 0, 0);
+  }
+}
+.p3-book-text h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: calc(var(--p3-u) * 38);
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.p3-book-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--p3-u) * 4) calc(var(--p3-u) * 14);
+  margin-top: calc(var(--p3-u) * 9);
+  font-size: max(12px, calc(var(--p3-u) * 13));
+  font-weight: 700;
+  color: #2f417c;
+}
+.p3-book-meta span:first-child:not(:nth-last-child(2)) {
+  padding: 0.125em 0.8em 0.1875em;
+  background: #1238f5;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+  color: #fff;
+}
+.p3-book-about {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: calc(var(--p3-u) * 11);
+  font-size: max(13px, calc(var(--p3-u) * 14));
+  font-weight: 500;
+  line-height: 1.65;
+  color: #1c2a55;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+.p3-book-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: calc(var(--p3-u) * 14);
+}
+
+/* Water until the picture is there. */
+.p3-cover {
+  background: linear-gradient(170deg, #1238f5, #050b2e);
+}
+/* A cover for a book that has none. */
+.p3-blank {
+  position: relative;
+  aspect-ratio: 1 / 1.6;
+  overflow: hidden;
+  background:
+    url('./water-net.webp') 30% 40% / 420% auto no-repeat,
+    linear-gradient(170deg, #2f8dff, #1238f5 34%, #0a18c8 62%, #050b2e);
+  color: #fff;
+  container-type: inline-size;
+}
+.p3-blank-letter {
+  position: absolute;
+  top: 3cqw;
+  left: -16cqw;
+  font-size: 128cqw;
+  font-weight: 900;
+  line-height: 1;
+}
+.p3-blank-name {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 7cqw 8cqw 8cqw;
+  background: #050b2e;
+  font-size: 9.5cqw;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.p3-blank-name small {
+  display: block;
+  margin-top: 2cqw;
+  font-size: 5.4cqw;
+  font-weight: 700;
+  color: var(--p3-foam);
+}
+
+/* With nothing on the shelf, the pen waits where the book would be. */
+.p3-shelf-pen {
+  position: absolute;
+  top: calc(var(--p3-u) * 590);
+  right: calc(var(--p3-u) * 500);
+  width: 0;
+  height: 0;
+}
+.p3-shelf-pen svg {
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--p3-u) * -42);
+  width: calc(var(--p3-u) * 84);
+  height: calc(var(--p3-u) * 786);
+  transform: rotate(17deg);
+  transform-origin: 50% 99.24%;
+}
+
+/* --- Along the bottom --- */
+
+.p3-key,
+.p3-word {
+  display: inline-flex;
+  min-height: 2.375rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4375rem;
+  outline: none;
+  font-size: max(13px, calc(var(--p3-u) * 15));
+  font-weight: 700;
+  white-space: nowrap;
+}
+.p3-key {
+  padding: 0 1.5rem 0 1.375rem;
+  background: #fff;
+  clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  color: #050b2e;
+}
+.p3-key svg {
+  width: 1.0625rem;
+  height: 1.0625rem;
+}
+.p3-key:hover {
+  background: var(--p3-foam);
+}
+.p3-key-ink {
+  background: #050b2e;
+  color: #fff;
+}
+.p3-key-ink:hover {
+  background: #1238f5;
+}
+.p3-key-glass {
+  background: rgb(2 10 43 / 62%);
+  color: #fff;
+}
+.p3-key-glass:hover,
+.p3-key-glass[data-state='open'] {
+  background: #fff;
+  color: #050b2e;
+}
+.p3-key:disabled {
+  opacity: 0.6;
+}
+.p3-word {
+  padding: 0 0.75rem;
+}
+.p3-word:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.35em;
+}
+.p3-word-danger {
+  color: #b80d47;
+}
+/* The clip cuts an outer ring off. */
+.p3-key:focus-visible {
+  box-shadow: inset 0 0 0 3px #1238f5;
+}
+.p3-key-ink:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--p3-foam);
+}
+.p3-word:focus-visible {
+  outline: 2px solid currentcolor;
+  outline-offset: -3px;
+}
+/* Up to the shore, and on a second line if that is not enough. */
+.p3-shelf-foot {
+  position: relative;
+  display: flex;
+  max-width: calc(100% - var(--p3-u) * 676);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.375rem;
+  grid-row: 3;
+  padding: calc(var(--p3-u) * 40) 0 calc(var(--p3-u) * 34) calc(var(--p3-u) * 48);
+}
+.p3-shelf-commands {
+  display: flex;
+}
+.p3-shelf-more {
+  display: none;
+}
+.p3-shelf-error {
+  position: absolute;
+  bottom: 100%;
+  left: calc(var(--p3-u) * 48);
+  max-width: calc(var(--p3-u) * 700);
+  padding: 0.5rem 1rem 0.5rem 0.875rem;
+  border-left: 5px solid var(--p3-magenta);
+  background: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #050b2e;
+}
+
+/* A phone on its side: the paper is for the book's buttons, not for the word. */
+@media (max-height: 30rem) {
+  .p3-shelf-giant {
+    display: none;
+  }
+  .p3-shelf-hud {
+    right: 1rem;
+  }
+  .p3-shelf-hud svg {
+    display: none;
+  }
+  .p3-book-text {
+    right: 1rem;
+    width: calc(var(--p3-u) * 520);
+  }
+  .p3-book-about {
+    -webkit-line-clamp: 1;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .p3-shelf {
+    --p3-u: min(calc(100vw / 390), 1.15px);
+    --slant: 0deg;
+    display: block;
+  }
+  .p3-shelf-land {
+    width: calc(var(--p3-u) * 260);
+    height: calc(5.5rem + env(safe-area-inset-top, 0px));
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 calc(100% - 8px));
+  }
+  .p3-shelf-land svg {
+    height: calc(var(--p3-u) * 250);
+  }
+  .p3-shelf-giant {
+    display: none;
+  }
+  .p3-shelf-head {
+    top: calc(1rem + env(safe-area-inset-top, 0px));
+    left: 1.25rem;
+    align-items: center;
+  }
+  .p3-shelf-head h1,
+  .p3-shelf-count {
+    font-size: 2.5rem;
+  }
+  .p3-shelf-count {
+    margin-left: 0.625rem;
+  }
+  .p3-shelf-head[data-long] :is(h1, .p3-shelf-count) {
+    font-size: min(1.75rem, 7vw);
+  }
+  .p3-shelf-user {
+    display: none;
+  }
+  .p3-shelf-hud {
+    top: calc(1rem + env(safe-area-inset-top, 0px));
+    right: 1rem;
+    gap: 0.5rem;
+  }
+  .p3-shelf-hud .p3-date-day {
+    font-size: 1.75rem;
+  }
+  .p3-shelf-hud .p3-date-word {
+    margin-top: 0.125rem;
+    font-size: 0.6875rem;
+  }
+  .p3-shelf-hud svg {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .p3-shelf-list {
+    position: absolute;
+    top: calc(5.25rem + env(safe-area-inset-top, 0px));
+    right: 0;
+    bottom: calc(14.25rem + env(safe-area-inset-bottom, 0px));
+    left: 0;
+    width: auto;
+    margin: 0;
+    padding: 0.75rem 0.875rem 1.75rem 0;
+  }
+  .p3-slot {
+    width: 100%;
+    height: 6.25rem;
+  }
+  .p3-slot + .p3-slot {
+    margin-top: 0.625rem;
+  }
+  .p3-slot-open {
+    grid-template: 1fr 1fr / 3.25rem minmax(0, 1fr) auto;
+    column-gap: 0.875rem;
+    padding: 0 3.25rem 0 1.125rem;
+  }
+  .p3-slot-open::before,
+  .p3-slot-open::after {
+    clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  }
+  .p3-slot-number {
+    display: none;
+  }
+  .p3-slot-thumb {
+    display: block;
+    width: 3.25rem;
+    grid-row: 1 / 3;
+  }
+  .p3-slot-title,
+  .p3-slot[data-selected] .p3-slot-title {
+    grid-column: 2 / 4;
+    font-size: 1.125rem;
+  }
+  /* One line: a date that has no room wraps out of sight. */
+  .p3-slot-meta {
+    height: 1.5em;
+    flex-wrap: wrap;
+    margin-top: 0.1875rem;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+  .p3-slot-chapters {
+    align-self: start;
+    grid-area: 2 / 3;
+    margin-top: 0.1875rem;
+    font-size: 0.875rem;
+  }
+  .p3-slot-more {
+    right: 0.375rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-top: -1.375rem;
+    opacity: 1;
+  }
+  .p3-slot[data-selected] .p3-slot-open::before,
+  .p3-slot[data-selected] .p3-slot-open::after {
+    inset: 0;
+    animation: none;
+  }
+  .p3-slot[data-selected] .p3-slot-open::before {
+    transform: translate(5px, 5px);
+  }
+  .p3-book-float,
+  .p3-book-meta {
+    display: none;
+  }
+  /* What there is to know about the picked book: a strip of paper between the list and the keys. */
+  .p3-book-text {
+    z-index: 0;
+    top: auto;
+    right: 0;
+    bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+    left: 0;
+    width: auto;
+    height: 10.25rem;
+    padding: 1.625rem 1.25rem 0;
+  }
+  .p3-book-text::before,
+  .p3-book-text::after {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--p3-foam);
+    clip-path: polygon(0 14px, 100% 0, 100% calc(100% - 10px), 0 100%);
+    content: '';
+  }
+  .p3-book-text::after {
+    top: 5px;
+    background: #fff;
+  }
+  .p3-book-text h2 {
+    font-size: 1.25rem;
+    -webkit-line-clamp: 1;
+  }
+  .p3-book-about {
+    min-height: 3.1em;
+    margin-top: 0.25rem;
+    line-height: 1.55;
+    -webkit-line-clamp: 2;
+  }
+  .p3-book-actions {
+    margin-top: 0.5rem;
+  }
+  .p3-word {
+    min-height: 2.75rem;
+  }
+  .p3-shelf-foot {
+    position: absolute;
+    right: 0.875rem;
+    bottom: calc(0.875rem + env(safe-area-inset-bottom, 0px));
+    left: 0.875rem;
+    max-width: none;
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    padding: 0;
+  }
+  .p3-key {
+    min-height: 2.875rem;
+  }
+  .p3-shelf-foot > .p3-key:not(.p3-shelf-more) {
+    flex: 1;
+    padding: 0 0.75rem;
+  }
+  .p3-shelf-commands {
+    display: none;
+  }
+  .p3-shelf-more {
+    display: inline-flex;
+    width: 3.25rem;
+    padding: 0;
+  }
+  .p3-shelf-note {
+    top: 32%;
+    font-size: 1.375rem;
+    padding: 1rem 3rem 1.125rem 1.25rem;
+  }
+}
+@media (max-width: 47.99rem) and (max-height: 34rem) {
+  .p3-shelf-list {
+    bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+  }
+  .p3-book-text {
+    display: none;
+  }
+}

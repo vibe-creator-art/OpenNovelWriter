@@ -7,9 +7,10 @@ import path from 'node:path'
 import test from 'node:test'
 
 import { combinePlugins, createAnalyzer } from './analyze.mjs'
+import { prepareCopy } from './copy.mjs'
 import { checkPluginDependencies, mergeDependencies } from './dependencies.mjs'
-import { listSnapshotFiles, requireGitRepository, takeSnapshot } from './git.mjs'
-import { forbiddenPathReason, isListName, matchSelection, readLists, readPlugin, readPlugins, writeLists } from './store.mjs'
+import { listSnapshotFiles, readSnapshotFile, requireGitRepository, takeSnapshot } from './git.mjs'
+import { forbiddenPathReason, isListName, matchSelection, readLists, readPlugin, readPlugins, repoPaths, ROOT_DIR, writeLists } from './store.mjs'
 
 const PAGE = 'web/src/page.tsx'
 const SOURCE = `import { a } from 'a'
@@ -44,6 +45,13 @@ function makeRepository(context) {
 function write(root, file, content) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
     fs.writeFileSync(path.join(root, file), content)
+}
+
+/** Files of ONW itself, committed at their own paths. */
+function commitOwnFiles(root, files) {
+    for (const file of files) write(root, file, fs.readFileSync(path.join(ROOT_DIR, file)))
+    run(root, 'add', '.')
+    run(root, 'commit', '-qm', "ONW's own files")
 }
 
 /** A plugin made the way `plugin.sh save` makes one: from edits of the committed file. */
@@ -162,10 +170,127 @@ test('a file that was only touched is not a local change', async (context) => {
     assert.equal(snapshot.commit, snapshot.head)
 })
 
+test('new files are part of the snapshot before Git tracks them; ignored files and what the user keeps are not', async (context) => {
+    const root = makeRepository(context)
+    // The real rules: they decide what stays out of a build.
+    commitOwnFiles(root, ['.gitignore', 'web/.gitignore'])
+    const tracked = await listSnapshotFiles(root, await takeSnapshot(root))
+
+    const added = ['web/instrumentation.ts', 'web/public/icon.webp', 'web/src/announced.ts', 'web/src/new.ts', 'web/src/新的 组件/panel.tsx']
+    for (const file of added) write(root, file, `content of ${file}`)
+    run(root, 'add', '--intent-to-add', 'web/src/announced.ts')
+    for (const file of [
+        '.plugin-build/web/src/page.tsx', '.plugin-dev/mine/web/src/page.tsx', 'plugins/mine/files/web/src/mine.ts', 'plugins/mine/plugin.json',
+        'web/.env', 'web/.env.production.local', 'web/.next/BUILD_ID', 'web/node_modules/react/index.js', 'web/prisma/dev.db',
+        'web/public/uploads/.trash/1.jpg', 'web/public/uploads/2.png', 'web/public/uploads/3.jpg', 'web/public/uploads/4.webp',
+        'launcher-output.txt',
+    ]) write(root, file, 'not source')
+    write(root, 'web/src/other-repository/index.ts', 'not source')
+    run(path.join(root, 'web/src/other-repository'), 'init', '-q')
+
+    const snapshot = await takeSnapshot(root)
+    assert.equal(snapshot.dirty, true)
+    assert.deepEqual([...await listSnapshotFiles(root, snapshot)].sort(), [...tracked, ...added].sort())
+    for (const file of added) assert.equal((await readSnapshotFile(root, snapshot, file)).toString(), `content of ${file}`)
+})
+
+test('a snapshot has the files as they are, and leaves them, the index and the stash list alone', async (context) => {
+    const root = makeRepository(context)
+    write(root, 'web/src/removed.ts', 'removed\n')
+    write(root, 'web/src/staged.ts', 'committed\n')
+    run(root, 'add', '.')
+    run(root, 'commit', '-qm', 'more files')
+    write(root, PAGE, `${SOURCE}// in the stash\n`)
+    run(root, 'stash')
+
+    write(root, 'web/src/staged.ts', 'staged\n')
+    write(root, 'web/src/staged-new.ts', 'staged\n')
+    run(root, 'add', '.')
+    write(root, 'web/src/staged.ts', 'changed since\n')
+    write(root, 'web/src/new.ts', 'new\n')
+    fs.rmSync(path.join(root, 'web/src/removed.ts'))
+
+    const read = () => ({
+        index: fs.readFileSync(path.join(root, '.git/index')).toString('base64'),
+        // Without the option, `git status` writes the index itself.
+        status: run(root, '--no-optional-locks', 'status', '--porcelain'),
+        stash: run(root, 'stash', 'list'),
+        head: run(root, 'rev-parse', 'HEAD'),
+        branches: run(root, 'for-each-ref'),
+        files: Object.fromEntries(fs.readdirSync(path.join(root, 'web/src')).map((name) => [name, fs.readFileSync(path.join(root, 'web/src', name), 'utf8')])),
+    })
+    const before = read()
+    assert.equal(before.stash.trim().split('\n').length, 1)
+    const snapshot = await takeSnapshot(root)
+    assert.deepEqual(read(), before)
+
+    const source = [...await listSnapshotFiles(root, snapshot)].filter((file) => file.startsWith('web/src/'))
+    const contents = await Promise.all(source.map(async (file) => [path.basename(file), (await readSnapshotFile(root, snapshot, file)).toString()]))
+    assert.deepEqual(Object.fromEntries(contents), before.files)
+})
+
+test('a change in the same second as the last commit is part of the snapshot', async (context) => {
+    const root = makeRepository(context)
+    // Without this, Git may notice the change by a time that a test cannot set.
+    run(root, 'config', 'core.trustctime', 'false')
+    const setTime = (file) => fs.utimesSync(path.join(root, file), 1_750_000_000, 1_750_000_000)
+    setTime(PAGE)
+    run(root, 'add', '.')
+    setTime('.git/index')
+    write(root, PAGE, SOURCE.replace('const one = 1', 'const one = 7'))
+    setTime(PAGE)
+    assert.match((await readSnapshotFile(root, await takeSnapshot(root), PAGE)).toString(), /const one = 7/)
+})
+
+test("ONW's own new files are in the copy a plugin is written in, but not in the saved plugin", async (context) => {
+    const root = makeRepository(context)
+    const scripts = fs.readdirSync(path.join(ROOT_DIR, 'web/scripts/plugins')).filter((name) => name.endsWith('.mjs')).map((name) => `web/scripts/plugins/${name}`)
+    commitOwnFiles(root, ['.gitignore', 'web/.gitignore', 'web/src/lib/server/prisma-sqlite.cjs', ...scripts])
+    fs.symlinkSync(path.join(ROOT_DIR, 'web/node_modules'), path.join(root, 'web/node_modules'), 'junction')
+    const plugin = (...args) => execFileSync(process.execPath, [path.join(root, 'web/scripts/plugins/author.mjs'), ...args], { encoding: 'utf8' })
+
+    write(root, 'web/src/new.ts', 'new in ONW\n')
+    plugin('new', 'mine')
+    const copy = path.join(root, '.plugin-dev/mine')
+    assert.equal(fs.readFileSync(path.join(copy, 'web/src/new.ts'), 'utf8'), 'new in ONW\n')
+    write(copy, PAGE, SOURCE.replace('const one = 1', 'const one = 10'))
+    write(copy, 'web/src/plugins/mine/index.ts', 'new in the plugin\n')
+    plugin('save', 'mine')
+
+    const { added, patch } = readPlugin(path.join(root, 'plugins/mine'))
+    assert.deepEqual([...added.keys()], ['web/src/plugins/mine/index.ts'])
+    assert.deepEqual(patch.toString().match(/^diff --git .*$/gm), [`diff --git a/${PAGE} b/${PAGE}`])
+})
+
 test('a folder inside another repository is not a checkout of its own', async (context) => {
     const root = makeRepository(context)
     await requireGitRepository(root)
     await assert.rejects(requireGitRepository(path.join(root, 'web')), /Git checkout/)
+})
+
+test('the copy to start from is no folder right inside the project, where VS Code would list it', async (context) => {
+    const root = makeRepository(context)
+    const { buildCopy } = repoPaths(root)
+    await prepareCopy(root, buildCopy, await takeSnapshot(root))
+    assert.equal(fs.readFileSync(path.join(buildCopy, PAGE), 'utf8'), SOURCE)
+    const inside = fs.readdirSync(root).filter((name) => name !== '.git' && fs.existsSync(path.join(root, name, '.git')))
+    assert.deepEqual(inside, [])
+})
+
+test('the old copy is deleted, also with a new one in it, and the packages it links to stay', async (context) => {
+    const root = makeRepository(context)
+    write(root, 'web/node_modules/real/index.js', 'real')
+    const snapshot = await takeSnapshot(root)
+    const old = path.join(root, '.plugin-build')
+    for (const copies of [[old], [old, repoPaths(root).buildCopy]]) {
+        for (const copy of copies) await prepareCopy(root, copy, snapshot)
+        assert.equal(fs.readFileSync(path.join(old, 'node_modules/real/index.js'), 'utf8'), 'real')
+        execFileSync(process.execPath, [path.join(import.meta.dirname, 'remove-old-copy.mjs'), root])
+        assert.equal(fs.existsSync(old), false)
+        assert.equal(fs.readFileSync(path.join(root, 'web/node_modules/real/index.js'), 'utf8'), 'real')
+        assert.equal(run(root, 'worktree', 'list').trim().split('\n').length, 1)
+    }
+    assert.equal(fs.readFileSync(path.join(root, PAGE), 'utf8'), SOURCE)
 })
 
 test('a plugin cannot reach the database, the packages, the launcher or anything outside', () => {
@@ -173,6 +298,7 @@ test('a plugin cannot reach the database, the packages, the launcher or anything
         'web/prisma/schema.prisma': 'database',
         'web/package.json': 'packages',
         'launcher.sh': 'launcher',
+        'launcher-plugins.bat': 'launcher',
         'web/scripts/next.mjs': 'launcher',
         '../elsewhere.ts': 'outside',
         '/etc/hosts': 'outside',

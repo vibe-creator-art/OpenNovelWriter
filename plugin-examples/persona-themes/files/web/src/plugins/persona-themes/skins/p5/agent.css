@@ -1,0 +1,207 @@
+/* A conversation on a black phone screen: the author's words on torn white paper, the Agent's straight on
+   the black, a red line hopping down the side from one to the next. */
+html[data-persona='p5'] [data-pt='agent'] {
+  background: none;
+}
+html[data-persona='p5'] [data-pt='agent-head'] {
+  height: 2.875rem;
+  border: 0;
+  font-family: var(--p5-label);
+  font-weight: 800;
+}
+html[data-persona='p5'] [data-pt='agent-head'] {
+  --muted-foreground: #fff;
+}
+html[data-persona='p5'] [data-pt='timeline'] > div {
+  padding-left: 2.625rem;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='92'%3E%3Cpath d='M7,-2 L7,20 L17,34 L6,52 L16,66 L7,80 L7,94' fill='none' stroke='%23e60012' stroke-width='5' stroke-linejoin='miter'/%3E%3C/svg%3E") 8px 0 / 24px 92px repeat-y;
+}
+html[data-persona='p5'] [data-pt='timeline'] > div:has([data-pt='agent-empty']) {
+  padding-left: 1rem;
+  background: none;
+}
+
+/* The ticks that jump from turn to turn are cut into the panel's edge, clear of the line. */
+html[data-persona='p5'] [data-pt='timeline'] .sticky:has(> nav) {
+  margin-left: -2.625rem;
+}
+html[data-persona='p5'] [data-pt='timeline'] nav {
+  /* So that the preview can measure itself against the panel. */
+  position: static;
+}
+html[data-persona='p5'] [data-pt='timeline'] nav button > span {
+  height: 4px;
+  border-radius: 0;
+  background: #8f8984;
+}
+html[data-persona='p5'] [data-pt='timeline'] nav button:is([aria-current], :hover, :focus-visible) > span {
+  background: #fff;
+}
+html[data-persona='p5'] [data-pt='timeline'] nav > div {
+  width: min(28rem, calc(100% - 5rem));
+  border: 3px solid #fff;
+  border-radius: 0;
+  background: #0a0a0a;
+  box-shadow: 7px 7px 0 var(--p5-red);
+}
+
+/* The Agent's end of the line. */
+html[data-persona='p5'] [data-pt='reply'] {
+  position: relative;
+}
+html[data-persona='p5'] [data-pt='reply']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -2.1875rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='2,4 22,1 23,20 12,23 1,21' fill='%23fff'/%3E%3Cpath d='M9.4,4.6 h5.2 l.7,2.6 l2.6,7 l-5.5,7 h-.8 l-5.5,-7 l2.6,-7z' fill='%230a0a0a'/%3E%3Ccircle cx='12' cy='12.6' r='1.4' fill='%23e60012'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* The author's bubble: a white scrap on a red one. */
+html[data-persona='p5'] .pt-bubble {
+  --foreground: #0a0a0a;
+  --muted-foreground: #4b4643;
+  --background: #fff;
+  --muted: #ece9e4;
+  --border: rgb(10 10 10 / 24%);
+  position: relative;
+  isolation: isolate;
+  padding: 0.75rem 1.875rem 1.0625rem 1.125rem;
+  background: var(--p5-red);
+  color: #0a0a0a;
+  clip-path: polygon(7px 8px, calc(100% - 14px) 3px, calc(100% - 9px) calc(100% - 24px), 100% calc(100% - 7px), calc(100% - 24px) calc(100% - 9px), calc(100% - 40px) 100%, 5px calc(100% - 1px));
+  font-weight: 500;
+}
+html[data-persona='p5'] .pt-bubble::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 5px;
+  background: #fff;
+  clip-path: polygon(0 7px, 38% 3px, 39% 0, calc(100% - 20px) 2px, calc(100% - 15px) calc(100% - 22px), calc(100% - 3px) calc(100% - 3px), calc(100% - 27px) calc(100% - 8px), 62% calc(100% - 4px), 60% 100%, 4px calc(100% - 3px));
+}
+
+html[data-persona='p5'] [data-pt='composer'] {
+  position: relative;
+  z-index: 0;
+  margin: 2px 4px 6px 2px;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+html[data-persona='p5'] [data-pt='composer']::before,
+html[data-persona='p5'] [data-pt='composer']::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+html[data-persona='p5'] [data-pt='composer']::before {
+  inset: -3px -4px -4px;
+  background: #fff;
+  clip-path: polygon(0 5px, 46% 1px, 100% 0, calc(100% - 4px) calc(100% - 5px), 58% calc(100% - 2px), 5px 100%);
+}
+html[data-persona='p5'] [data-pt='composer']::after {
+  inset: 0;
+  background: #0a0a0a;
+  clip-path: polygon(0 5px, 46% 1px, calc(100% - 1px) 0, calc(100% - 4px) calc(100% - 4px), 58% calc(100% - 1px), 4px 100%);
+}
+html[data-persona='p5'] [data-pt='composer']:has(textarea:focus) {
+  border-color: transparent;
+  box-shadow: none;
+}
+html[data-persona='p5'] [data-pt='composer']:has(textarea:focus)::before {
+  inset: -4px -9px -10px -4px;
+  background: linear-gradient(115deg, #fff 58%, var(--p5-red) 58.3%);
+}
+
+/* Sending: a slab that turns red once there is something to send. */
+html[data-persona='p5'] :is(.agent-send, .agent-stop) {
+  width: 38px;
+  border-radius: 0;
+  clip-path: polygon(16% 0, 100% 4%, 86% 100%, 0 94%);
+}
+html[data-persona='p5'] .agent-send {
+  --agent-send-ink: #fff;
+  background: #3a3535;
+}
+html[data-persona='p5'] .agent-send::before {
+  background: var(--p5-red);
+  box-shadow: none;
+}
+html[data-persona='p5'] .agent-send:disabled {
+  color: #fff;
+}
+html[data-persona='p5'] .agent-send:disabled > svg {
+  opacity: 0.75;
+}
+html[data-persona='p5'] :is(.agent-send, .agent-stop):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+
+/* What the reply took: a ticket, not a pill. */
+html[data-persona='p5'] [data-agent-turn-summary] {
+  border: 2px solid rgb(255 255 255 / 34%);
+  border-radius: 0;
+  color: var(--pt-ink-2);
+  font-family: var(--p5-label);
+  font-weight: 600;
+}
+html[data-persona='p5'] [data-agent-turn-summary]:is(:hover, :focus-visible) {
+  --muted-foreground: #0a0a0a;
+  background: #fff;
+  color: #0a0a0a;
+}
+
+/* Something is missing before a message can go out. */
+html[data-persona='p5'] [data-agent-send-blocked] {
+  border: 0;
+  padding-block: 0.5625rem;
+  background: var(--p5-red);
+  clip-path: polygon(0 4px, 62% 1px, 100% 3px, calc(100% - 5px) 100%, 4px calc(100% - 2px));
+  color: #fff;
+  font-family: var(--p5-label);
+  font-weight: 700;
+}
+html[data-persona='p5'] [data-pt='composer'] .text-amber-600 {
+  color: inherit;
+}
+
+/* No conversation yet: a burst, a loud line, and a few ways to begin. */
+html[data-persona='p5'] [data-pt='agent-empty'] .agent-halo {
+  width: 7rem;
+  height: 7rem;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+  clip-path: polygon(50% 3.9%, 58.9% 17.5%, 71.5% 16.5%, 75% 27.1%, 89.6% 31.9%, 82.6% 45.4%, 91.8% 56%, 80.3% 64.2%, 82.7% 78.3%, 67.7% 79%, 61.6% 89.6%, 50.9% 81.5%, 36.9% 94.5%, 31.1% 78.1%, 18.6% 77.2%, 20.8% 64.1%, 6.6% 56.2%, 18% 45.1%, 7.6% 30.6%, 26.3% 29.4%, 28.5% 16.6%, 39.9% 18.6%);
+  color: #0a0a0a;
+}
+html[data-persona='p5'] [data-pt='agent-empty'] .agent-halo > svg {
+  width: 2rem;
+  height: 2rem;
+}
+html[data-persona='p5'] [data-pt='agent-empty'] .agent-halo + div {
+  font-family: var(--p5-label);
+  font-size: 1.125rem;
+  font-weight: 900;
+}
+html[data-persona='p5'] [data-pt='agent-empty'] button.agent-enter {
+  border: 2px solid #fff;
+  border-radius: 0;
+  background: #0a0a0a;
+  color: #fff;
+  font-weight: 700;
+}
+html[data-persona='p5'] [data-pt='agent-empty'] button.agent-enter:is(:hover, :focus-visible) {
+  background: #fff;
+  box-shadow: 4px 4px 0 var(--p5-red);
+  color: #0a0a0a;
+}
+html[data-persona='p5'] [data-agent-no-model] .text-amber-700 {
+  color: #fff;
+}

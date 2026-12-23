@@ -1,16 +1,19 @@
 'use client'
 
-import type { ComponentProps, ReactNode } from 'react'
-import { AlertTriangle, ArrowUpCircle, Check, Loader2, Lock, type LucideIcon } from 'lucide-react'
+import { createContext, useContext, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react'
+import { AlertTriangle, ArrowUpCircle, Check, ChevronLeft, Loader2, Lock, type LucideIcon } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { useIsMobile } from '@/hooks/use-is-mobile'
+import { useStartAtTop } from '@/hooks/use-start-at-top'
+import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { NoteEditor } from '@/components/editor/note-editor/note-editor'
 import { PanelEmpty, PanelRow, PanelScroll, PanelSectionHeader, PanelToolbar } from '@/components/editor/panel-list'
 
 // The frame the Prompts, Skills and Agent tabs share: the library's list on the left, the open
-// item on the right under its name. Colour is kept for what is selected, switched on or current,
-// and for telling the categories apart.
+// item on the right under its name; on a phone, one or the other. Colour is kept for what is
+// selected, switched on or current, and for telling the categories apart.
 
 export type LibraryTone = 'indigo' | 'cyan' | 'green' | 'amber' | 'neutral'
 
@@ -50,8 +53,37 @@ export function LibraryMark({ icon: Icon, tone = 'neutral', size = 'sm' }: {
     )
 }
 
-export function LibraryLayout({ children }: { children: ReactNode }) {
-    return <div className="flex h-full min-h-0 w-full min-w-0 overflow-hidden">{children}</div>
+type LibraryLayoutProps = {
+    /** Whether a phone shows the open item. Without it, the list. */
+    itemOpen?: boolean
+    /** On a phone, the way from the item back to the list. */
+    backLabel?: string
+    onBack?: () => void
+    /** What went wrong last, as the list's toolbar has it: a phone says it over the item as well. */
+    error?: string | null
+    /** From useItemKey: the item side starts at its top whenever this changes. */
+    itemKey?: number
+}
+
+const LibraryLayoutContext = createContext<LibraryLayoutProps>({})
+
+/**
+ * The list, and the open item beside it. A phone has room for only one of them. Both stay in the
+ * page all the same, so the list keeps its place and an edit goes on being saved.
+ */
+export function LibraryLayout({ children, ...props }: LibraryLayoutProps & { children: ReactNode }) {
+    return (
+        <LibraryLayoutContext.Provider value={props}>
+            <div
+                className={cn(
+                    'flex h-full min-h-0 w-full min-w-0 overflow-hidden max-md:[&>section]:w-full max-md:[&>section]:border-r-0',
+                    props.itemOpen ? 'max-md:[&>section:first-child]:hidden' : 'max-md:[&>section:last-child]:hidden'
+                )}
+            >
+                {children}
+            </div>
+        </LibraryLayoutContext.Provider>
+    )
 }
 
 /** The list side: a toolbar, the list, and room at the foot for what the library can take in from outside. */
@@ -109,6 +141,7 @@ export function LibrarySection({ icon, tone, label, count, expanded, onToggle, a
     return (
         <section>
             <PanelSectionHeader
+                className="max-md:h-10"
                 label={
                     <span className="flex min-w-0 items-center gap-1.5">
                         <LibraryMark icon={icon} tone={tone} />
@@ -142,7 +175,7 @@ export function LibraryHeaderAction({ label, onClick, disabled, children }: {
             title={label}
             aria-label={label}
             disabled={disabled}
-            className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground/70 outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40 [&_svg]:h-3.5 [&_svg]:w-3.5"
+            className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground/70 outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40 max-md:size-10 [&_svg]:h-3.5 [&_svg]:w-3.5 max-md:[&_svg]:size-4"
             onClick={onClick}
         >
             {children}
@@ -154,9 +187,21 @@ export function LibraryHeaderAction({ label, onClick, disabled, children }: {
 export const LIBRARY_ROW_SELECTED =
     'bg-ss-accent-soft before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-ss-accent'
 
-/** A row of the library's list. The open one carries the accent. */
-export function LibraryRow({ selected, className, ...props }: ComponentProps<typeof PanelRow>) {
-    return <PanelRow {...props} selected={selected} className={cn('relative', selected && LIBRARY_ROW_SELECTED, className)} />
+/**
+ * A row of the library's list. The open one carries the accent. On a phone a long title is shown in
+ * full, for there is no pointer to rest on it, and the row's buttons are left to the item's own page.
+ */
+export function LibraryRow({ selected, className, actions, ...props }: ComponentProps<typeof PanelRow>) {
+    const isMobile = useIsMobile()
+    return (
+        <PanelRow
+            {...props}
+            selected={selected}
+            wrapTitle={isMobile}
+            actions={isMobile ? undefined : actions}
+            className={cn('relative max-md:min-h-11', selected && LIBRARY_ROW_SELECTED, className)}
+        />
+    )
 }
 
 /** A mark after a row's title that says the item came from an official preset and cannot be edited. */
@@ -168,9 +213,17 @@ export function LibraryLockMark({ label }: { label: string }) {
     )
 }
 
-/** On/off for one item, in the accent when on. */
+/** On/off for one item, in the accent when on. On a phone it is the large one, and a tap just beside it counts. */
 export function LibrarySwitch({ checked, size = 'sm', className, ...props }: ComponentProps<typeof Switch>) {
-    return <Switch {...props} checked={checked} size={size} className={cn(checked && 'bg-ss-accent', className)} />
+    const isMobile = useIsMobile()
+    return (
+        <Switch
+            {...props}
+            checked={checked}
+            size={isMobile ? 'default' : size}
+            className={cn('max-md:relative max-md:after:absolute max-md:after:-inset-2.5', checked && 'bg-ss-accent', className)}
+        />
+    )
 }
 
 export type LibrarySegmentOption<Value extends string> = {
@@ -210,7 +263,8 @@ export function LibrarySegment<Value extends string>({ options, value, onChange,
                         className={cn(
                             'flex min-w-0 items-center justify-center gap-1.5 rounded text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50',
                             size === 'sm' ? 'h-6 px-2.5' : 'h-7 px-3',
-                            fill && 'flex-auto',
+                            'max-md:h-10 max-md:min-w-10',
+                            fill && 'flex-auto max-md:gap-1 max-md:px-1',
                             active ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground enabled:hover:text-foreground'
                         )}
                         onClick={() => onChange(option.value)}
@@ -224,9 +278,39 @@ export function LibrarySegment<Value extends string>({ options, value, onChange,
     )
 }
 
-/** The item side. */
-export function LibraryDetail({ children }: { children: ReactNode }) {
-    return <section className="flex min-w-0 flex-1 flex-col">{children}</section>
+// On a phone every button, menu and field of the item side is large enough to tap, whatever size it
+// has for a mouse. A Button and a SelectTrigger both say their size in `data-size`.
+const TAP_SIZE =
+    'max-md:[&_:is([data-size],[data-slot=input])]:min-h-10 max-md:[&_[data-size^=icon]]:min-w-10'
+
+/** For a menu opened from these tabs, which lies outside them: on a phone its lines are large enough to tap. */
+export const LIBRARY_MENU = 'max-md:[&_:is([role^=menuitem],[role=option])]:min-h-10'
+
+/** The item side. A phone scrolls it as one page, header and all, under the header's bar. */
+export function LibraryDetail({ itemId, children }: {
+    /** Where one item can lead to another: tells them apart, so that the other one starts at its top too. */
+    itemId?: string
+    children: ReactNode
+}) {
+    const { itemOpen } = useContext(LibraryLayoutContext)
+    const ref = useRef<HTMLElement>(null)
+
+    // On a phone an item starts at its top, wherever the one before it was left.
+    useLayoutEffect(() => {
+        if (itemOpen) ref.current?.scrollTo(0, 0)
+    }, [itemId, itemOpen])
+
+    return (
+        <section
+            ref={ref}
+            className={cn(
+                'onw-editor-scrollbar flex min-w-0 flex-1 flex-col max-md:scroll-pt-14 max-md:overflow-y-auto max-md:overscroll-contain max-md:pb-[env(safe-area-inset-bottom)]',
+                TAP_SIZE
+            )}
+        >
+            {children}
+        </section>
+    )
 }
 
 /** How wide the item's column runs: `doc` for a page of text, `wide` for a workbench of panels. */
@@ -246,13 +330,31 @@ function LibraryColumn({ width, className, children }: {
     className?: string
     children: ReactNode
 }) {
-    return <div className={cn('mx-auto w-full px-6', WIDTH_CLASS[width], className)}>{children}</div>
+    return <div className={cn('mx-auto w-full px-6 max-md:max-w-none max-md:px-4', WIDTH_CLASS[width], className)}>{children}</div>
 }
 
 // A strip that does not scroll keeps room for a scrollbar all the same; otherwise its column
 // would sit a few pixels to the right of the scrolling body's. The room is as wide as the body's
-// own scrollbar, so the strip takes that scrollbar's class too.
-const STILL_STRIP = 'onw-editor-scrollbar shrink-0 overflow-hidden [scrollbar-gutter:stable]'
+// own scrollbar, so the strip takes that scrollbar's class too. On a phone the strip scrolls with
+// the body, and there is nothing to line up.
+const STILL_STRIP = 'onw-editor-scrollbar shrink-0 overflow-hidden [scrollbar-gutter:stable] max-md:[scrollbar-gutter:auto]'
+
+/**
+ * On a phone, over an item that scrolls away under it: the way back to the list, and what the
+ * header has at its right end elsewhere. LibraryDocEditor's toolbar stops right below, at this height.
+ */
+function LibraryPhoneBar({ children }: { children: ReactNode }) {
+    const { backLabel, onBack } = useContext(LibraryLayoutContext)
+    return (
+        <div className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-2 border-b bg-background px-2">
+            <Button type="button" variant="ghost" className="min-w-0 shrink gap-1 px-2 has-[>svg]:px-2" onClick={onBack}>
+                <ChevronLeft className="size-5" />
+                <span className="truncate">{backLabel}</span>
+            </Button>
+            <div className="flex shrink-0 items-center gap-2">{children}</div>
+        </div>
+    )
+}
 
 /**
  * The item's header: its name, what state it is in, what can be done with it. The bottom line is
@@ -271,28 +373,77 @@ export function LibraryHeader({ width, title, status, actions, description, meta
     meta?: ReactNode
     tabs?: ReactNode
 }) {
+    const isMobile = useIsMobile()
+    const { error } = useContext(LibraryLayoutContext)
+    const end = (
+        <>
+            {status}
+            {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+        </>
+    )
+
     return (
-        <header className={cn(STILL_STRIP, 'shadow-[inset_0_-1px_0_var(--border)]')}>
-            <LibraryColumn width={width} className={cn('pt-4', tabs ? 'pb-0' : 'pb-3.5')}>
-                <div className="flex items-center gap-3">
-                    <div className="min-w-0 flex-1">{title}</div>
-                    {status}
-                    {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
-                </div>
-                {description}
-                {meta && <div className="mt-2 flex flex-wrap items-center gap-1.5">{meta}</div>}
-                {tabs && <div className="mt-3">{tabs}</div>}
-            </LibraryColumn>
-        </header>
+        <>
+            {isMobile && <LibraryPhoneBar>{end}</LibraryPhoneBar>}
+            <header className={cn(STILL_STRIP, 'shadow-[inset_0_-1px_0_var(--border)]')}>
+                <LibraryColumn width={width} className={cn('pt-4 max-md:pt-3', tabs ? 'pb-0' : 'pb-3.5')}>
+                    {isMobile && error && <div className="mb-1 text-xs text-destructive">{error}</div>}
+                    <div className="flex items-center gap-3">
+                        <div className="min-w-0 flex-1">{title}</div>
+                        {!isMobile && end}
+                    </div>
+                    {description}
+                    {meta && <div className="mt-2 flex flex-wrap items-center gap-1.5 max-md:gap-y-3">{meta}</div>}
+                    {tabs && <div className="mt-3 max-md:mt-2">{tabs}</div>}
+                </LibraryColumn>
+            </header>
+        </>
     )
 }
 
 const FIELD_AS_TEXT =
     '-ml-2 block w-[calc(100%+0.5rem)] min-w-0 rounded-md bg-transparent px-2 outline-none transition-colors placeholder:font-normal placeholder:text-muted-foreground/60 enabled:hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-default disabled:opacity-100 disabled:[-webkit-text-fill-color:currentColor]'
 
+type LibraryFieldProps = {
+    value: string
+    onChange: (event: { target: { value: string } }) => void
+    onFocus?: () => void
+    onBlur?: () => void
+    disabled?: boolean
+    placeholder?: string
+    'aria-label': string
+}
+
+const onOneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ')
+
+/**
+ * A line of text, edited in place. A phone breaks a long one into lines instead of cutting it off
+ * at the edge; it is one line of text all the same, and the return key ends the edit.
+ */
+function LibraryField({ className, value, onChange, ...props }: LibraryFieldProps & { className: string }) {
+    const isMobile = useIsMobile()
+    const text = onOneLine(value)
+    if (!isMobile) return <input {...props} value={text} onChange={onChange} className={cn(FIELD_AS_TEXT, className)} />
+    return (
+        <textarea
+            {...props}
+            value={text}
+            rows={1}
+            enterKeyHint="done"
+            className={cn(FIELD_AS_TEXT, 'field-sizing-content resize-none overflow-hidden', className)}
+            onChange={(event) => onChange({ target: { value: onOneLine(event.target.value) } })}
+            onKeyDown={(event) => {
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+                event.preventDefault()
+                event.currentTarget.blur()
+            }}
+        />
+    )
+}
+
 /** The item's name, set as a heading and edited in place. */
-export function LibraryTitleInput({ className, ...props }: ComponentProps<'input'>) {
-    return <input {...props} className={cn(FIELD_AS_TEXT, 'h-9 text-lg font-semibold', className)} />
+export function LibraryTitleInput(props: LibraryFieldProps) {
+    return <LibraryField {...props} className="h-9 text-lg font-semibold max-md:h-auto max-md:min-h-10 max-md:py-1.5" />
 }
 
 /** A heading for a page that has no name to edit. */
@@ -301,8 +452,8 @@ export function LibraryTitle({ children }: { children: ReactNode }) {
 }
 
 /** The line under the name, edited in place. */
-export function LibraryDescriptionInput({ className, ...props }: ComponentProps<'input'>) {
-    return <input {...props} className={cn(FIELD_AS_TEXT, 'mt-0.5 h-7 text-sm text-muted-foreground', className)} />
+export function LibraryDescriptionInput(props: LibraryFieldProps) {
+    return <LibraryField {...props} className="mt-0.5 h-7 text-sm text-muted-foreground max-md:mt-0 max-md:h-auto max-md:min-h-10 max-md:py-2" />
 }
 
 export type LibrarySaveState = 'idle' | 'saving' | 'saved' | 'error'
@@ -320,7 +471,8 @@ export function LibrarySaveStatus({ state, label }: { state: LibrarySaveState; l
             {state === 'saving' && <Loader2 className="h-3 w-3 animate-spin" />}
             {state === 'saved' && <Check className="h-3 w-3" />}
             {state === 'error' && <AlertTriangle className="h-3 w-3" />}
-            {label}
+            {/* A phone has the icon speak for what goes well, and keeps the room for the bar's other parts. */}
+            <span className={cn(state !== 'error' && 'max-md:sr-only')}>{label}</span>
         </span>
     )
 }
@@ -338,7 +490,7 @@ export function LibraryChip({ tone = 'neutral', className, children, ...props }:
     )
 }
 
-/** A label of the meta line that does something when pressed. */
+/** A label of the meta line that does something when pressed. On a phone a tap just above or below it counts too. */
 export function LibraryChipButton({ tone = 'neutral', className, children, ...props }: ComponentProps<'button'> & {
     tone?: LibraryTone
 }) {
@@ -349,7 +501,7 @@ export function LibraryChipButton({ tone = 'neutral', className, children, ...pr
             className={cn(
                 CHIP,
                 TONE_CLASS[tone],
-                'outline-none transition-[filter,box-shadow] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-60 dark:hover:brightness-125',
+                'outline-none transition-[filter,box-shadow] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-60 max-md:relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-2 dark:hover:brightness-125',
                 className
             )}
         >
@@ -395,14 +547,17 @@ type LibraryTabItem<Tab extends string> = {
     count?: number
 }
 
-/** The header's tabs. Each underline is as wide as its label and lies on the header's bottom line. */
+/**
+ * The header's tabs. Each underline is as wide as its label and lies on the header's bottom line.
+ * On a phone they share the width of the screen, and scroll sideways where that is too little.
+ */
 export function LibraryTabs<Tab extends string>({ tabs, value, onChange }: {
     tabs: LibraryTabItem<Tab>[]
     value: Tab
     onChange: (tab: Tab) => void
 }) {
     return (
-        <div role="tablist" className="flex gap-5">
+        <div role="tablist" className="flex gap-5 max-md:gap-2 max-md:overflow-x-auto max-md:[scrollbar-width:none]">
             {tabs.map((tab) => {
                 const active = tab.id === value
                 return (
@@ -413,7 +568,7 @@ export function LibraryTabs<Tab extends string>({ tabs, value, onChange }: {
                         aria-selected={active}
                         onClick={() => onChange(tab.id)}
                         className={cn(
-                            'flex items-center gap-1.5 border-b-2 px-0.5 pb-2.5 pt-1 text-sm font-medium outline-none transition-colors focus-visible:text-foreground',
+                            'flex items-center gap-1.5 border-b-2 px-0.5 pb-2.5 pt-1 text-sm font-medium outline-none transition-colors focus-visible:text-foreground max-md:min-h-11 max-md:flex-auto max-md:justify-center max-md:whitespace-nowrap',
                             active
                                 ? 'border-ss-accent text-foreground'
                                 : 'border-transparent text-muted-foreground hover:border-foreground/20 hover:text-foreground focus-visible:border-foreground/20'
@@ -430,15 +585,18 @@ export function LibraryTabs<Tab extends string>({ tabs, value, onChange }: {
     )
 }
 
-/** Where the item's content scrolls, under the header. */
+/** Where the item's content scrolls, under the header. On a phone the whole item does. */
 export function LibraryBody({ width, className, children }: {
     width: LibraryWidth
     className?: string
     children: ReactNode
 }) {
+    const { itemKey } = useContext(LibraryLayoutContext)
+    const ref = useStartAtTop<HTMLDivElement>(itemKey)
+
     return (
-        <div className="onw-editor-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
-            <LibraryColumn width={width} className={cn('py-5', className)}>
+        <div ref={ref} className="onw-editor-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] max-md:flex-none max-md:overflow-visible">
+            <LibraryColumn width={width} className={cn('py-5 max-md:py-4', className)}>
                 {children}
             </LibraryColumn>
         </div>
@@ -475,7 +633,7 @@ export function LibraryEmptyBox({ children }: { children: ReactNode }) {
 /**
  * The body of an item that is one Markdown file, shown formatted and edited that way. It is as
  * wide as the pane, so its scrollbar is the pane's, and it keeps its text in the header's column.
- * The file's name and size ride at the end of the editor's toolbar.
+ * The file's name and size ride at the end of the editor's toolbar, or above it where that is full.
  */
 export function LibraryDocEditor({ fileName, countLabel, value, onChange, readOnly, placeholder }: {
     fileName: string
@@ -486,22 +644,35 @@ export function LibraryDocEditor({ fileName, countLabel, value, onChange, readOn
     readOnly?: boolean
     placeholder?: string
 }) {
+    const { itemKey } = useContext(LibraryLayoutContext)
+    const isMobile = useIsMobile()
+    const file = (
+        <span className="flex items-center gap-2 whitespace-nowrap text-xs text-muted-foreground/80">
+            <span className="font-mono">{fileName}</span>
+            <span className="tabular-nums">{countLabel}</span>
+        </span>
+    )
+    // The formatting buttons take a phone's whole width.
+    const fileAbove = isMobile && !readOnly
+
     return (
-        <NoteEditor
-            bare
-            column={DOC_COLUMN}
-            value={value}
-            onChange={onChange}
-            readOnly={readOnly}
-            placeholder={placeholder}
-            className="min-h-0 flex-1"
-            toolbarEnd={
-                <span className="flex items-center gap-2 whitespace-nowrap text-xs text-muted-foreground/80">
-                    <span className="font-mono">{fileName}</span>
-                    <span className="tabular-nums">{countLabel}</span>
-                </span>
-            }
-        />
+        <>
+            {fileAbove && <div className="shrink-0 px-4 pt-3">{file}</div>}
+            <NoteEditor
+                bare
+                column={DOC_COLUMN}
+                noteKey={itemKey}
+                value={value}
+                onChange={onChange}
+                readOnly={readOnly}
+                placeholder={placeholder}
+                // On a phone the text runs to its full length in the item's page, and the toolbar stops under the bar.
+                className="min-h-0 flex-1 max-md:flex-[1_0_auto]"
+                toolbarClassName="max-md:sticky max-md:top-12 max-md:z-10 max-md:bg-background"
+                contentClassName="max-md:overflow-visible"
+                toolbarEnd={fileAbove ? undefined : file}
+            />
+        </>
     )
 }
 

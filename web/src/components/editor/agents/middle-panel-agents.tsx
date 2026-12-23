@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { AgentPresetPublishDialog } from '@/components/editor/agents/agent-preset-publish-dialog'
 import {
+    LIBRARY_MENU,
     LibraryChip,
     LibraryDetail,
     LibraryDocEditor,
@@ -37,6 +38,10 @@ import {
     LibraryTitleInput,
 } from '@/components/editor/library/library-frame'
 import { LibraryCleanup, type LibraryCleanupEntry } from '@/components/editor/library/library-cleanup'
+import { closingSave } from '@/components/editor/library/draft-saver'
+import { useDraftSaver } from '@/components/editor/library/use-draft-saver'
+import { useItemKey } from '@/components/editor/library/use-item-key'
+import { useLibraryItemOpen } from '@/components/editor/library/use-library-item-open'
 import { LibraryPresetSection } from '@/components/editor/library/library-preset-section'
 import { PanelEmpty, PanelRowAction, PanelSearch, toPreviewLine } from '@/components/editor/panel-list'
 
@@ -46,11 +51,7 @@ type MiddlePanelAgentsProps = {
     novelId?: string
 }
 
-type SavedDraftSnapshot = {
-    id: string
-    name: string
-    content: string
-}
+type AgentDraft = Pick<Agent, 'name' | 'content'>
 
 function sortAgents(list: Agent[]) {
     return [...list].sort(
@@ -89,19 +90,20 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
     const [publishBusy, setPublishBusy] = useState(false)
     const [publishError, setPublishError] = useState<string | null>(null)
 
-    const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-    const lastSavedRef = useRef<SavedDraftSnapshot | null>(null)
-    const latestDraftRef = useRef({ name: '', content: '' })
-    const saveRequestIdRef = useRef(0)
+    const lastSavedRef = useRef<(AgentDraft & Pick<Agent, 'id'>) | null>(null)
+    const latestDraftRef = useRef<AgentDraft>({ name: '', content: '' })
     const hasRestoredViewStateRef = useRef(false)
     const hasInitializedPersistenceRef = useRef(false)
 
     const storageKey = useMemo(() => `editor_agent_view_state_${novelId ?? 'global'}`, [novelId])
+    const [itemOpen, setItemOpen] = useLibraryItemOpen('agents', novelId)
+    const { itemKey, expectCopy, showItem } = useItemKey()
 
     const loadAgents = useCallback(async () => {
         setLoading(true)
         setError(null)
         try {
+            await closingSave()
             const { agents: list } = await agentApi.list()
             const sorted = sortAgents(list)
             setAgents(sorted)
@@ -205,92 +207,82 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
             return
         }
 
-        setDraftName(selectedAgent.name)
-        setDraftContent(selectedAgent.content)
-        latestDraftRef.current = {
-            name: selectedAgent.name,
-            content: selectedAgent.content,
-        }
-        lastSavedRef.current = {
-            id: selectedAgent.id,
-            name: selectedAgent.name,
-            content: selectedAgent.content,
-        }
-        setSaveState('idle')
-    }, [selectedAgent])
-
-    useEffect(() => {
-        latestDraftRef.current = {
-            name: draftName,
-            content: draftContent,
-        }
-    }, [draftContent, draftName])
-
-    useEffect(() => {
-        if (!selectedAgent) return
-        if (editorReadOnly) return
-
+        const { id, name, content } = selectedAgent
         const lastSaved = lastSavedRef.current
-        if (!lastSaved || lastSaved.id !== selectedAgent.id) return
-        if (draftName === lastSaved.name && draftContent === lastSaved.content) return
+        // The text this editor saved itself, or the same text on an agent that was turned on or off.
+        // The author may have typed on since, so the draft stays.
+        if (lastSaved?.id === id && lastSaved.name === name && lastSaved.content === content) return
 
-        if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+        if (lastSaved?.id !== id) showItem(id)
+        setDraftName(name)
+        setDraftContent(content)
+        latestDraftRef.current = { name, content }
+        lastSavedRef.current = { id, name, content }
+        setSaveState('idle')
+    }, [selectedAgent, showItem])
 
-        saveTimerRef.current = setTimeout(async () => {
-            const requestId = ++saveRequestIdRef.current
-            const previousAgentId = selectedAgent.id
-            const pendingName = draftName
-            const pendingContent = draftContent
-            setSaveState('saving')
+    /** Sends one state of the draft to the server. Resolves to whether it was saved. */
+    const saveDraft = async (agentId: string, draft: AgentDraft) => {
+        setSaveState('saving')
+        try {
+            const { agent } = await agentApi.update(agentId, draft)
+            setAgents((prev) => sortAgents(prev.map((item) => (item.id === agentId ? agent : item))))
+            if (lastSavedRef.current?.id !== agentId) return true
 
-            try {
-                const { agent } = await agentApi.update(previousAgentId, {
-                    name: pendingName,
-                    content: pendingContent,
-                })
-
-                if (requestId !== saveRequestIdRef.current) return
-                if (
-                    latestDraftRef.current.name !== pendingName
-                    || latestDraftRef.current.content !== pendingContent
-                ) {
-                    return
-                }
-
-                setAgents((prev) => sortAgents(prev.map((item) => (item.id === previousAgentId ? agent : item))))
-                setSelectedAgentId((prev) => (prev === previousAgentId ? agent.id : prev))
-                setDraftName(agent.name)
-                setDraftContent(agent.content)
-                latestDraftRef.current = { name: agent.name, content: agent.content }
-                lastSavedRef.current = {
-                    id: agent.id,
-                    name: agent.name,
-                    content: agent.content,
-                }
-                setError(null)
-                setSaveState('saved')
-                window.setTimeout(() => {
-                    if (saveRequestIdRef.current === requestId) setSaveState('idle')
-                }, 900)
-            } catch (err) {
-                console.error(err)
-                if (requestId !== saveRequestIdRef.current) return
-                setSaveState('error')
-                const status = err && typeof err === 'object' && 'status' in err ? (err as { status?: unknown }).status : null
-                if (status === 409) {
-                    setError(t('errors.nameAlreadyExists'))
-                } else if (status === 400) {
-                    setError(t('errors.nameCannotBeEmpty'))
-                } else {
-                    setError(err instanceof Error ? err.message : t('errors.saveFailed'))
-                }
+            const { name, content } = agent
+            lastSavedRef.current = { id: agentId, name, content }
+            setError(null)
+            if (latestDraftRef.current !== draft) {
+                // Typed on meanwhile: that is saved next.
+                setSaveState('idle')
+                return true
             }
-        }, 650)
-
-        return () => {
-            if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+            // The server trims the name and ends the text with a newline.
+            latestDraftRef.current = { name, content }
+            setDraftName(name)
+            setDraftContent(content)
+            setSaveState('saved')
+            window.setTimeout(() => setSaveState((state) => (state === 'saved' ? 'idle' : state)), 900)
+            return true
+        } catch (err) {
+            console.error(err)
+            if (lastSavedRef.current?.id !== agentId) return false
+            setSaveState('error')
+            const status = err && typeof err === 'object' && 'status' in err ? (err as { status?: unknown }).status : null
+            if (status === 409) {
+                setError(t('errors.nameAlreadyExists'))
+            } else if (status === 400) {
+                setError(t('errors.nameCannotBeEmpty'))
+            } else {
+                setError(err instanceof Error ? err.message : t('errors.saveFailed'))
+            }
+            return false
         }
-    }, [draftContent, draftName, editorReadOnly, selectedAgent, t])
+    }
+
+    const draftSaver = useDraftSaver(() => {
+        const lastSaved = lastSavedRef.current
+        const draft = latestDraftRef.current
+        if (!lastSaved || editorReadOnly) return null
+        if (draft.name === lastSaved.name && draft.content === lastSaved.content) return null
+        return saveDraft(lastSaved.id, draft)
+    })
+
+    const editDraft = (changes: Partial<AgentDraft>) => {
+        const draft = { ...latestDraftRef.current, ...changes }
+        latestDraftRef.current = draft
+        setError(null)
+        setDraftName(draft.name)
+        setDraftContent(draft.content)
+        draftSaver.schedule(650)
+    }
+
+    /** Opens an agent once the one that is open has saved. If that fails, the open one stays. */
+    const openAgent = useCallback(async (agentId: string) => {
+        if (agentId !== selectedAgentId && !(await draftSaver.flush())) return
+        setSelectedAgentId(agentId)
+        setItemOpen(true)
+    }, [draftSaver, selectedAgentId, setItemOpen])
 
     const filteredAgents = useMemo(() => {
         const normalized = searchQuery.trim().toLowerCase()
@@ -304,20 +296,23 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
     }, [agents, searchQuery])
 
     const handleCreate = useCallback(async () => {
+        if (!(await draftSaver.flush())) return
         try {
             setError(null)
             const { agent } = await agentApi.create({ name: t('actions.newAgentName') })
             setAgents((prev) => sortAgents([agent, ...prev]))
-            setSelectedAgentId(agent.id)
+            await openAgent(agent.id)
         } catch (err) {
             console.error(err)
             const detail = err instanceof Error ? err.message : ''
             setError(detail ? `${t('errors.createFailed')}: ${detail}` : t('errors.createFailed'))
         }
-    }, [t])
+    }, [draftSaver, openAgent, t])
 
     const handleEnable = useCallback(async (agent: Agent) => {
         if (agent.enabled) return
+        // The server writes the whole agent back: a save running meanwhile could be undone.
+        if (!(await draftSaver.flush())) return
 
         try {
             setError(null)
@@ -334,10 +329,11 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
             console.error(err)
             setError(err instanceof Error ? err.message : t('errors.enableFailed'))
         }
-    }, [t])
+    }, [draftSaver, t])
 
     const handleDelete = useCallback(async () => {
         if (!selectedAgent) return
+        draftSaver.cancel()
 
         try {
             setError(null)
@@ -346,28 +342,32 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
             const sorted = sortAgents(remaining)
             setAgents(sorted)
             setSelectedAgentId((prevSelected) => (prevSelected === selectedAgent.id ? sorted[0]?.id ?? null : prevSelected))
+            setItemOpen(false)
         } catch (err) {
             console.error(err)
             const detail = err instanceof Error ? err.message : ''
             setError(detail ? `${t('errors.deleteFailed')}: ${detail}` : t('errors.deleteFailed'))
         }
-    }, [agents, selectedAgent, t])
+    }, [agents, draftSaver, selectedAgent, setItemOpen, t])
 
     const handleCloneAgent = useCallback(async () => {
         if (!selectedAgent) return
+        if (!(await draftSaver.flush())) return
         try {
             setError(null)
             const { agent } = await agentApi.clone(selectedAgent.id)
+            expectCopy(agent.id)
             setAgents((prev) => sortAgents([agent, ...prev]))
-            setSelectedAgentId(agent.id)
+            await openAgent(agent.id)
         } catch (err) {
             console.error(err)
             const detail = err instanceof Error ? err.message : ''
             setError(detail ? `${t('errors.cloneFailed')}: ${detail}` : t('errors.cloneFailed'))
         }
-    }, [selectedAgent, t])
+    }, [draftSaver, expectCopy, openAgent, selectedAgent, t])
 
     const handleClonePreset = useCallback(async (presetId: string, overwriteExisting = false) => {
+        if (!(await draftSaver.flush())) return
         setCloningPresetId(presetId)
         setBuiltinPresetsError(null)
         try {
@@ -378,7 +378,7 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
             const preset = builtinPresets.find((item) => item.presetId === presetId) ?? null
             const entryKey = (preset?.name ?? importedAgents[0]?.name ?? '').trim().toLowerCase()
             const entryAgent = importedAgents.find((agent) => agent.name.trim().toLowerCase() === entryKey) ?? importedAgents[0] ?? null
-            if (entryAgent) setSelectedAgentId(entryAgent.id)
+            if (entryAgent) await openAgent(entryAgent.id)
 
             setCloneOverwriteConfirmOpen(false)
             setCloneOverwritePresetId(null)
@@ -404,7 +404,7 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
         } finally {
             setCloningPresetId((prev) => (prev === presetId ? null : prev))
         }
-    }, [builtinPresets, t])
+    }, [builtinPresets, draftSaver, openAgent, t])
 
     const handleConfirmCloneOverwrite = useCallback(async () => {
         if (!cloneOverwritePresetId) return
@@ -545,12 +545,19 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
 
     return (
         <>
-        <LibraryLayout>
+        <LibraryLayout
+            itemOpen={itemOpen && selectedAgent !== null}
+            backLabel={t('library.backToList')}
+            onBack={() => setItemOpen(false)}
+            error={error}
+            itemKey={itemKey}
+        >
             <LibrarySidebar
                 error={error}
                 toolbar={
                     <>
                         <PanelSearch
+                            className="max-md:h-10"
                             value={searchQuery}
                             onChange={setSearchQuery}
                             placeholder={t('library.searchPlaceholder')}
@@ -558,7 +565,7 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
                         <Button
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8 shrink-0"
+                            className="h-8 w-8 shrink-0 max-md:size-10"
                             title={t('actions.new')}
                             aria-label={t('actions.new')}
                             onClick={() => void handleCreate()}
@@ -642,7 +649,7 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
                                 key={agent.id}
                                 title={agent.name}
                                 selected={agent.id === selectedAgentId}
-                                onSelect={() => setSelectedAgentId(agent.id)}
+                                onSelect={() => void openAgent(agent.id)}
                                 badge={
                                     <>
                                         {agent.sourcePresetId && <LibraryLockMark label={t('editor.presetChip')} />}
@@ -678,10 +685,7 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
                                 <LibraryTitleInput
                                     value={draftName}
                                     disabled={editorReadOnly}
-                                    onChange={(event) => {
-                                        setError(null)
-                                        setDraftName(event.target.value)
-                                    }}
+                                    onChange={(event) => editDraft({ name: event.target.value })}
                                     placeholder={t('editor.namePlaceholder')}
                                     aria-label={t('editor.name')}
                                 />
@@ -717,7 +721,7 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
                                                 <MoreVertical className="h-4 w-4" />
                                             </Button>
                                         </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end">
+                                        <DropdownMenuContent align="end" className={LIBRARY_MENU}>
                                             {presetAuthoringEnabled && (
                                                 <>
                                                     <DropdownMenuItem onClick={() => handleOpenPublishDialog('create')}>
@@ -772,10 +776,7 @@ export function MiddlePanelAgents({ novelId }: MiddlePanelAgentsProps) {
                             countLabel={t('editor.charCount', { count: draftContent.replace(/\s/g, '').length })}
                             value={draftContent}
                             readOnly={editorReadOnly}
-                            onChange={(content) => {
-                                setError(null)
-                                setDraftContent(content)
-                            }}
+                            onChange={(content) => editDraft({ content })}
                             placeholder={t('editor.placeholder')}
                         />
                     </>

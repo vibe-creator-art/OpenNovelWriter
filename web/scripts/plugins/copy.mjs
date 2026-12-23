@@ -1,6 +1,9 @@
 /**
- * Copies of the source that plugins are put on, as Git worktrees: .plugin-build for starting, .plugin-dev/<id> for
- * writing a plugin. The project folder itself stays as it is, so it keeps updating.
+ * Copies of the source that plugins are put on, as Git worktrees: .plugin-build/source for starting,
+ * .plugin-dev/<id> for writing a plugin. The project folder itself stays as it is, so it keeps updating.
+ *
+ * Both are two folders down on purpose. VS Code looks for repositories in the folders right inside the project, and
+ * would list the files of the plugins as changes the user has made.
  */
 
 import fs from 'node:fs'

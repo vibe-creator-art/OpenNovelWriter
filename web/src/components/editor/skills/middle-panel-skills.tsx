@@ -26,7 +26,9 @@ import {
     type Skill,
 } from '@/lib/api'
 import { findLibraryCleanupItems } from '@/lib/library-cleanup'
+import { joinFrontmatter, readFrontmatterField, setFrontmatterField, splitFrontmatter } from '@/lib/skill-frontmatter.cjs'
 import { isBuiltinSkillName, normalizeSkillCategory, type SkillCategory } from '@/lib/skills'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
     DropdownMenu,
@@ -37,6 +39,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import {
     LIBRARY_CATEGORY_TONE,
+    LIBRARY_MENU,
     LibraryChip,
     LibraryChipButton,
     LibraryDescriptionInput,
@@ -57,7 +60,11 @@ import {
     LibrarySwitch,
     LibraryTitleInput,
 } from '@/components/editor/library/library-frame'
+import { closingSave } from '@/components/editor/library/draft-saver'
 import { LibraryCleanup, type LibraryCleanupEntry } from '@/components/editor/library/library-cleanup'
+import { useDraftSaver } from '@/components/editor/library/use-draft-saver'
+import { useItemKey } from '@/components/editor/library/use-item-key'
+import { useLibraryItemOpen } from '@/components/editor/library/use-library-item-open'
 import { LibraryPresetSection } from '@/components/editor/library/library-preset-section'
 import { PanelEmpty, PanelSearch } from '@/components/editor/panel-list'
 import { BuiltinSkillsSection } from '@/components/editor/skills/builtin-skills-section'
@@ -78,122 +85,39 @@ const DEFAULT_EXPANDED_CATEGORIES: Record<SkillCategory, boolean> = {
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
+/** What the editor holds of a skill: SKILL.md, and the category ONW keeps beside it. */
+type SkillDraft = {
+    content: string
+    category: SkillCategory
+}
+
+type SavedSkill = SkillDraft & Pick<Skill, 'id'>
+
 type MiddlePanelSkillsProps = {
     novelId?: string
 }
 
-function escapeDoubleQuotedYaml(value: string) {
-    return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
-}
-
-function extractSkillNameFromMarkdown(content: string) {
-    const normalized = content.replace(/\r\n/g, '\n')
-    if (!normalized.startsWith('---\n')) return null
-    const closingIndex = normalized.indexOf('\n---\n', 4)
-    if (closingIndex === -1) return null
-
-    const frontmatter = normalized.slice(4, closingIndex)
-    const match = frontmatter.match(/^name\s*:\s*(.+)$/m)
-    if (!match) return null
-
-    const raw = match[1]?.trim() ?? ''
-    if (
-        (raw.startsWith('"') && raw.endsWith('"'))
-        || (raw.startsWith("'") && raw.endsWith("'"))
-    ) {
-        return raw.slice(1, -1)
-    }
-    return raw
-}
-
-function extractSkillDescriptionFromMarkdown(content: string) {
-    const normalized = content.replace(/\r\n/g, '\n')
-    if (!normalized.startsWith('---\n')) return null
-    const closingIndex = normalized.indexOf('\n---\n', 4)
-    if (closingIndex === -1) return null
-
-    const frontmatter = normalized.slice(4, closingIndex)
-    const match = frontmatter.match(/^description\s*:\s*(.+)$/m)
-    if (!match) return null
-
-    const raw = match[1]?.trim() ?? ''
-    if (
-        (raw.startsWith('"') && raw.endsWith('"'))
-        || (raw.startsWith("'") && raw.endsWith("'"))
-    ) {
-        return raw.slice(1, -1)
-    }
-    return raw
-}
-
-function replaceSkillNameInMarkdown(content: string, nextName: string) {
-    const normalized = content.replace(/\r\n/g, '\n')
-    if (!normalized.startsWith('---\n')) return normalized
-
-    const closingIndex = normalized.indexOf('\n---\n', 4)
-    if (closingIndex === -1) return normalized
-
-    const frontmatter = normalized.slice(4, closingIndex)
-    const body = normalized.slice(closingIndex + 5)
-    const nextFrontmatterLine = `name: ${escapeDoubleQuotedYaml(nextName)}`
-    const nextFrontmatter = /^name\s*:\s*.+$/m.test(frontmatter)
-        ? frontmatter.replace(/^name\s*:\s*.+$/m, nextFrontmatterLine)
-        : `${nextFrontmatterLine}\n${frontmatter}`
-
-    return `---\n${nextFrontmatter}\n---\n${body}`
-}
-
-function replaceSkillDescriptionInMarkdown(content: string, description: string) {
-    const normalized = content.replace(/\r\n/g, '\n')
-    if (!normalized.startsWith('---\n')) return normalized
-
-    const closingIndex = normalized.indexOf('\n---\n', 4)
-    if (closingIndex === -1) return normalized
-
-    const frontmatter = normalized.slice(4, closingIndex)
-    const body = normalized.slice(closingIndex + 5)
-    const nextFrontmatterLine = `description: ${escapeDoubleQuotedYaml(description)}`
-    const nextFrontmatter = /^description\s*:\s*.+$/m.test(frontmatter)
-        ? frontmatter.replace(/^description\s*:\s*.+$/m, nextFrontmatterLine)
-        : `${frontmatter}\n${nextFrontmatterLine}`
-
-    return `---\n${nextFrontmatter}\n---\n${body}`
-}
-
-/** The markdown body after the frontmatter block — this is the only part the user edits directly.
- *  Returned verbatim (no trimming) so extract/replace round-trip is idempotent: trimming on every
- *  render would fight edits at the very top (e.g. pressing Enter on line 1 would be undone, and the
- *  controlled textarea would jump the caret to the end). The body is flushed to the top once on load
- *  via {@link normalizeSkillDraftContent} instead. */
-function extractSkillBodyFromMarkdown(content: string) {
-    const normalized = content.replace(/\r\n/g, '\n')
-    if (!normalized.startsWith('---\n')) return normalized
-    const closingIndex = normalized.indexOf('\n---\n', 4)
-    if (closingIndex === -1) return normalized
-    return normalized.slice(closingIndex + 5)
+/** Replace the body while keeping the frontmatter, which is edited through the fields above the editor.
+ *  Verbatim (no trimming), so that editing is stable: trimming on every render would fight edits at the
+ *  very top (e.g. pressing Enter on line 1 would be undone, and the controlled textarea would jump the
+ *  caret to the end). The body is flushed to the top once on load via {@link normalizeSkillDraftContent}. */
+function replaceSkillBody(content: string, body: string) {
+    const { frontmatter } = splitFrontmatter(content)
+    return frontmatter ? joinFrontmatter(frontmatter, body) : body
 }
 
 /** Strip the blank line(s) between the frontmatter and the body once, when a skill is loaded into the
  *  draft, so the body renders flush to the top without a non-idempotent per-render transform. */
 function normalizeSkillDraftContent(content: string) {
-    const normalized = content.replace(/\r\n/g, '\n')
-    if (!normalized.startsWith('---\n')) return normalized
-    const closingIndex = normalized.indexOf('\n---\n', 4)
-    if (closingIndex === -1) return normalized
-    const frontmatter = normalized.slice(4, closingIndex)
-    const body = normalized.slice(closingIndex + 5).replace(/^\n+/, '')
-    return `---\n${frontmatter}\n---\n${body}`
+    return replaceSkillBody(content, splitFrontmatter(content).body.replace(/^\n+/, ''))
 }
 
-/** Replace the body while keeping the frontmatter intact (frontmatter is edited via the fields above).
- *  Verbatim reconstruction — the inverse of {@link extractSkillBodyFromMarkdown} — so editing is stable. */
-function replaceSkillBodyInMarkdown(content: string, body: string) {
-    const normalized = content.replace(/\r\n/g, '\n')
-    if (!normalized.startsWith('---\n')) return body
-    const closingIndex = normalized.indexOf('\n---\n', 4)
-    if (closingIndex === -1) return body
-    const frontmatter = normalized.slice(4, closingIndex)
-    return `---\n${frontmatter}\n---\n${body}`
+function getSkillCategory(skill: Skill) {
+    return normalizeSkillCategory(skill.category) ?? 'ai_chat'
+}
+
+function isSameDraft(left: SkillDraft, right: SkillDraft) {
+    return left.content === right.content && left.category === right.category
 }
 
 export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
@@ -208,13 +132,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
     const [draftContent, setDraftContent] = useState('')
     const [draftCategory, setDraftCategory] = useState<SkillCategory | null>(null)
     const [directoryBrowserOpen, setDirectoryBrowserOpen] = useState(false)
-    // Tracks which skill `draftContent` currently belongs to. Unlike a ref, this state value is
-    // captured per-render, so it stays "stale" during the transitional render right after the
-    // selection switches — letting the autosave effect skip that render instead of validating the
-    // previous skill's draft against the newly selected skill (which produced a false "name exists").
-    const [draftSkillId, setDraftSkillId] = useState<string | null>(null)
     const [saveState, setSaveState] = useState<SaveState>('idle')
-    const [isEditingName, setIsEditingName] = useState(false)
 
     const [builtinPresets, setBuiltinPresets] = useState<BuiltinSkillPreset[]>([])
     const [builtinPresetsLoading, setBuiltinPresetsLoading] = useState(true)
@@ -234,25 +152,15 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
     const [publishBusy, setPublishBusy] = useState(false)
     const [publishError, setPublishError] = useState<string | null>(null)
 
-    const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-    const latestDraftRef = useRef('')
-    const latestMetadataRef = useRef<{ category: SkillCategory | null }>({ category: null })
-    const lastSavedContentRef = useRef<{
-        id: string
-        content: string
-        category: SkillCategory
-    } | null>(null)
-    const saveRequestIdRef = useRef(0)
-    // One save at a time: a save that renames the skill gives it a new id, and the next save must use it.
-    // Holds the running save, for whoever has to wait for it.
-    const saveInFlightRef = useRef<Promise<boolean> | null>(null)
-    const [savesSettled, setSavesSettled] = useState(0)
-    // Set when a rename moved the skill being edited to a new id: its draft is newer than what was saved.
-    const keepDraftForSkillIdRef = useRef<string | null>(null)
+    // The open skill as it is stored. A save that renames it gives it a new id.
+    const lastSavedRef = useRef<SavedSkill | null>(null)
+    const latestDraftRef = useRef<SkillDraft>({ content: '', category: 'ai_chat' })
     const hasRestoredViewStateRef = useRef(false)
     const hasInitializedPersistenceRef = useRef(false)
 
     const storageKey = useMemo(() => `editor_skill_view_state_${novelId ?? 'global'}`, [novelId])
+    const [itemOpen, setItemOpen] = useLibraryItemOpen('skills', novelId)
+    const { itemKey, expectCopy, showItem } = useItemKey()
 
     const categories = useMemo(
         () =>
@@ -267,11 +175,14 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
         setLoading(true)
         setError(null)
         try {
+            await closingSave()
             const { skills: list } = await skillApi.list()
             setSkills(list)
             setSelectedSkillId((prevSelected) => {
-                if (prevSelected && list.some((skill) => skill.id === prevSelected)) return prevSelected
-                return list[0]?.id ?? null
+                if (!prevSelected) return list[0]?.id ?? null
+                if (list.some((skill) => skill.id === prevSelected)) return prevSelected
+                // The save that ran while this tab closed may have renamed it: it is the one written last then.
+                return [...list].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0]?.id ?? null
             })
         } catch (err) {
             const message = err instanceof Error ? err.message : t('errors.loadFailed')
@@ -376,61 +287,50 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
         return { sourceId, clonedRevision, newerRevision }
     }, [builtinPresets, selectedSkill?.sourcePresetId, selectedSkill?.sourcePresetRevision])
     const draftSkillName = useMemo(
-        () => extractSkillNameFromMarkdown(draftContent) ?? selectedSkill?.name ?? '',
+        () => readFrontmatterField(draftContent, 'name') ?? selectedSkill?.name ?? '',
         [draftContent, selectedSkill?.name]
     )
     const draftSkillDescription = useMemo(
-        () => extractSkillDescriptionFromMarkdown(draftContent) ?? selectedSkill?.description ?? '',
+        () => readFrontmatterField(draftContent, 'description') ?? selectedSkill?.description ?? '',
         [draftContent, selectedSkill?.description]
     )
     // The editor holds only the body. Official SKILL.md frontmatter (name/description) is hidden;
     // ONW-only category metadata is edited separately and stored in onw.json.
-    const draftSkillBody = useMemo(() => extractSkillBodyFromMarkdown(draftContent), [draftContent])
+    const draftSkillBody = useMemo(() => splitFrontmatter(draftContent).body, [draftContent])
     const draftSkillCategory = draftCategory
 
+    const showDraft = useCallback((draft: SkillDraft) => {
+        latestDraftRef.current = draft
+        setDraftContent(draft.content)
+        setDraftCategory(draft.category)
+    }, [])
+
     useEffect(() => {
-        const keepDraftForSkillId = keepDraftForSkillIdRef.current
-        keepDraftForSkillIdRef.current = null
         if (!selectedSkill) {
             setDraftContent('')
             setDraftCategory(null)
-            setDraftSkillId(null)
-            latestDraftRef.current = ''
-            latestMetadataRef.current = { category: null }
             setSaveState('idle')
-            lastSavedContentRef.current = null
-            setIsEditingName(false)
+            lastSavedRef.current = null
             return
         }
-        if (keepDraftForSkillId === selectedSkill.id) return
 
-        const normalizedContent = normalizeSkillDraftContent(selectedSkill.content)
-        const category = normalizeSkillCategory(selectedSkill.category)
-        setDraftContent(normalizedContent)
-        setDraftCategory(category)
-        setDraftSkillId(selectedSkill.id)
-        latestDraftRef.current = normalizedContent
-        latestMetadataRef.current = { category }
-        lastSavedContentRef.current = {
-            id: selectedSkill.id,
-            content: normalizedContent,
-            category: category ?? 'ai_chat',
-        }
+        const { id } = selectedSkill
+        const content = normalizeSkillDraftContent(selectedSkill.content)
+        const category = getSkillCategory(selectedSkill)
+        const lastSaved = lastSavedRef.current
+        // The text this editor saved itself, or the same text on a skill that was turned on or off.
+        // The author may have typed on since, so the draft stays.
+        if (lastSaved?.id === id && normalizeSkillDraftContent(lastSaved.content) === content && lastSaved.category === category) return
+
+        if (lastSaved?.id !== id) showItem(id)
+        showDraft({ content, category })
+        lastSavedRef.current = { id, content, category }
         setSaveState('idle')
+        setActiveCategory(category)
+    }, [selectedSkill, showDraft, showItem])
 
-        if (category) setActiveCategory(category)
-    }, [selectedSkill])
-
-    useEffect(() => {
-        latestDraftRef.current = draftContent
-    }, [draftContent])
-
-    useEffect(() => {
-        latestMetadataRef.current = { category: draftCategory }
-    }, [draftCategory])
-
-    const getSkillNameError = useCallback((content: string) => {
-        const name = extractSkillNameFromMarkdown(content)?.trim() ?? ''
+    const getSkillNameError = (content: string) => {
+        const name = readFrontmatterField(content, 'name')?.trim() ?? ''
         if (!name) return t('errors.nameCannotBeEmpty')
         // The server refuses it too: the Agent would load the built-in skill and never this one.
         if (isBuiltinSkillName(name)) return t('errors.nameTakenByBuiltin')
@@ -440,174 +340,85 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
             (skill) => skill.id !== selectedSkillId && skill.name.trim().toLowerCase() === nameKey
         )
         return duplicate ? t('errors.nameAlreadyExists') : null
-    }, [selectedSkillId, skills, t])
+    }
 
-    /** Sends one state of the editor to the server. Resolves to whether it was saved. */
-    const saveDraft = useCallback((skillId: string, content: string, category: SkillCategory) => {
-        const save = (async () => {
-            const requestId = ++saveRequestIdRef.current
-            setSaveState('saving')
-            try {
-                const { skill } = await skillApi.update(skillId, { content, category })
+    /** Sends one state of the draft to the server. Resolves to whether it was saved. */
+    const saveDraft = async (skillId: string, draft: SkillDraft) => {
+        setSaveState('saving')
+        try {
+            const { skill } = await skillApi.update(skillId, draft)
+            setSkills((prev) => prev.map((item) => (item.id === skillId ? skill : item)))
+            setSelectedSkillId((prev) => (prev === skillId ? skill.id : prev))
+            if (lastSavedRef.current?.id !== skillId) return true
 
-                if (latestDraftRef.current !== content || latestMetadataRef.current.category !== category) {
-                    // The editor went on while this was saving: the author typed more, or another skill is
-                    // open by now. A newer draft of this skill stays as it is. If the save renamed the
-                    // skill, the skill has a new id, and the list and the selection follow it.
-                    const stillEditing = lastSavedContentRef.current?.id === skillId
-                    if (stillEditing && skill.id !== skillId) {
-                        keepDraftForSkillIdRef.current = skill.id
-                        lastSavedContentRef.current = {
-                            id: skill.id,
-                            content: normalizeSkillDraftContent(skill.content),
-                            category: normalizeSkillCategory(skill.category) ?? category,
-                        }
-                        setDraftSkillId(skill.id)
-                    }
-                    // Putting the saved record in the list reloads the editor when it is the open skill
-                    // under the same id, which would drop the newer draft.
-                    if (!stillEditing || skill.id !== skillId) {
-                        setSkills((prev) => prev.map((item) => (item.id === skillId ? skill : item)))
-                        setSelectedSkillId((prev) => (prev === skillId ? skill.id : prev))
-                    }
-                    return true
-                }
-
-                setSkills((prev) => prev.map((item) => (item.id === skillId ? skill : item)))
-                setSelectedSkillId((prev) => (prev === skillId ? skill.id : prev))
-                const savedCategory = normalizeSkillCategory(skill.category) ?? category
-                lastSavedContentRef.current = {
-                    id: skill.id,
-                    content: skill.content,
-                    category: savedCategory,
-                }
-                setDraftContent(skill.content)
-                setDraftCategory(savedCategory)
-                latestDraftRef.current = skill.content
-                latestMetadataRef.current = { category: savedCategory }
-                setError(null)
-
-                const savedCategoryId = normalizeSkillCategory(skill.category)
-                if (savedCategoryId) {
-                    setActiveCategory(savedCategoryId)
-                    setExpandedCategories((prev) => ({ ...prev, [savedCategoryId]: true }))
-                }
-
-                setSaveState('saved')
-                window.setTimeout(() => {
-                    if (saveRequestIdRef.current === requestId) setSaveState('idle')
-                }, 900)
+            const stored = { content: skill.content, category: getSkillCategory(skill) }
+            lastSavedRef.current = { id: skill.id, ...stored }
+            setError(null)
+            setActiveCategory(stored.category)
+            setExpandedCategories((prev) => ({ ...prev, [stored.category]: true }))
+            if (latestDraftRef.current !== draft) {
+                // Typed on meanwhile: that is saved next.
+                setSaveState('idle')
                 return true
-            } catch (err) {
-                console.error(err)
-                setSaveState('error')
-                const status = err && typeof err === 'object' && 'status' in err ? (err as { status?: unknown }).status : null
-                if (status === 409) {
-                    setError(t('errors.nameAlreadyExists'))
-                } else if (status === 400) {
-                    setError(t('errors.nameCannotBeEmpty'))
-                } else {
-                    setError(err instanceof Error ? err.message : t('errors.saveFailed'))
-                }
-                return false
-            } finally {
-                saveInFlightRef.current = null
-                // What was typed meanwhile is saved next. Nothing typed: nothing to send, and a save
-                // that failed is not sent again by itself.
-                if (latestDraftRef.current !== content || latestMetadataRef.current.category !== category) {
-                    setSavesSettled((count) => count + 1)
-                }
             }
-        })()
-        saveInFlightRef.current = save
-        return save
-    }, [t])
-
-    /**
-     * Saves what is in the editor now instead of after the pause. Whatever takes the editor away from a
-     * skill (another skill is opened, the panel closes) or acts on the skill as it is saved (clone, turn
-     * on or off) calls this first, so what was just typed is neither dropped nor left out. Resolves to
-     * false when it could not be saved; the skill's id is then `lastSavedContentRef.current.id`, which a
-     * save that renamed the skill has changed.
-     */
-    const flushDraft = useCallback(async () => {
-        if (saveTimerRef.current) {
-            clearTimeout(saveTimerRef.current)
-            saveTimerRef.current = null
-        }
-        for (;;) {
-            if (saveInFlightRef.current) await saveInFlightRef.current
-            const lastSaved = lastSavedContentRef.current
-            const content = latestDraftRef.current
-            const category = latestMetadataRef.current.category
-            if (!lastSaved || !category || editorReadOnly) return true
-            if (content === lastSaved.content && category === lastSaved.category) return true
-            if (getSkillNameError(content)) return false
-            if (!(await saveDraft(lastSaved.id, content, category))) return false
-        }
-    }, [editorReadOnly, getSkillNameError, saveDraft])
-
-    const flushDraftRef = useRef(flushDraft)
-    useEffect(() => {
-        flushDraftRef.current = flushDraft
-    }, [flushDraft])
-    // The panel closing (another tab of the editor) is one of the ways out of a skill.
-    useEffect(() => () => {
-        void flushDraftRef.current()
-    }, [])
-
-    const handleSelectSkill = useCallback(async (skillId: string) => {
-        if (skillId === selectedSkillId) return
-        if (!(await flushDraft())) return
-        setSelectedSkillId(skillId)
-    }, [flushDraft, selectedSkillId])
-
-    useEffect(() => {
-        if (!selectedSkill) return
-        // Skills cloned from an official preset are read-only outside authoring mode: never autosave.
-        // The server (PUT /skills/[id]) enforces the same rule; this just avoids no-op churn.
-        if (editorReadOnly) return
-        // Skip the transitional render right after a selection switch, where `draftContent` still
-        // holds the previously selected skill's markdown. Validating/saving here would compare the
-        // wrong draft against the new selection.
-        if (draftSkillId !== selectedSkill.id) return
-        const lastSaved = lastSavedContentRef.current
-        if (!lastSaved || lastSaved.id !== selectedSkill.id) return
-        if (
-            draftContent === lastSaved.content
-            && draftCategory === lastSaved.category
-        ) return
-        if (!draftCategory) return
-        if (saveInFlightRef.current) return
-        if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
-        if (isEditingName) {
-            const draftName = extractSkillNameFromMarkdown(draftContent)?.trim() ?? ''
-            const savedName = extractSkillNameFromMarkdown(lastSaved.content)?.trim() ?? ''
-            if (draftName !== savedName) return
-        }
-
-        const nameError = getSkillNameError(draftContent)
-        if (nameError) {
-            setError(nameError)
+            // The server ends the text with a newline.
+            showDraft(stored)
+            setSaveState('saved')
+            window.setTimeout(() => setSaveState((state) => (state === 'saved' ? 'idle' : state)), 900)
+            return true
+        } catch (err) {
+            console.error(err)
+            if (lastSavedRef.current?.id !== skillId) return false
             setSaveState('error')
-            const savedName = extractSkillNameFromMarkdown(lastSaved.content) ?? ''
-            const currentDraftName = extractSkillNameFromMarkdown(draftContent) ?? ''
-            if (savedName !== currentDraftName) {
-                setDraftContent((prev) => replaceSkillNameInMarkdown(prev, savedName))
+            const status = err && typeof err === 'object' && 'status' in err ? (err as { status?: unknown }).status : null
+            if (status === 409) {
+                setError(t('errors.nameAlreadyExists'))
+            } else if (status === 400) {
+                setError(t('errors.nameCannotBeEmpty'))
+            } else {
+                setError(err instanceof Error ? err.message : t('errors.saveFailed'))
             }
-            return
+            return false
         }
+    }
 
-        const skillId = selectedSkill.id
-        saveTimerRef.current = setTimeout(() => {
-            saveTimerRef.current = null
-            void saveDraft(skillId, draftContent, draftCategory)
-        }, 650)
-
-        return () => {
-            if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    /** Puts the saved name back in place of one that cannot be saved, and saves the rest of the draft with it. */
+    const refuseName = async (nameError: string, draft: SkillDraft, lastSaved: SavedSkill) => {
+        const savedName = readFrontmatterField(lastSaved.content, 'name') ?? ''
+        if (readFrontmatterField(draft.content, 'name') !== savedName) {
+            const rest = { ...draft, content: setFrontmatterField(draft.content, 'name', savedName) }
+            showDraft(rest)
+            if (!isSameDraft(rest, lastSaved) && !(await saveDraft(lastSaved.id, rest))) return false
         }
-    }, [draftCategory, draftContent, draftSkillId, editorReadOnly, getSkillNameError, isEditingName, saveDraft, savesSettled, selectedSkill])
+        setError(nameError)
+        setSaveState('error')
+        return false
+    }
+
+    const draftSaver = useDraftSaver(() => {
+        const lastSaved = lastSavedRef.current
+        const draft = latestDraftRef.current
+        // Skills cloned from an official preset are read-only outside authoring mode. The server
+        // (PUT /skills/[id]) enforces the same rule.
+        if (!lastSaved || editorReadOnly || isSameDraft(draft, lastSaved)) return null
+
+        const nameError = getSkillNameError(draft.content)
+        return nameError ? refuseName(nameError, draft, lastSaved) : saveDraft(lastSaved.id, draft)
+    })
+
+    const editDraft = (changes: Partial<SkillDraft>) => {
+        setError(null)
+        showDraft({ ...latestDraftRef.current, ...changes })
+        draftSaver.schedule(650)
+    }
+
+    /** Opens a skill once the one that is open has saved. If that fails, the open one stays. */
+    const openSkill = useCallback(async (skillId: string) => {
+        if (skillId !== selectedSkillId && !(await draftSaver.flush())) return
+        setError(null)
+        setSelectedSkillId(skillId)
+        setItemOpen(true)
+    }, [draftSaver, selectedSkillId, setItemOpen])
 
     const filteredSkills = useMemo(() => {
         const normalized = searchQuery.trim().toLowerCase()
@@ -647,7 +458,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
 
     const handleCreate = useCallback(async (category?: SkillCategory) => {
         const nextCategory = category ?? activeCategory
-        if (!(await flushDraft())) return
+        if (!(await draftSaver.flush())) return
         try {
             setError(null)
             const { skill } = await skillApi.create({
@@ -655,7 +466,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
                 category: nextCategory,
             })
             setSkills((prev) => [skill, ...prev])
-            setSelectedSkillId(skill.id)
+            await openSkill(skill.id)
             setActiveCategory(nextCategory)
             setExpandedCategories((prev) => ({ ...prev, [nextCategory]: true }))
         } catch (err) {
@@ -663,43 +474,32 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
             const detail = err instanceof Error ? err.message : ''
             setError(detail ? `${t('errors.createFailed')}: ${detail}` : t('errors.createFailed'))
         }
-    }, [activeCategory, flushDraft, t])
+    }, [activeCategory, draftSaver, openSkill, t])
 
     const handleSetEnabled = useCallback(async (skill: Skill, enabled: boolean) => {
         if (skill.enabled === enabled) return
-        // The answer reloads the editor when this is the open skill: its draft is saved first.
         let skillId = skill.id
         if (selectedSkillId === skill.id) {
-            if (!(await flushDraft())) return
-            skillId = lastSavedContentRef.current?.id ?? skill.id
+            // A save that renames the skill gives it a new id.
+            if (!(await draftSaver.flush())) return
+            skillId = lastSavedRef.current?.id ?? skill.id
         }
 
         try {
             setError(null)
             // Enabled state lives outside SKILL.md (in the skills root's .disabled-skills.json).
             const { skill: updated } = await skillApi.setEnabled(skillId, enabled)
-            setSkills((prev) => prev.map((item) => (item.id === skillId ? updated : item)))
-            if (selectedSkillId === skill.id) {
-                const normalizedContent = normalizeSkillDraftContent(updated.content)
-                const updatedCategory = normalizeSkillCategory(updated.category) ?? 'ai_chat'
-                setDraftContent(normalizedContent)
-                setDraftCategory(updatedCategory)
-                latestDraftRef.current = normalizedContent
-                latestMetadataRef.current = { category: updatedCategory }
-                lastSavedContentRef.current = {
-                    id: updated.id,
-                    content: normalizedContent,
-                    category: updatedCategory,
-                }
-            }
+            // Only that: the text in the answer may be older than what was typed and saved meanwhile.
+            setSkills((prev) => prev.map((item) => (item.id === skillId ? { ...item, enabled: updated.enabled } : item)))
         } catch (err) {
             console.error(err)
             setError(err instanceof Error ? err.message : t('errors.saveFailed'))
         }
-    }, [flushDraft, selectedSkillId, t])
+    }, [draftSaver, selectedSkillId, t])
 
     const handleDelete = useCallback(async () => {
         if (!selectedSkill) return
+        draftSaver.cancel()
         try {
             setError(null)
             await skillApi.delete(selectedSkill.id)
@@ -709,36 +509,38 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
                 const remaining = skills.filter((skill) => skill.id !== selectedSkill.id)
                 return remaining[0]?.id ?? null
             })
+            setItemOpen(false)
         } catch (err) {
             console.error(err)
             const detail = err instanceof Error ? err.message : ''
             setError(detail ? `${t('errors.deleteFailed')}: ${detail}` : t('errors.deleteFailed'))
         }
-    }, [selectedSkill, skills, t])
+    }, [draftSaver, selectedSkill, setItemOpen, skills, t])
 
     const handleCloneSkill = useCallback(async () => {
         if (!selectedSkill) return
-        if (!(await flushDraft())) return
+        if (!(await draftSaver.flush())) return
         try {
             setError(null)
             // Produces an editable copy with the preset-origin marker stripped (the "clone to edit" path).
-            const { skill } = await skillApi.clone(lastSavedContentRef.current?.id ?? selectedSkill.id)
+            const { skill } = await skillApi.clone(lastSavedRef.current?.id ?? selectedSkill.id)
+            expectCopy(skill.id)
             setSkills((prev) => [skill, ...prev])
             const category = normalizeSkillCategory(skill.category)
             if (category) {
                 setActiveCategory(category)
                 setExpandedCategories((prev) => ({ ...prev, [category]: true }))
             }
-            setSelectedSkillId(skill.id)
+            await openSkill(skill.id)
         } catch (err) {
             console.error(err)
             const detail = err instanceof Error ? err.message : ''
             setError(detail ? `${t('errors.cloneFailed')}: ${detail}` : t('errors.cloneFailed'))
         }
-    }, [flushDraft, selectedSkill, t])
+    }, [draftSaver, expectCopy, openSkill, selectedSkill, t])
 
     const handleClonePreset = useCallback(async (presetId: string, overwriteExisting = false) => {
-        if (!(await flushDraft())) return
+        if (!(await draftSaver.flush())) return
         setCloningPresetId(presetId)
         setBuiltinPresetsError(null)
         try {
@@ -755,7 +557,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
                     setExpandedCategories((prev) => ({ ...prev, [category]: true }))
                     setActiveCategory(category)
                 }
-                setSelectedSkillId(entrySkill.id)
+                await openSkill(entrySkill.id)
             }
 
             setCloneOverwriteConfirmOpen(false)
@@ -782,7 +584,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
         } finally {
             setCloningPresetId((prev) => (prev === presetId ? null : prev))
         }
-    }, [builtinPresets, flushDraft, t])
+    }, [builtinPresets, draftSaver, openSkill, t])
 
     const handleConfirmCloneOverwrite = useCallback(async () => {
         if (!cloneOverwritePresetId) return
@@ -927,12 +729,19 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
 
     return (
         <>
-        <LibraryLayout>
+        <LibraryLayout
+            itemOpen={itemOpen && selectedSkill !== null}
+            backLabel={t('library.backToList')}
+            onBack={() => setItemOpen(false)}
+            error={error}
+            itemKey={itemKey}
+        >
             <LibrarySidebar
                 error={error}
                 toolbar={
                     <>
                         <PanelSearch
+                            className="max-md:h-10"
                             value={searchQuery}
                             onChange={setSearchQuery}
                             placeholder={t('library.searchPlaceholder')}
@@ -942,14 +751,14 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
                                 <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="h-8 w-8 shrink-0"
+                                    className="h-8 w-8 shrink-0 max-md:size-10"
                                     title={t('actions.new')}
                                     aria-label={t('actions.new')}
                                 >
                                     <Plus className="h-4 w-4" />
                                 </Button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-56">
+                            <DropdownMenuContent align="end" className={cn('w-56', LIBRARY_MENU)}>
                                 {categories.map((category) => (
                                     <DropdownMenuItem key={category.id} onClick={() => void handleCreate(category.id)}>
                                         <category.icon />
@@ -1003,7 +812,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
                                 entries={cleanupEntries}
                                 keptCount={skills.length - cleanupEntries.length}
                                 // A save that renames a skill gives it a new id: the list is drawn after it.
-                                onBeforeOpen={flushDraft}
+                                onBeforeOpen={draftSaver.flush}
                                 onCleaned={handleCleaned}
                             />
                         )}
@@ -1067,7 +876,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
                                                 tooltip={skill.description || skill.name}
                                                 titleClassName={skill.enabled ? undefined : 'text-muted-foreground'}
                                                 selected={skill.id === selectedSkillId}
-                                                onSelect={() => void handleSelectSkill(skill.id)}
+                                                onSelect={() => void openSkill(skill.id)}
                                                 badge={skill.sourcePresetId && <LibraryLockMark label={t('editor.presetChip')} />}
                                                 secondary={skill.description || undefined}
                                                 trailing={
@@ -1099,15 +908,13 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
                                 <LibraryTitleInput
                                     value={draftSkillName}
                                     disabled={editorReadOnly}
-                                    onFocus={() => {
-                                        setError(null)
-                                        setIsEditingName(true)
-                                    }}
-                                    onBlur={() => setIsEditingName(false)}
+                                    onFocus={() => setError(null)}
                                     onChange={(event) => {
-                                        setError(null)
-                                        setDraftContent((prev) => replaceSkillNameInMarkdown(prev, event.target.value))
+                                        editDraft({ content: setFrontmatterField(latestDraftRef.current.content, 'name', event.target.value) })
+                                        // A new name moves the skill's folder: it is saved once the author has left the field.
+                                        draftSaver.cancel()
                                     }}
+                                    onBlur={() => draftSaver.schedule(650)}
                                     placeholder={t('editor.namePlaceholder')}
                                     aria-label={t('editor.name')}
                                 />
@@ -1134,7 +941,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
                                                 <MoreVertical className="h-4 w-4" />
                                             </Button>
                                         </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end">
+                                        <DropdownMenuContent align="end" className={LIBRARY_MENU}>
                                             <DropdownMenuItem onClick={() => setDirectoryBrowserOpen(true)}>
                                                 <FolderOpen />
                                                 {t('actions.browseDirectory')}
@@ -1170,10 +977,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
                                     <LibraryDescriptionInput
                                         value={draftSkillDescription}
                                         disabled={editorReadOnly}
-                                        onChange={(event) => {
-                                            setError(null)
-                                            setDraftContent((prev) => replaceSkillDescriptionInMarkdown(prev, event.target.value))
-                                        }}
+                                        onChange={(event) => editDraft({ content: setFrontmatterField(latestDraftRef.current.content, 'description', event.target.value) })}
                                         placeholder={t('editor.descriptionPlaceholder')}
                                         aria-label={t('editor.description')}
                                     />
@@ -1199,14 +1003,11 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
                                                     <ChevronDown className="opacity-60" />
                                                 </LibraryChipButton>
                                             </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="start" className="w-56">
+                                            <DropdownMenuContent align="start" className={cn('w-56', LIBRARY_MENU)}>
                                                 {categories.map((item) => (
                                                     <DropdownMenuItem
                                                         key={item.id}
-                                                        onClick={() => {
-                                                            setError(null)
-                                                            setDraftCategory(item.id)
-                                                        }}
+                                                        onClick={() => editDraft({ category: item.id })}
                                                     >
                                                         <item.icon />
                                                         <span className="truncate">{item.label}</span>
@@ -1244,10 +1045,7 @@ export function MiddlePanelSkills({ novelId }: MiddlePanelSkillsProps) {
                             countLabel={t('editor.charCount', { count: draftSkillBody.replace(/\s/g, '').length })}
                             value={draftSkillBody}
                             readOnly={editorReadOnly}
-                            onChange={(body) => {
-                                setError(null)
-                                setDraftContent((prev) => replaceSkillBodyInMarkdown(prev, body))
-                            }}
+                            onChange={(body) => editDraft({ content: replaceSkillBody(latestDraftRef.current.content, body) })}
                             placeholder={t('editor.placeholder')}
                         />
                     </>

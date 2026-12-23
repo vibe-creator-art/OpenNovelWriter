@@ -21,6 +21,7 @@ export type PromptDraft = Pick<
     | 'agentCallMode'
     | 'history'
     | 'isNsfw'
+    | 'updatedAt'
 >
 
 export type PersistedPromptViewState = {

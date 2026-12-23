@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslations } from 'next-intl'
 import { cn } from '@/lib/utils'
 import { formatPromptTemplate, getPromptTemplateSyntaxError } from '@/lib/prompt-template-format'
@@ -9,18 +10,15 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AlertTriangle, AlignLeft, CheckCircle2, ChevronDown, ChevronUp, Search } from 'lucide-react'
 
-type PromptTemplateInsertRequest = {
-    id: number
-    text: string
-}
-
 type PromptTemplateEditorProps = {
     value: string
     onChange: (value: string) => void
     disabled?: boolean
     placeholder?: string
     className?: string
-    insertRequest?: PromptTemplateInsertRequest | null
+    /** Text to put in at the caret. `onInserted` is called as that is done, for the owner to take the text back. */
+    insertText?: string | null
+    onInserted?: () => void
     onEditorFocus?: () => void
 }
 
@@ -40,6 +38,8 @@ type FormatFeedback = {
 }
 
 const LINE_HEIGHT_PX = 24
+/** The space above the first row of text and below the last one: `py-2`. */
+const PADDING_PX = 8
 
 function isQuote(char: string) {
     return char === '"' || char === '\''
@@ -88,14 +88,22 @@ function arraysEqual(a: number[], b: number[]) {
     return true
 }
 
-function computeLineOffsets(lineHeights: number[], count: number) {
-    const offsets = new Array<number>(count)
-    let offset = 0
-    for (let i = 0; i < count; i += 1) {
-        offsets[i] = offset
-        offset += lineHeights[i] ?? LINE_HEIGHT_PX
+/** Where the character at `offset` in a line is drawn. */
+function measureCharacter(line: HTMLElement, offset: number) {
+    const range = document.createRange()
+    const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+    let rest = offset
+    while (texts.nextNode()) {
+        const text = texts.currentNode as Text
+        // Behind the last character of the line, that one counts.
+        const at = Math.min(rest, text.length - 1)
+        range.setStart(text, at)
+        range.setEnd(text, at + 1)
+        if (at === rest) break
+        rest -= text.length
     }
-    return offsets
+    // The last one: for the first character of a row, Safari names the end of the row above as well.
+    return [...range.getClientRects()].at(-1)
 }
 
 function findAllMatches(text: string, query: string, options: FindOptions): FindMatch[] {
@@ -434,7 +442,8 @@ export function PromptTemplateEditor({
     disabled = false,
     placeholder,
     className,
-    insertRequest = null,
+    insertText = null,
+    onInserted,
     onEditorFocus,
 }: PromptTemplateEditorProps) {
     const t = useTranslations('prompts')
@@ -447,8 +456,10 @@ export function PromptTemplateEditor({
     const lineRefs = useRef<Array<HTMLDivElement | null>>([])
 
     const [selectionStart, setSelectionStart] = useState(0)
-    const selectionRangeRef = useRef({ start: 0, end: 0 })
-    const handledInsertRequestIdRef = useRef<number | null>(null)
+    /** Where the caret goes after text that was put in, not typed. A new object each time. */
+    const [caretAfterInsert, setCaretAfterInsert] = useState<{ at: number } | null>(null)
+    /** Only a phone asks: elsewhere the find tools are always in view. */
+    const [findOpen, setFindOpen] = useState(false)
     const [findQuery, setFindQuery] = useState('')
     const [findOptions, setFindOptions] = useState<FindOptions>({
         matchCase: false,
@@ -467,10 +478,6 @@ export function PromptTemplateEditor({
     const resolvedLineHeights = useMemo(
         () => lines.map((_, index) => lineHeights[index] ?? LINE_HEIGHT_PX),
         [lineHeights, lines]
-    )
-    const lineOffsets = useMemo(
-        () => computeLineOffsets(resolvedLineHeights, lines.length),
-        [resolvedLineHeights, lines.length]
     )
 
     const setLineRef = useCallback((index: number, node: HTMLDivElement | null) => {
@@ -539,27 +546,32 @@ export function PromptTemplateEditor({
     const syncSelection = useCallback(() => {
         const textarea = textareaRef.current
         if (!textarea) return
-        const start = textarea.selectionStart ?? 0
-        const end = textarea.selectionEnd ?? start
-        selectionRangeRef.current = { start, end }
-        setSelectionStart(start)
+        setSelectionStart(textarea.selectionStart ?? 0)
     }, [])
 
-    const ensureLineVisible = useCallback((lineIndex: number) => {
+    /** Scrolls to the row of text that holds `position`. A line is a whole paragraph, often of many rows. */
+    const ensureRowVisible = useCallback((position: number) => {
+        const lineIndex = findLineIndex(lineStarts, position)
         const textarea = textareaRef.current
-        if (!textarea) return
+        const overlay = overlayRef.current
+        const line = lineRefs.current[lineIndex]
+        if (!textarea || !overlay || !line) return
 
-        const top = lineOffsets[lineIndex] ?? 0
-        const bottom = top + (resolvedLineHeights[lineIndex] ?? LINE_HEIGHT_PX)
-        const viewTop = textarea.scrollTop
-        const viewBottom = viewTop + textarea.clientHeight
+        // The overlay is what can be measured: it shows the same text at the same places.
+        const character = measureCharacter(line, position - (lineStarts[lineIndex] ?? 0))
+        if (!character) return
 
-        if (top < viewTop) textarea.scrollTop = top
-        else if (bottom > viewBottom) textarea.scrollTop = Math.max(0, bottom - textarea.clientHeight)
-    }, [lineOffsets, resolvedLineHeights])
+        const middle = (character.top + character.bottom) / 2 - overlay.getBoundingClientRect().top
+        const top = middle - LINE_HEIGHT_PX / 2 - PADDING_PX
+        const bottom = middle + LINE_HEIGHT_PX / 2 + PADDING_PX
+        if (top < textarea.scrollTop) textarea.scrollTop = top
+        else if (bottom > textarea.scrollTop + textarea.clientHeight) textarea.scrollTop = bottom - textarea.clientHeight
+    }, [lineStarts])
 
     const focusFind = useCallback(() => {
         if (disabled) return
+        // A field that is not in view yet cannot take the focus, so it is shown first.
+        flushSync(() => setFindOpen(true))
         findInputRef.current?.focus()
         findInputRef.current?.select()
     }, [disabled])
@@ -577,15 +589,18 @@ export function PromptTemplateEditor({
 
             const index = ((matchIndex % matches.length) + matches.length) % matches.length
             const match = matches[index]!
-            textarea.focus()
-            textarea.setSelectionRange(match.start, match.end)
-            selectionRangeRef.current = { start: match.start, end: match.end }
+            textarea.setSelectionRange(match.start, match.start)
             setSelectionStart(match.start)
             setActiveMatchIndex(index)
-            ensureLineVisible(findLineIndex(lineStarts, match.start))
+            // It may go on in the next row. The start comes last, to be in view even if not all of it fits.
+            ensureRowVisible(match.end - 1)
+            ensureRowVisible(match.start)
+            // Not before: Chrome scrolls to the caret here, wherever that is. It does not scroll to a selection.
+            textarea.focus()
+            textarea.setSelectionRange(match.start, match.end)
             syncTransforms()
         },
-        [ensureLineVisible, lineStarts, matches, syncTransforms]
+        [ensureRowVisible, matches, syncTransforms]
     )
 
     const handleFindNext = useCallback(() => {
@@ -603,70 +618,44 @@ export function PromptTemplateEditor({
             const textarea = textareaRef.current
             if (!textarea) return
             const start = lineStarts[lineIndex] ?? 0
-            textarea.focus()
             textarea.setSelectionRange(start, start)
-            selectionRangeRef.current = { start, end: start }
             setSelectionStart(start)
-            ensureLineVisible(lineIndex)
+            ensureRowVisible(start)
+            // Not before: Chrome scrolls to the caret here, wherever that is.
+            textarea.focus()
             syncTransforms()
         },
-        [ensureLineVisible, lineStarts, syncTransforms]
+        [ensureRowVisible, lineStarts, syncTransforms]
     )
 
-    const handleTabIndent = useCallback(() => {
+    /** Puts text in at the caret, in place of what is selected. */
+    const insertAtCaret = useCallback((text: string) => {
         const textarea = textareaRef.current
         if (!textarea) return
-        if (disabled) return
 
-        const start = textarea.selectionStart ?? 0
-        const end = textarea.selectionEnd ?? 0
-        const insert = '\t'
+        const { value: current, selectionStart: start, selectionEnd: end } = textarea
+        const caret = start + text.length
+        onChange(current.slice(0, start) + text + current.slice(end))
+        setSelectionStart(caret)
+        setCaretAfterInsert({ at: caret })
+    }, [onChange])
 
+    // Not before the new text is in the field: writing it there moves the caret to the end.
+    useLayoutEffect(() => {
+        const textarea = textareaRef.current
+        if (!textarea || !caretAfterInsert) return
+
+        textarea.setSelectionRange(caretAfterInsert.at, caretAfterInsert.at)
+        // Last, as it scrolls to the caret.
         textarea.focus()
-        textarea.setRangeText(insert, start, end, 'end')
-
-        const nextValue = textarea.value
-        const pos = textarea.selectionStart ?? start + insert.length
-        selectionRangeRef.current = { start: pos, end: pos }
-        setSelectionStart(pos)
-        onChange(nextValue)
-
-        requestAnimationFrame(() => {
-            textarea.setSelectionRange(pos, pos)
-            selectionRangeRef.current = { start: pos, end: pos }
-            setSelectionStart(pos)
-            syncTransforms()
-        })
-    }, [disabled, onChange, syncTransforms])
+        syncTransforms()
+    }, [caretAfterInsert, syncTransforms])
 
     useEffect(() => {
-        if (!insertRequest || handledInsertRequestIdRef.current === insertRequest.id) return
-        if (disabled) return
-
-        const textarea = textareaRef.current
-        if (!textarea) return
-
-        handledInsertRequestIdRef.current = insertRequest.id
-
-        const fallbackStart = selectionRangeRef.current.start
-        const fallbackEnd = selectionRangeRef.current.end
-        const start = textarea.selectionStart ?? fallbackStart
-        const end = textarea.selectionEnd ?? fallbackEnd
-        const nextValue = `${value.slice(0, start)}${insertRequest.text}${value.slice(end)}`
-        const nextCaret = start + insertRequest.text.length
-
-        selectionRangeRef.current = { start: nextCaret, end: nextCaret }
-        setSelectionStart(nextCaret)
-        onChange(nextValue)
-
-        requestAnimationFrame(() => {
-            textarea.focus()
-            textarea.setSelectionRange(nextCaret, nextCaret)
-            selectionRangeRef.current = { start: nextCaret, end: nextCaret }
-            setSelectionStart(nextCaret)
-            syncTransforms()
-        })
-    }, [disabled, insertRequest, onChange, syncTransforms, value])
+        if (!insertText || disabled) return
+        insertAtCaret(insertText)
+        onInserted?.()
+    }, [disabled, insertAtCaret, insertText, onInserted])
 
     const handleFormat = useCallback(() => {
         if (disabled) return
@@ -702,7 +691,6 @@ export function PromptTemplateEditor({
             const nextCaret = Math.min(caret, nextValue.length)
             nextTextarea.focus()
             nextTextarea.setSelectionRange(nextCaret, nextCaret)
-            selectionRangeRef.current = { start: nextCaret, end: nextCaret }
             setSelectionStart(nextCaret)
             syncTransforms()
         })
@@ -730,7 +718,8 @@ export function PromptTemplateEditor({
                                     key={idx}
                                     type="button"
                                     className={cn(
-                                        'block w-full text-right leading-6 tabular-nums px-1 rounded',
+                                        // As high as its paragraph, with the number at the first row.
+                                        'flex w-full items-start justify-end leading-6 tabular-nums px-1 rounded',
                                         idx === activeLine && 'bg-muted/60 text-foreground'
                                     )}
                                     style={{ height: resolvedLineHeights[idx] ?? LINE_HEIGHT_PX }}
@@ -787,10 +776,8 @@ export function PromptTemplateEditor({
                         onSelect={() => syncSelection()}
                         onKeyUp={() => syncSelection()}
                         onMouseUp={() => syncSelection()}
-                        onFocus={() => {
-                            onEditorFocus?.()
-                            syncSelection()
-                        }}
+                        // The caret is not to be read here: Safari still says 0 as it tells of the focus.
+                        onFocus={onEditorFocus}
                         onKeyDown={(e) => {
                             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
                                 e.preventDefault()
@@ -801,7 +788,7 @@ export function PromptTemplateEditor({
                             if (e.key === 'Tab') {
                                 if (disabled) return
                                 e.preventDefault()
-                                handleTabIndent()
+                                insertAtCaret('\t')
                                 return
                             }
                         }}
@@ -820,8 +807,22 @@ export function PromptTemplateEditor({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 border-t bg-muted/10 px-2 py-1">
-                <div className="flex items-center gap-2">
-                    <Search className="h-4 w-4 text-muted-foreground" />
+                <Button
+                    type="button"
+                    variant={findOpen ? 'secondary' : 'ghost'}
+                    size="sm"
+                    className="gap-1 px-2 md:hidden"
+                    aria-expanded={findOpen}
+                    disabled={disabled}
+                    onClick={() => (findOpen ? setFindOpen(false) : focusFind())}
+                >
+                    <Search className="h-4 w-4" />
+                    {t('editor.findPlaceholder')}
+                </Button>
+
+                {/* On a phone the find tools would take half the box: they open on their own lines, on demand. */}
+                <div className={cn('flex items-center gap-2 max-md:order-1 max-md:w-full', !findOpen && 'max-md:hidden')}>
+                    <Search className="h-4 w-4 text-muted-foreground max-md:hidden" />
                     <Input
                         ref={findInputRef}
                         value={findQuery}
@@ -843,11 +844,11 @@ export function PromptTemplateEditor({
                             }
                         }}
                         placeholder={t('editor.findPlaceholder')}
-                        className="h-8 w-[220px] font-mono text-xs"
+                        className="h-8 w-[220px] font-mono text-xs max-md:w-full"
                     />
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className={cn('flex items-center gap-1 max-md:order-1', !findOpen && 'max-md:hidden')}>
                     <Button
                         type="button"
                         variant="outline"
@@ -872,7 +873,7 @@ export function PromptTemplateEditor({
                     </Button>
                 </div>
 
-                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                <div className={cn('flex items-center gap-3 text-xs text-muted-foreground max-md:order-1 max-md:[&>label]:min-h-10', !findOpen && 'max-md:hidden')}>
                     <label className="flex items-center gap-1 select-none">
                         <input
                             type="checkbox"

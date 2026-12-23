@@ -6,6 +6,7 @@ import { AlertTriangle, Clipboard, FileJson, Link2, Plus, SlidersHorizontal, Spa
 import type { BuiltinPromptPreset, Prompt } from '@/lib/api'
 import type { PromptCategory } from '@/lib/prompts'
 import { hasPromptTemplateErrors, type PromptLibraryIssues } from '@/lib/prompt-validation'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
     DropdownMenu,
@@ -16,6 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import {
     LIBRARY_CATEGORY_TONE,
+    LIBRARY_MENU,
     LibraryHeaderAction,
     LibraryLockMark,
     LibraryMark,
@@ -82,7 +84,8 @@ export function PromptLibrarySidebar({
     templateIssuesByPromptId: Map<string, PromptLibraryIssues>
     onSetActiveCategory: (category: PromptCategory) => void
     onToggleCategory: (category: PromptCategory) => void
-    onSelectPrompt: (id: string) => void
+    /** Resolves to whether the prompt opened: one that cannot be saved stays open. */
+    onSelectPrompt: (id: string) => Promise<boolean>
     onCreatePrompt: (category?: PromptCategory) => void | Promise<void>
     onOpenClipboardImport: () => void | Promise<void>
     onOpenJsonImport: () => void
@@ -121,6 +124,7 @@ export function PromptLibrarySidebar({
             toolbar={
                 <>
                     <PanelSearch
+                        className="max-md:h-10"
                         value={searchQuery}
                         onChange={onSearchQueryChange}
                         placeholder={t('library.searchPlaceholder')}
@@ -130,14 +134,14 @@ export function PromptLibrarySidebar({
                             <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-8 w-8 shrink-0"
+                                className="h-8 w-8 shrink-0 max-md:size-10"
                                 title={t('actions.new')}
                                 aria-label={t('actions.new')}
                             >
                                 <Plus className="h-4 w-4" />
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-56">
+                        <DropdownMenuContent align="end" className={cn('w-56', LIBRARY_MENU)}>
                             {promptCategories.map((category) => (
                                 <DropdownMenuItem key={category.id} onClick={() => void onCreatePrompt(category.id)}>
                                     <category.Icon />
@@ -263,8 +267,8 @@ export function PromptLibrarySidebar({
                                             title={name}
                                             tooltip={name}
                                             selected={!showingDefaults && prompt.id === selectedPromptId}
-                                            onSelect={() => {
-                                                onSelectPrompt(prompt.id)
+                                            onSelect={async () => {
+                                                if (!(await onSelectPrompt(prompt.id))) return
                                                 // Opening the prompt that was open before the defaults page leaves that page too.
                                                 onSetActiveCategory(category.id)
                                             }}

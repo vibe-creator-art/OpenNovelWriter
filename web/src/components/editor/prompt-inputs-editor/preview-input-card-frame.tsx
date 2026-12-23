@@ -67,7 +67,7 @@ export function PreviewInputCardFrame({
                 {collapsible && (
                     <button
                         type="button"
-                        className="-mr-1 -mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                        className="-mr-1 -mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 max-md:size-10"
                         onClick={() => setExpanded(false)}
                         aria-expanded={true}
                         aria-label={`${collapseLabel} ${title}`}

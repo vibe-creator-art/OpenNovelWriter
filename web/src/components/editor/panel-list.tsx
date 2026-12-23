@@ -33,10 +33,12 @@ export function PanelSearch({
     value,
     onChange,
     placeholder,
+    className,
 }: {
     value: string
     onChange: (value: string) => void
     placeholder: string
+    className?: string
 }) {
     return (
         <div className="relative min-w-0 flex-1">
@@ -44,7 +46,7 @@ export function PanelSearch({
             <Input
                 placeholder={placeholder}
                 aria-label={placeholder}
-                className="h-8 pl-8 text-sm"
+                className={cn('h-8 pl-8 text-sm', className)}
                 value={value}
                 onChange={(event) => onChange(event.target.value)}
             />

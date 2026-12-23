@@ -49,8 +49,8 @@ export type TermGalleryUpdatedDetail = {
 /**
  * Propagate a server-side gallery append (made from the agent panel)
  * to every client copy of the term state: the shared read store here, plus —
- * via a window event — the terms sidebar controller's local state when it is
- * mounted, so its next whole-state save does not clobber the new item.
+ * via a window event — the terms sidebar controller when it is mounted, which
+ * then reads the terms anew.
  */
 export function applyTermGalleryUpdate(detail: TermGalleryUpdatedDetail) {
     const { entriesByNovelId, setEntries } = useTermEntriesStore.getState()

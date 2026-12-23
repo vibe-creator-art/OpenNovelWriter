@@ -31,6 +31,7 @@ import { cn } from '@/lib/utils'
 import { InputsEditor } from '@/components/editor/inputs-editor'
 import {
     LIBRARY_CATEGORY_TONE,
+    LIBRARY_MENU,
     LibraryBody,
     LibraryChip,
     LibraryDetail,
@@ -170,7 +171,8 @@ export function PromptEditorPanel({
     historyCurrentValue: string
     includeCallCopied: boolean
     sensors: ReturnType<typeof useSensors>
-    onSelectPrompt: (id: string) => void
+    /** Resolves to whether the prompt opened: one that cannot be saved stays open. */
+    onSelectPrompt: (id: string) => Promise<boolean>
     onEditorTabChange: (tab: PromptEditorTab) => void
     onClone: () => void | Promise<void>
     onDeletePrompt: () => void | Promise<void>
@@ -209,7 +211,7 @@ export function PromptEditorPanel({
     onDragEnd: (event: DragEndEvent) => void
 }) {
     const [activeEditorId, setActiveEditorId] = useState<string | null>(null)
-    const [insertRequest, setInsertRequest] = useState<{ id: number; targetId: string; text: string } | null>(null)
+    const [insertion, setInsertion] = useState<{ targetId: string; text: string } | null>(null)
     const [templateReferenceExpanded, setTemplateReferenceExpanded] = useState(false)
     const hasRestoredTemplateReferenceRef = useRef(false)
     const fallbackTargetId = isComponent ? 'component' : 'system'
@@ -244,10 +246,14 @@ export function PromptEditorPanel({
         window.localStorage.setItem(templateReferenceStorageKey, String(templateReferenceExpanded))
     }, [templateReferenceExpanded, templateReferenceStorageKey])
 
-    const handleInsertTemplateSnippet = (text: string) => {
-        const targetId = activeEditorIdCandidate ?? fallbackTargetId
-        setInsertRequest({ id: Date.now(), targetId, text })
-    }
+    /**
+     * What the editor of a message is to put in. Taken back once that is done: the next editor in its
+     * place, after a look at another tab or in another prompt, would put it in again.
+     */
+    const insertionFor = (targetId: string) => ({
+        insertText: insertion?.targetId === targetId ? insertion.text : null,
+        onInserted: () => setInsertion(null),
+    })
 
     const templateReferenceItems = [
         { key: '{{ novel.language }}', description: t('editor.templateReference.novelLanguage') },
@@ -277,17 +283,15 @@ export function PromptEditorPanel({
         { key: '{# 注释 #}', description: t('editor.templateReference.comment') },
         { key: '{% raw %}…{% endraw %}', description: t('editor.templateReference.raw') },
     ]
-    const handleNavigateToPromptAdvanced = ({ promptId, inputId }: { promptId: string; inputId?: string }) => {
-        if (typeof window !== 'undefined') {
-            window.localStorage.setItem(
-                'editor_prompt_input_navigation',
-                JSON.stringify({
-                    promptId,
-                    inputId: inputId?.trim() || null,
-                })
-            )
-        }
-        onSelectPrompt(promptId)
+    const handleNavigateToPromptAdvanced = async ({ promptId, inputId }: { promptId: string; inputId?: string }) => {
+        if (!(await onSelectPrompt(promptId))) return
+        window.localStorage.setItem(
+            'editor_prompt_input_navigation',
+            JSON.stringify({
+                promptId,
+                inputId: inputId?.trim() || null,
+            })
+        )
         onEditorTabChange('advanced')
     }
 
@@ -309,7 +313,7 @@ export function PromptEditorPanel({
     }
 
     return (
-        <LibraryDetail>
+        <LibraryDetail itemId={draft.id}>
             <LibraryHeader
                 width="wide"
                 title={
@@ -328,7 +332,7 @@ export function PromptEditorPanel({
                         {hasPromptTemplateErrors(templateIssues) && (
                             <button
                                 type="button"
-                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-destructive/10 text-destructive outline-none transition-colors hover:bg-destructive/15 focus-visible:ring-2 focus-visible:ring-ring/50"
+                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-destructive/10 text-destructive outline-none transition-colors hover:bg-destructive/15 focus-visible:ring-2 focus-visible:ring-ring/50 max-md:size-10"
                                 title={t('templateIssues.errorsTitle')}
                                 aria-label={t('templateIssues.errorsTitle')}
                                 onClick={() => onEditorTabChange('instructions')}
@@ -352,7 +356,7 @@ export function PromptEditorPanel({
                                 <MoreVertical className="h-4 w-4" />
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
+                        <DropdownMenuContent align="end" className={LIBRARY_MENU}>
                             {canPublishPresets && (
                                 <>
                                     <DropdownMenuItem onClick={() => void onOpenPublishDialog('create')}>
@@ -455,7 +459,7 @@ export function PromptEditorPanel({
                                             <SelectTrigger size="sm" className="min-w-[9rem] max-w-full" aria-label={t('general.settings.moderation')}>
                                                 <SelectValue />
                                             </SelectTrigger>
-                                            <SelectContent align="end">
+                                            <SelectContent align="end" className={LIBRARY_MENU}>
                                                 <SelectItem value="sfw">{t('general.settings.sfw')}</SelectItem>
                                                 <SelectItem value="nsfw">{t('general.settings.nsfw')}</SelectItem>
                                             </SelectContent>
@@ -501,7 +505,7 @@ export function PromptEditorPanel({
                                             key={prompt.id}
                                             type="button"
                                             className="flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
-                                            onClick={() => onSelectPrompt(prompt.id)}
+                                            onClick={() => void onSelectPrompt(prompt.id)}
                                         >
                                             <LibraryMark icon={Icon} tone={category ? LIBRARY_CATEGORY_TONE[category] : undefined} size="md" />
                                             <span className="min-w-0 flex-1">
@@ -542,7 +546,7 @@ export function PromptEditorPanel({
                             <button
                                 type="button"
                                 aria-expanded={templateReferenceExpanded}
-                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-2 focus-visible:ring-ring/50"
+                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-2 focus-visible:ring-ring/50 max-md:flex-wrap"
                                 onClick={() => setTemplateReferenceExpanded((prev) => !prev)}
                             >
                                 {templateReferenceExpanded
@@ -550,7 +554,7 @@ export function PromptEditorPanel({
                                     : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}
                                 <Braces className="h-4 w-4 shrink-0 text-ss-accent" />
                                 <span className="shrink-0 text-sm font-medium">{t('editor.templateReference.title')}</span>
-                                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground max-md:basis-full max-md:whitespace-normal max-md:leading-5">
                                     {t('editor.templateReference.intro')}
                                 </span>
                             </button>
@@ -569,7 +573,7 @@ export function PromptEditorPanel({
                                             key={item.key}
                                             type="button"
                                             className="rounded-md px-2.5 py-2 text-left outline-none transition-colors enabled:hover:bg-ss-accent-soft focus-visible:ring-2 focus-visible:ring-ring/50"
-                                            onClick={() => handleInsertTemplateSnippet(item.key)}
+                                            onClick={() => setInsertion({ targetId: resolvedActiveEditorId, text: item.key })}
                                         >
                                             <div className="break-all font-mono text-xs text-ss-accent-text">{item.key}</div>
                                             <div className="mt-1 text-xs leading-5 text-muted-foreground">{item.description}</div>
@@ -609,10 +613,10 @@ export function PromptEditorPanel({
                                     <PromptTemplateEditor
                                         value={draft.messages[0]?.content ?? ''}
                                         onChange={onUpdateComponentMessage}
-                                        className={cn('h-[630px]', resolvedActiveEditorId === 'component' && ACTIVE_EDITOR)}
+                                        className={cn('h-[630px] max-md:h-[480px]', resolvedActiveEditorId === 'component' && ACTIVE_EDITOR)}
                                         placeholder={t('editor.instructionsPlaceholder')}
                                         onEditorFocus={() => setActiveEditorId('component')}
-                                        insertRequest={insertRequest?.targetId === 'component' ? { id: insertRequest.id, text: insertRequest.text } : null}
+                                        {...insertionFor('component')}
                                     />
                                 </Locked>
                             </section>
@@ -636,7 +640,7 @@ export function PromptEditorPanel({
                                             className={cn('h-[480px]', resolvedActiveEditorId === 'system' && ACTIVE_EDITOR)}
                                             placeholder={t('editor.instructionsPlaceholder')}
                                             onEditorFocus={() => setActiveEditorId('system')}
-                                            insertRequest={insertRequest?.targetId === 'system' ? { id: insertRequest.id, text: insertRequest.text } : null}
+                                            {...insertionFor('system')}
                                         />
                                     </Locked>
                                 </section>
@@ -664,7 +668,7 @@ export function PromptEditorPanel({
                                                         onDelete={() => onDeleteAdditionalMessage(message.id)}
                                                         t={t}
                                                         onEditorFocus={() => setActiveEditorId(message.id)}
-                                                        insertRequest={insertRequest?.targetId === message.id ? { id: insertRequest.id, text: insertRequest.text } : null}
+                                                        {...insertionFor(message.id)}
                                                     />
                                                 ))}
                                             </div>

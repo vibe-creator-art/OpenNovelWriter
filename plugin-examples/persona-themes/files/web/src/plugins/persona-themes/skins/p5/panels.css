@@ -1,0 +1,264 @@
+/* The side panels: black sheets on either side of the page, printed red where they meet it. */
+html[data-persona='p5'] .pt-panel {
+  --ring: #fff;
+  background: #0a0a0a;
+}
+/* The colours an author gives entries, as text on black. */
+html[data-persona='p5'][data-persona-paper='dark'],
+html[data-persona='p5'] .pt-panel {
+  --color-slate-600: #b6c2d6;
+  --color-amber-700: #e3b078;
+  --color-orange-600: #ff9d57;
+  --color-yellow-600: #f2cf4a;
+  --color-emerald-600: #4fd6a2;
+  --color-blue-600: #79b2ff;
+  --color-purple-600: #c79bff;
+  --color-pink-600: #ff8ec2;
+  --color-red-600: #ff7a80;
+}
+/* And on white, which the open row is too. */
+html[data-persona='p5'][data-persona-paper='light'],
+html[data-persona='p5'] .pt-panel .pt-row[data-selected='true'] {
+  --color-slate-600: #45556c;
+  --color-amber-700: #a14a07;
+  --color-orange-600: #b84a00;
+  --color-yellow-600: #7d5f00;
+  --color-emerald-600: #047352;
+  --color-blue-600: #155dfc;
+  --color-purple-600: #8b2be0;
+  --color-pink-600: #be185d;
+  --color-red-600: #c81e1e;
+}
+/* Not in the manuscript yet, or empty: paler, still readable. */
+html[data-persona='p5'] .pt-panel :is(.pt-row .opacity-60, .pt-section.opacity-60) {
+  opacity: 0.8;
+}
+html[data-persona='p5'] :is([data-pt='left'], [data-pt='right']) > aside {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  background: #0a0a0a;
+}
+html[data-persona='p5'] [data-pt='editor']:not([data-pt-page='focus']) :is([data-pt='left'], [data-pt='right']) > aside {
+  padding-top: 18px;
+}
+html[data-persona='p5'] :is([data-pt='left'], [data-pt='right']) > aside::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: 28px;
+  background: var(--p5-red);
+  mask: var(--p5-dots) 0 0 / 28px 6px repeat-y;
+  pointer-events: none;
+}
+html[data-persona='p5'] [data-pt='left'] > aside::after {
+  transform: scaleX(-1);
+}
+/* The conversation has a red line of its own on that side. */
+html[data-persona='p5'] [data-pt='right'] > aside:has([data-pt='timeline'])::after {
+  content: none;
+}
+html[data-persona='p5'] [data-pt='right'] > aside::after {
+  inset: 0 auto 0 0;
+}
+html[data-persona='p5'] [data-pt='resizer'] {
+  background: #0a0a0a;
+}
+html[data-persona='p5'] [data-pt='resizer']:hover {
+  background: var(--p5-red);
+}
+
+/* Tabs stand on a white line; the open one is a scrap of the page itself. */
+html[data-persona='p5'] [data-pt='panel-tabs'] {
+  position: relative;
+  border: 0;
+  padding: 0.25rem 0.25rem 0;
+  font-family: var(--p5-label);
+}
+html[data-persona='p5'] [data-pt='panel-tabs']::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: #fff;
+  clip-path: polygon(0 0, 100% 34%, 100% 100%, 0 66%);
+}
+html[data-persona='p5'] [data-pt='panel-tabs'] > div {
+  display: flex;
+}
+html[data-persona='p5'] [data-pt='panel-tabs'] > div > div {
+  display: none;
+}
+html[data-persona='p5'] [data-pt='panel-tabs'] [data-slot='button'] {
+  position: relative;
+  z-index: 0;
+  width: auto;
+  height: 2.125rem;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 0.25rem;
+  border: 0;
+  padding: 0 0.25rem 0.125rem;
+  background: none;
+  color: #fff;
+  font-size: 0.8125rem;
+  /* Five English words have to fit side by side. */
+  font-stretch: 70%;
+  font-weight: 800;
+}
+/* The words are enough; the icons step in only where a narrow panel has no room for words. */
+html[data-persona='p5'] [data-pt='panel-tabs'] [data-slot='button']:has(> span) > svg {
+  display: none;
+}
+html[data-persona='p5'] [data-pt='panel-tabs'] [data-slot='button']:last-child {
+  flex: 0 0 1.75rem;
+  padding: 0;
+}
+html[data-persona='p5'] [data-pt='panel-tabs'] [data-slot='button']::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 2px 0 0;
+}
+html[data-persona='p5'] [data-pt='panel-tabs'] [data-slot='button']:hover::before {
+  background: #35302f;
+  clip-path: polygon(7% 12%, 100% 0, 94% 100%, 0 100%);
+}
+/* Under the pointer only the scrap changes: the button behind it stays clear. */
+html[data-persona='p5'] [data-pt='panel-tabs'] [data-slot='button'][data-variant]:hover {
+  background: none;
+  color: #fff;
+}
+html[data-persona='p5'] [data-pt='panel-tabs'] [data-slot='button'][data-active],
+html[data-persona='p5'] [data-pt='panel-tabs'] [data-slot='button'][data-variant][data-active]:hover {
+  color: #0a0a0a;
+}
+html[data-persona='p5'] [data-pt='panel-tabs'] [data-active]::before,
+html[data-persona='p5'] [data-pt='panel-tabs'] [data-active]:hover::before {
+  background: #fff;
+  clip-path: polygon(6% 10%, 97% 0, 100% 100%, 0 100%);
+}
+/* The red scrap under it. */
+html[data-persona='p5'] [data-pt='panel-tabs'] [data-active]::after {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  inset: -3px -4px 6px 45%;
+  background: var(--p5-red);
+  clip-path: polygon(0 40%, 82% 0, 100% 100%, 20% 100%);
+}
+
+html[data-persona='p5'] [data-pt='toolbar'] {
+  border: 0;
+  padding: 0.75rem 0.75rem 0.5rem;
+}
+
+/* ---------- The list ---------- */
+/* The printed edge keeps its margin; only the open row runs out over it, towards the page. */
+html[data-persona='p5'] :is([data-pt='left'], [data-pt='library-list']) [data-slot='scroll-area-viewport'] > div > .p-2 {
+  padding-right: 1.875rem;
+}
+/* An act's heading, its chapters on a line under it, and the line lit as far as the open one. */
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-section {
+  position: relative;
+  height: 1.875rem;
+  color: var(--pt-ink-2);
+  font-family: var(--p5-label);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-section:hover {
+  background: none;
+  color: #fff;
+}
+/* A head may hold buttons, and then its parts lie in one of them: go by what they are, not by where. */
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-section :is(.lucide-chevron-down, .lucide-chevron-right) {
+  position: relative;
+  color: #fff;
+  stroke-width: 3.5;
+}
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-section.pt-selected,
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) section:has(.pt-row[data-selected='true']) .pt-section {
+  color: #fff;
+}
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-section .tabular-nums {
+  color: inherit;
+  font-family: 'Anton', sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  opacity: 0.8;
+}
+
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-row {
+  position: relative;
+  z-index: 0;
+  padding-left: 1.625rem;
+  background: none;
+}
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-row::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  bottom: 0;
+  left: 0.8125rem;
+  width: 2px;
+  background: rgb(255 255 255 / 26%);
+}
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-row:has(~ .pt-row[data-selected='true'])::before {
+  background: #fff;
+}
+/* The bar behind a row: unseen, dark under the pointer, white with a red end on the open one. */
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-row::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 1px 0 1px 1.0625rem;
+  transform: skewX(-14deg);
+}
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-row:hover::after {
+  background: #2e2b2b;
+}
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) :is(.pt-row, .pt-section, .pt-section button):focus-visible {
+  box-shadow: none;
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-row[data-selected='true'] {
+  --foreground: #0a0a0a;
+  --muted-foreground: #4b4643;
+  --destructive: #c8000f;
+  --pt-ink-3: #6f6965;
+  color: #0a0a0a;
+  font-weight: 700;
+}
+/* The first character that stands for an entry without a picture: its colour is mixed for black. */
+html[data-persona='p5'] .pt-panel .pt-row[data-selected='true'] .rounded-full > .onw-title-serif {
+  background: #0a0a0a;
+  color: #fff;
+}
+/* The line ends at the bar and goes on below its shadow; over the red it would cut that in two. */
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-row[data-selected='true']::before {
+  content: none;
+}
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-row[data-selected='true'] + .pt-row::before {
+  top: 4px;
+}
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-row[data-selected='true']::after {
+  inset: 0 2px 0 0.375rem;
+  /* A pixel of blend between the two, or the slant shows steps. */
+  background: linear-gradient(90deg, var(--p5-red) 0.5rem, #fff calc(0.5rem + 1px));
+  box-shadow: 4px 4px 0 var(--p5-red);
+}
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-row[data-selected='true']:focus-visible {
+  outline-color: var(--p5-red);
+}
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) .pt-row [data-row-number] {
+  font-family: 'Anton', sans-serif;
+  font-size: 0.875rem;
+}
+html[data-persona='p5'] :is([data-pt='left'], [data-pt='library-list']) .pt-row[data-selected='true']::after {
+  right: -1.5rem;
+}

@@ -1,0 +1,196 @@
+/*
+ * 月海: a night at sea. Ultramarine water with light coming down from above, cyan foam, white, and black.
+ * Magenta only ever sits behind something chosen; yellow is the moon, and the one number that matters.
+ */
+@import './controls.css';
+@import './editor.css';
+@import './pages.css';
+@import './menu.css';
+@import './shelf.css';
+@import './front.css';
+@import './scenes.css';
+
+html[data-persona='p3'],
+.pt-scope-p3 {
+  --p3-abyss: #020a2b;
+  --p3-ultra: #1238f5;
+  --p3-foam: #7df3ff;
+  --p3-magenta: #ff2d6f;
+  --p3-moon: #ffe45c;
+  --p3-sea: linear-gradient(172deg, #8fe9ff 0, #2f8dff 13%, #1238f5 34%, #0a18c8 58%, #060c78 82%, #020a2b);
+  --p3-display: 'Archivo Variable', 'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --p3-text: 'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  /* Things sink: fast at first, then a long, weightless end. */
+  --p3-sink: cubic-bezier(0.16, 1, 0.3, 1);
+  --pt-swatch: linear-gradient(172deg, #8fe9ff 0, #2f8dff 16%, #1238f5 48%, #060c78);
+  --pt-stage: #020a2b;
+}
+
+html[data-persona='p3'] {
+  /* Below zero, so the app's larger radii, counted up from this one, come out square too. */
+  --radius: -8px;
+}
+
+html[data-persona='p3'][data-persona-paper='dark'] {
+  --pt-bg: #071230;
+  --pt-surface: #0c1b45;
+  --pt-fill: #122356;
+  --pt-hover: #17307a;
+  --pt-ink: #e6eefc;
+  --pt-ink-2: #a3b8df;
+  --pt-ink-3: #7c92c2;
+  --pt-line: rgb(125 243 255 / 15%);
+  --pt-line-2: rgb(125 243 255 / 32%);
+  --pt-key: #e9fbff;
+  --pt-key-ink: #020a2b;
+  --pt-accent: #34e0ff;
+  --pt-accent-ink: #020a2b;
+  --pt-accent-text: #5ce8ff;
+  --pt-second: #ffe45c;
+  --pt-danger: #ff7a9f;
+  --pt-pop: #0d1f58;
+  --p3-ghost: #0e2152;
+  --p3-shallow: rgb(44 100 255 / 40%);
+}
+
+html[data-persona='p3'][data-persona-paper='light'] {
+  --pt-bg: #f4f8fd;
+  --pt-surface: #fff;
+  --pt-fill: #e6eef9;
+  --pt-hover: #d5e4fb;
+  --pt-ink: #0b1a3c;
+  --pt-ink-2: #47598a;
+  --pt-ink-3: #56679a;
+  --pt-line: rgb(18 56 245 / 15%);
+  --pt-line-2: rgb(18 56 245 / 32%);
+  --pt-key: #0a18c8;
+  --pt-key-ink: #fff;
+  --pt-accent: #1238f5;
+  --pt-accent-ink: #fff;
+  --pt-accent-text: #0a22d8;
+  --pt-second: #00708a;
+  --pt-danger: #c8104e;
+  --pt-pop: #fff;
+  --p3-ghost: #dfe9fa;
+  --p3-shallow: rgb(18 56 245 / 24%);
+}
+
+/* The side panels are always under water, whatever the page is made of. */
+html[data-persona='p3'] .pt-panel {
+  --p3-panel-top: #0c2796;
+  --p3-panel-mid: #091c6c;
+  --p3-panel-end: #061250;
+  --p3-panel: linear-gradient(180deg, var(--p3-panel-top), var(--p3-panel-mid) 46%, var(--p3-panel-end));
+  --pt-bg: #08175c;
+  --pt-surface: #0b2078;
+  --pt-fill: #102a8c;
+  --pt-hover: #1a3fc4;
+  --pt-ink: #eef7ff;
+  --pt-ink-2: #b4caf2;
+  --pt-ink-3: #93abdf;
+  --pt-line: rgb(125 243 255 / 17%);
+  --pt-line-2: rgb(125 243 255 / 36%);
+  --pt-key: #e9fbff;
+  --pt-key-ink: #020a2b;
+  --pt-accent: #34e0ff;
+  --pt-accent-ink: #020a2b;
+  --pt-accent-text: #6cecff;
+  --pt-second: #ffe45c;
+  --pt-danger: #ff8fae;
+  --pt-pop: #0d2280;
+}
+
+/* Light through water. The textures are computed once, by a script. */
+.p3-water,
+.p3-water-net,
+.p3-water-surface {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+.p3-water {
+  overflow: hidden;
+  background: var(--p3-sea);
+}
+.p3-water-surface {
+  inset: 0 -8% auto;
+  aspect-ratio: 2000 / 700;
+  background: url('./water-surface.webp') 50% 0 / 100% 100% no-repeat;
+  animation: p3-drift 26s ease-in-out infinite alternate;
+}
+.p3-water-net {
+  inset: 0 -8% auto;
+  aspect-ratio: 1500 / 938;
+  background: url('./water-net.webp') 0 0 / 100% 100% no-repeat;
+  opacity: 0.32;
+  mask-image: linear-gradient(#000 40%, transparent 94%);
+  animation: p3-drift 34s ease-in-out infinite alternate-reverse;
+}
+@keyframes p3-drift {
+  from {
+    transform: translate3d(-3.4%, 0, 0);
+  }
+  to {
+    transform: translate3d(3.4%, 0, 0);
+  }
+}
+
+.p3-sliver {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.p3-date {
+  display: block;
+}
+.p3-date-day {
+  display: block;
+  font-family: var(--p3-display);
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 108%;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.p3-date-word {
+  display: block;
+  font-family: var(--p3-text);
+  font-weight: 700;
+}
+.p3-date-word i {
+  font-style: normal;
+}
+
+/* The pen's bubbles. */
+.p3-bubbles i {
+  --u: var(--p3-u, 1px);
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--x) * var(--u));
+  width: calc(var(--s) * var(--u));
+  height: calc(var(--s) * var(--u));
+  border: 1.5px solid #dffaff;
+  border-radius: 50%;
+  background: rgb(233 251 255 / 22%);
+  opacity: 0;
+  animation: p3-bubble 7s linear var(--d) infinite;
+}
+@keyframes p3-bubble {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.5);
+  }
+  12% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.8;
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(calc(var(--u) * 26), calc(var(--u) * -360), 0) scale(1.15);
+  }
+}

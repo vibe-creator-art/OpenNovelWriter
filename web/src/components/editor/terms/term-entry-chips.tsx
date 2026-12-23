@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useCommitOnUnmount } from '@/components/editor/terms/use-commit-on-unmount'
 
 type TermEntryChipsProps = {
     values: string[]
@@ -57,6 +58,9 @@ export function TermEntryChips({
         }
         if (next.length !== values.length) onChange(next)
     }
+    useCommitOnUnmount(() => {
+        if (draft !== null) add(parse(draft))
+    })
 
     const remove = (value: string) => {
         const key = keyOf(value)

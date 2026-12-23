@@ -75,6 +75,17 @@ test('replacing a skill with a folder that names it differently moves it too', a
     assert.deepEqual(fs.readdirSync(storage.getUserSkillsRoot('u2')).sort(), ['.preset-origins.json', '新名字'])
 })
 
+test('a description over several lines is read in full, and a copy of the skill keeps it as it is written', async () => {
+    const created = await storage.createSkill({ ownerId: 'u5', name: '写对话', category: 'ai_chat' })
+    const content = created.content.replace('description: ""', 'description: >-\n  第一行，\n  第二行。')
+    const saved = await storage.updateSkill({ ownerId: 'u5', skillId: created.id, content, category: 'ai_chat' })
+    assert.equal(saved.description, '第一行， 第二行。')
+
+    const copy = await storage.cloneSkill({ ownerId: 'u5', skillId: saved.id })
+    assert.equal(copy.description, '第一行， 第二行。')
+    assert.equal(copy.content, content.replace('写对话', copy.name))
+})
+
 test('the built-in skill list names every folder in agent-core/skills, as its SKILL.md names it', () => {
     const { BUILTIN_SKILLS } = jiti('@/lib/skills')
     const root = path.resolve(__dirname, 'agent-core/skills')

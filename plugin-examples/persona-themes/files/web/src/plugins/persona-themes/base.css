@@ -1,0 +1,185 @@
+/* What the three themes share: the frames their full-window pieces sit in, and what happens without motion.
+   Everything here is outside Tailwind's layers, so it wins over utility classes without !important. */
+
+html[data-persona] body {
+  background: var(--background);
+}
+
+/* The app's own title scene never shows under a persona theme, not even before the page has hydrated. */
+html[data-persona] .onw-home {
+  visibility: hidden;
+}
+html[data-persona][data-front-loading] body {
+  background: var(--pt-stage, var(--background));
+}
+
+.pt-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+}
+.pt-menu[data-phase='closing'] {
+  pointer-events: none;
+}
+
+.pt-wipe {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  overflow: hidden;
+}
+.pt-wipe[data-phase='reveal'] {
+  pointer-events: none;
+}
+
+.pt-tab-wipe {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pt-loading {
+  position: relative;
+  min-height: 100dvh;
+  overflow: hidden;
+}
+
+@media (min-width: 48rem) {
+  /* The app gives Story State the window less its own header; here it takes what the theme's frame leaves. */
+  html[data-persona] [data-pt='paper'] > :has(> .onw-story-state-shell),
+  html[data-persona] [data-pt='paper'] .onw-story-state-shell {
+    height: 100%;
+  }
+
+  /* The act filter is named after the act, and an act's name can be a sentence. */
+  html[data-persona] [data-pt='view-filter'] {
+    max-width: 11rem;
+  }
+}
+
+/* On a phone the act's name had to share its line with its figures; they take a line of their own. */
+@media (max-width: 47.99rem) {
+  html[data-persona] .onw-plan-act > header {
+    flex-wrap: wrap;
+  }
+  html[data-persona] .onw-plan-act > header > button[aria-expanded] {
+    flex: 1 1 0;
+  }
+  html[data-persona] .onw-plan-act > header > span {
+    order: 1;
+    flex-basis: 100%;
+    margin-left: 1.75rem;
+  }
+}
+
+/* The frames leave the graph less width than the app does, and its notice would lie on the legend. On a phone the
+   legend has a strip of its own above. */
+@media (min-width: 48rem) {
+  html[data-persona] .onw-story-state-shell .react-flow__panel.left ~ .react-flow__panel.top.center {
+    top: 2.75rem;
+  }
+}
+
+/* A long title ran under the dialog's close button. On a phone it is centred, so it keeps clear on both sides. */
+html:is([data-persona='p3'], [data-persona='p4']) [data-slot='dialog-header']:not(.text-left) > [data-slot='dialog-title'] {
+  padding-right: 1.75rem;
+}
+@media (max-width: 39.99rem) {
+  html:is([data-persona='p3'], [data-persona='p4']) [data-slot='dialog-header']:not(.text-left) > [data-slot='dialog-title'] {
+    padding-left: 1.75rem;
+  }
+}
+
+/* An option wears the colour its author gave it, whatever paper it lies on: its name leans towards the ink. */
+html[data-persona] button[aria-pressed][style*='color'] > span {
+  color: color-mix(in srgb, currentColor 45%, var(--pt-ink));
+}
+/* The ones not chosen are what the author reads to choose. */
+html[data-persona] button[aria-pressed='false'][style*='color']:enabled:not(:hover, :focus-visible) {
+  opacity: 0.8;
+}
+
+/* The format menu's tabs: in English one word is wider than a third of the row, and the themes fill the open
+   tab with a colour its letters cannot leave. */
+html[data-persona] [data-pt='format-tabs'] {
+  grid-template-columns: repeat(3, auto);
+  gap: 0;
+}
+html[data-persona] [data-pt='format-tabs'] > button {
+  padding-inline: 0.5rem;
+  white-space: nowrap;
+}
+
+.pt-menu-button {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+}
+
+/* A group with nothing in it stands back, but its name and its 0 are still read. */
+html[data-persona] .pt-section.opacity-60 {
+  opacity: 0.85;
+}
+
+/* While the author types, ornaments marked .pt-decor step back; they return with the pointer. */
+html[data-persona] .pt-decor {
+  transition: opacity 0.5s ease;
+}
+html[data-persona][data-pt-hush] .pt-decor {
+  opacity: var(--pt-hush-opacity, 0.35);
+  transition-duration: 1.4s;
+}
+html[data-persona][data-pt-hush] .pt-decor,
+html[data-persona][data-pt-hush] .pt-decor * {
+  animation-play-state: paused !important;
+}
+
+@keyframes pt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Without motion a full-window piece only fades, over whatever it looks like at rest. */
+@media (prefers-reduced-motion: reduce) {
+  .pt-wipe *,
+  .pt-wipe *::before,
+  .pt-wipe *::after,
+  .pt-menu *,
+  .pt-menu *::before,
+  .pt-menu *::after,
+  .pt-tab-wipe *,
+  html[data-persona] .pt-motion,
+  html[data-persona] .pt-motion * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .pt-wipe {
+    animation: pt-fade-in var(--pt-cover) both;
+  }
+  .pt-wipe[data-phase='hold'] {
+    animation: none;
+  }
+  .pt-wipe[data-phase='reveal'] {
+    animation: pt-fade-out var(--pt-reveal) both;
+  }
+  .pt-menu {
+    animation: pt-fade-in 0.14s both;
+  }
+  .pt-menu[data-phase='closing'] {
+    animation: pt-fade-out var(--pt-menu-close) both;
+  }
+  .pt-tab-wipe {
+    display: none;
+  }
+}

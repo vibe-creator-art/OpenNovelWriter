@@ -1,4 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { closingSave } from '@/components/editor/library/draft-saver'
+import { useDraftSaver } from '@/components/editor/library/use-draft-saver'
+import { keepCaret } from '@/components/editor/terms/keep-caret'
+import { mergeTermState, type TermState } from '@/components/editor/terms/merge-term-state'
 import type {
     AnchorRect,
     CustomCategoryIcon,
@@ -13,11 +18,7 @@ import type {
 } from '@/components/editor/terms/types'
 import type { CategoryNameError } from '@/components/editor/terms/term-categories-dialog'
 import { getTermEntryColorId } from '@/components/editor/terms/term-entry-colors'
-import {
-    TERM_GALLERY_UPDATED_EVENT,
-    useTermEntriesStore,
-    type TermGalleryUpdatedDetail,
-} from '@/components/editor/terms/term-entries-store'
+import { TERM_GALLERY_UPDATED_EVENT, useTermEntriesStore } from '@/components/editor/terms/term-entries-store'
 import {
     createId,
     getAnchorRect,
@@ -25,11 +26,8 @@ import {
     normalizeTagKey,
     safeParseTerms,
 } from '@/components/editor/terms/utils'
-import { termsApi } from '@/lib/api'
-import {
-    NOVEL_REFRESH_REQUESTED_EVENT,
-    type NovelRefreshRequestedEventDetail,
-} from '@/lib/novel-refresh-events'
+import { ApiError, termsApi, type NovelTermsStateResponse } from '@/lib/api'
+import { NOVEL_REFRESH_REQUESTED_EVENT } from '@/lib/novel-refresh-events'
 import type { TermEntryPanelTab } from '@/components/editor/terms/term-entry-events'
 import { useAuthStore } from '@/lib/store'
 import { recordRevisionHistory } from '@/lib/revision-history'
@@ -47,14 +45,6 @@ type UseTermControllerParams = {
     createErrorLabels: {
         duplicateTitle: string
     }
-}
-
-type TermState = {
-    entries: TermEntry[]
-    expandedCategoryIds: Set<TermCategoryId>
-    selectedEntryId: string | null
-    customCategories: CustomTermCategory[]
-    sortBy: TermEntrySortBy
 }
 
 type TermEntryFilters = {
@@ -81,6 +71,24 @@ const DEFAULT_TERM_ENTRY_FILTERS: TermEntryFilters = {
     typeCategoryIds: [],
 }
 
+function readTerms(stored: StoredTerms | null): TermState {
+    const parsed = safeParseTerms(stored) ?? { entries: [] }
+    return {
+        entries: parsed.entries,
+        expandedCategoryIds: new Set<TermCategoryId>(parsed.expandedCategoryIds ?? ['characters']),
+        customCategories: parsed.customCategories ?? [],
+        sortBy: parsed.sortBy ?? 'name',
+    }
+}
+
+const toStoredTerms = (state: TermState): StoredTerms => ({ ...state, expandedCategoryIds: Array.from(state.expandedCategoryIds) })
+
+/** The terms as they are on the server, when a save was refused because they are not the ones it started from. */
+function changedTerms(error: unknown) {
+    const data = error instanceof ApiError ? error.data as (NovelTermsStateResponse & { code?: string }) | undefined : undefined
+    return data?.code === 'TERMS_CHANGED' ? data : null
+}
+
 export function useTermController({
     novelId,
     locale,
@@ -91,25 +99,82 @@ export function useTermController({
     const isHydrated = useAuthStore((s) => s.isHydrated)
     const rootRef = useRef<HTMLDivElement | null>(null)
     const [anchorRect, setAnchorRect] = useState<AnchorRect | null>(null)
-    const saveTimerRef = useRef<NodeJS.Timeout | null>(null)
-    const pendingSaveRef = useRef<StoredTerms | null>(null)
-    const hasLoadedFromServerRef = useRef(false)
-    const skipNextPersistRef = useRef(false)
     const [loadStatus, setLoadStatus] = useState<'loading' | 'loaded' | 'error'>('loading')
 
     const setMentionEntries = useTermEntriesStore((s) => s.setEntries)
     const setMentionEntriesStatus = useTermEntriesStore((s) => s.setStatus)
     const setMentionMeta = useTermEntriesStore((s) => s.setMeta)
 
-    const [termState, setTermState] = useState<TermState>(() => {
+    const [termState, setShownTermState] = useState<TermState>(() => {
         return {
             entries: [] as TermEntry[],
             expandedCategoryIds: new Set<TermCategoryId>(),
-            selectedEntryId: null,
             customCategories: [] as CustomTermCategory[],
             sortBy: 'name',
         }
     })
+    const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null)
+    const latestTermStateRef = useRef(termState)
+    /** What the server has, as far as this page knows. Null until the terms were loaded. */
+    const savedRef = useRef<{ state: TermState; updatedAt: string | null } | null>(null)
+    /** What was sent since and got no answer: the server may have stored any of it. */
+    const unansweredRef = useRef<TermState[]>([])
+
+    /** Takes in what the server has now, and puts on top of it what was changed here and is not saved yet. */
+    const takeTerms = useCallback((response: NovelTermsStateResponse) => {
+        const { updatedAt } = response
+        const stored = JSON.stringify(response.state)
+        let state = readTerms(response.state)
+        let next = state
+        if (savedRef.current) {
+            // Terms this page sent itself are not a change from elsewhere, though it did not hear of them.
+            const base = unansweredRef.current.find((sent) => JSON.stringify(toStoredTerms(sent)) === stored) ?? savedRef.current.state
+            // How the list is shown is up to each window.
+            state = { ...state, expandedCategoryIds: base.expandedCategoryIds, sortBy: base.sortBy }
+            next = mergeTermState(base, latestTermStateRef.current, state)
+        }
+        savedRef.current = { state, updatedAt }
+        unansweredRef.current = []
+        latestTermStateRef.current = next
+        // At once: a key pressed before the merged text is in the editor would write over it.
+        keepCaret(() => flushSync(() => setShownTermState(next)))
+    }, [])
+
+    const saveTerms = async (novelId: string) => {
+        for (;;) {
+            const latest = latestTermStateRef.current
+            // Terms that could not be loaded are never saved: that would replace all of them.
+            if (!savedRef.current || latest === savedRef.current.state) return true
+            try {
+                const { updatedAt } = await termsApi.saveState(novelId, toStoredTerms(latest), savedRef.current.updatedAt)
+                savedRef.current = { state: latest, updatedAt }
+                unansweredRef.current = []
+                // After an Agent's write the other readers load the terms too, maybe from before this save.
+                setMentionEntries(novelId, latestTermStateRef.current.entries)
+                return true
+            } catch (error) {
+                const changed = changedTerms(error)
+                if (changed) {
+                    // An Agent, or the author in another window, was faster: saved again on top of that.
+                    takeTerms(changed)
+                    continue
+                }
+                console.error('Failed to save terms to server:', error)
+                if (!(error instanceof ApiError) || error.status >= 500) unansweredRef.current.push(latest)
+                return false
+            }
+        }
+    }
+    const draftSaver = useDraftSaver(() => {
+        if (!novelId || !savedRef.current || latestTermStateRef.current === savedRef.current.state) return null
+        return saveTerms(novelId)
+    })
+
+    const setTermState = useCallback((change: (prev: TermState) => TermState) => {
+        latestTermStateRef.current = change(latestTermStateRef.current)
+        setShownTermState(latestTermStateRef.current)
+        draftSaver.schedule(1200)
+    }, [draftSaver])
 
     const [searchQuery, setSearchQuery] = useState('')
     const normalizedQuery = searchQuery.trim().toLowerCase()
@@ -222,126 +287,63 @@ export function useTermController({
         if (!isHydrated || !token) return
 
         let canceled = false
-        hasLoadedFromServerRef.current = false
+        // A reading that has not begun yet also serves whoever asks for one now.
+        let waiting = false
 
         const load = async () => {
-            try {
-                const response = await termsApi.getState(novelId)
-                const parsed = safeParseTerms(response.state) ?? { entries: [] }
-
+            if (waiting) return
+            waiting = true
+            // What was typed just before the editor was left may still be on its way to the server.
+            await closingSave()
+            await draftSaver.reload(async () => {
+                waiting = false
                 if (canceled) return
-
-                skipNextPersistRef.current = true
-
-                const loadedEntries = parsed.entries ?? ([] as TermEntry[])
-                const loadedExpandedCategoryIds = new Set<TermCategoryId>(
-                    parsed.expandedCategoryIds ?? (['characters'] as TermCategoryId[])
-                )
-
-                setTermState((prev) => ({
-                    ...prev,
-                    entries: loadedEntries,
-                    expandedCategoryIds: new Set<TermCategoryId>([...loadedExpandedCategoryIds, ...prev.expandedCategoryIds]),
-                    selectedEntryId: prev.selectedEntryId,
-                    customCategories: (parsed.customCategories ?? []) as CustomTermCategory[],
-                    sortBy: parsed.sortBy ?? prev.sortBy ?? 'name',
-                }))
-
-                hasLoadedFromServerRef.current = true
-                setLoadStatus('loaded')
-            } catch (error) {
-                console.error('Failed to load terms from server:', error)
-                if (canceled) return
-                hasLoadedFromServerRef.current = true
-                setLoadStatus((current) => current === 'loaded' ? current : 'error')
-            }
+                try {
+                    const known = savedRef.current
+                    const response = await termsApi.getState(novelId, known?.updatedAt)
+                    // Also when the editor was left meanwhile: what was typed is then saved on top of this.
+                    if (!known || response.updatedAt !== known.updatedAt) takeTerms(response)
+                    setLoadStatus('loaded')
+                } catch (error) {
+                    console.error('Failed to load terms from server:', error)
+                    setLoadStatus((current) => current === 'loaded' ? current : 'error')
+                }
+            })
         }
 
-        load()
+        void load()
 
-        // Agent mutates terms server-side (create_term / edit_term / delete_term); when a agent
-        // turn finishes a refresh request is dispatched — re-pull the whole state so the panel
-        // shows the changes and a later whole-state save does not clobber them.
-        const handleRefresh = (event: Event) => {
-            const detail = (event as CustomEvent<NovelRefreshRequestedEventDetail>).detail
-            if (!detail || detail.novelId !== novelId) return
-            void load()
+        // An Agent's tools and an import into a gallery write on the server, which this page is told of.
+        const handleServerWrite = (event: Event) => {
+            if ((event as CustomEvent<{ novelId?: string } | undefined>).detail?.novelId === novelId) void load()
         }
-        window.addEventListener(NOVEL_REFRESH_REQUESTED_EVENT, handleRefresh as EventListener)
+        // The author may go on in another window or on another device: what was typed here is saved
+        // for it at once, and what was written there is read on coming back.
+        const handleLeave = () => void draftSaver.flush()
+        const handleReturn = () => void load()
+        const handleVisibility = () => (document.visibilityState === 'hidden' ? handleLeave() : handleReturn())
+
+        window.addEventListener(NOVEL_REFRESH_REQUESTED_EVENT, handleServerWrite)
+        window.addEventListener(TERM_GALLERY_UPDATED_EVENT, handleServerWrite)
+        window.addEventListener('blur', handleLeave)
+        window.addEventListener('focus', handleReturn)
+        document.addEventListener('visibilitychange', handleVisibility)
 
         return () => {
             canceled = true
-            window.removeEventListener(NOVEL_REFRESH_REQUESTED_EVENT, handleRefresh as EventListener)
+            window.removeEventListener(NOVEL_REFRESH_REQUESTED_EVENT, handleServerWrite)
+            window.removeEventListener(TERM_GALLERY_UPDATED_EVENT, handleServerWrite)
+            window.removeEventListener('blur', handleLeave)
+            window.removeEventListener('focus', handleReturn)
+            document.removeEventListener('visibilitychange', handleVisibility)
         }
-    }, [isHydrated, novelId, token])
-
-    // Gallery imports from the agent panel are written server-side
-    // (see /terms/gallery route); merge them into our local copy so the next
-    // whole-state save does not clobber them.
-    useEffect(() => {
-        if (!novelId) return
-        const handler = (event: Event) => {
-            const detail = (event as CustomEvent<TermGalleryUpdatedDetail>).detail
-            if (!detail || detail.novelId !== novelId) return
-            setTermState((prev) => ({
-                ...prev,
-                entries: prev.entries.map((entry) =>
-                    entry.id === detail.entryId ? { ...entry, gallery: detail.gallery } : entry
-                ),
-            }))
-        }
-        window.addEventListener(TERM_GALLERY_UPDATED_EVENT, handler)
-        return () => window.removeEventListener(TERM_GALLERY_UPDATED_EVENT, handler)
-    }, [novelId])
+    }, [draftSaver, isHydrated, novelId, takeTerms, token])
 
     useEffect(() => {
-        if (!novelId) return
-        if (!isHydrated || !token) return
-        if (!hasLoadedFromServerRef.current) return
-        if (skipNextPersistRef.current) {
-            skipNextPersistRef.current = false
-            return
-        }
-
-        const toStore: StoredTerms = {
-            entries: termState.entries,
-            expandedCategoryIds: Array.from(termState.expandedCategoryIds),
-            customCategories: termState.customCategories,
-            sortBy: termState.sortBy,
-        }
-
-        pendingSaveRef.current = toStore
-        if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
-        saveTimerRef.current = setTimeout(() => {
-            const pending = pendingSaveRef.current
-            pendingSaveRef.current = null
-            if (!pending) return
-            termsApi.saveState(novelId, pending).catch((error) => {
-                console.error('Failed to save terms to server:', error)
-            })
-        }, 1200)
-
-        return () => {
-            if (saveTimerRef.current) {
-                clearTimeout(saveTimerRef.current)
-                saveTimerRef.current = null
-            }
-        }
-    }, [
-        isHydrated,
-        novelId,
-        token,
-        termState.customCategories,
-        termState.entries,
-        termState.expandedCategoryIds,
-        termState.sortBy,
-    ])
-
-    useEffect(() => {
-        if (!novelId || !hasLoadedFromServerRef.current) return
+        if (!novelId || loadStatus !== 'loaded') return
         setMentionEntries(novelId, termState.entries)
         setMentionEntriesStatus(novelId, 'loaded')
-    }, [novelId, setMentionEntries, setMentionEntriesStatus, termState.entries])
+    }, [loadStatus, novelId, setMentionEntries, setMentionEntriesStatus, termState.entries])
 
     useEffect(() => {
         if (!novelId) return
@@ -502,10 +504,10 @@ export function useTermController({
                 ...prev,
                 entries: [newEntry, ...prev.entries],
                 expandedCategoryIds: expanded,
-                selectedEntryId: newEntry.id,
             }
         })
 
+        setSelectedEntryId(newEntry.id)
         setCreateTitle('')
         setCreateSubtitle('')
         setCreateCategoryId('characters')
@@ -519,9 +521,9 @@ export function useTermController({
     }
 
     const selectedEntry = useMemo(() => {
-        if (!termState.selectedEntryId) return null
-        return termState.entries.find((e) => e.id === termState.selectedEntryId) ?? null
-    }, [termState.entries, termState.selectedEntryId])
+        if (!selectedEntryId) return null
+        return termState.entries.find((e) => e.id === selectedEntryId) ?? null
+    }, [selectedEntryId, termState.entries])
 
     const archivedEntries = useMemo(
         () => termState.entries.filter((entry) => entry.archived).sort((a, b) => a.title.localeCompare(b.title)),
@@ -572,13 +574,14 @@ export function useTermController({
 
     const openEntry = (entryId: string | null, tab: typeof panelInitialTab = 'details') => {
         setPanelInitialTab(tab)
+        setSelectedEntryId(entryId)
+        if (!entryId) return
         setTermState((prev) => {
-            if (!entryId) return { ...prev, selectedEntryId: null }
             const target = prev.entries.find((e) => e.id === entryId) ?? null
-            if (!target) return { ...prev, selectedEntryId: entryId }
+            if (!target || prev.expandedCategoryIds.has(target.categoryId)) return prev
             const expanded = new Set(prev.expandedCategoryIds)
             expanded.add(target.categoryId)
-            return { ...prev, selectedEntryId: entryId, expandedCategoryIds: expanded }
+            return { ...prev, expandedCategoryIds: expanded }
         })
     }
 
@@ -589,9 +592,9 @@ export function useTermController({
             return {
                 ...prev,
                 entries: prev.entries.map((e) => (e.id === entryId ? { ...e, archived: true } : e)),
-                selectedEntryId: prev.selectedEntryId === entryId ? null : prev.selectedEntryId,
             }
         })
+        setSelectedEntryId((prev) => (prev === entryId ? null : prev))
     }
 
     const invertRelationDirection = (direction: TermEntryRelationDirection): TermEntryRelationDirection => {
@@ -773,13 +776,13 @@ export function useTermController({
                         if (nextRelations.length === relations.length) return entry
                         return { ...entry, relations: nextRelations.length ? nextRelations : undefined }
                     }),
-                selectedEntryId: prev.selectedEntryId === entryId ? null : prev.selectedEntryId,
             }
         })
+        setSelectedEntryId((prev) => (prev === entryId ? null : prev))
     }
 
     useEffect(() => {
-        if (!termState.selectedEntryId) return
+        if (!selectedEntryId) return
 
         const onPointerDownCapture = (event: PointerEvent) => {
             const target = event.target as HTMLElement | null
@@ -792,12 +795,12 @@ export function useTermController({
             if (target.closest('[data-term-floating-panel="true"]')) return
             if (target.closest('[data-note-editor-menu="true"], [data-editor-command-menu="true"]')) return
             if (target.closest('[data-term-entry-trigger="true"]')) return
-            setTermState((prev) => (prev.selectedEntryId ? { ...prev, selectedEntryId: null } : prev))
+            setSelectedEntryId(null)
         }
 
         document.addEventListener('pointerdown', onPointerDownCapture, true)
         return () => document.removeEventListener('pointerdown', onPointerDownCapture, true)
-    }, [termState.selectedEntryId])
+    }, [selectedEntryId])
 
     const MIN_HISTORY_VERSION_INTERVAL_MS = 10_000
     const HISTORY_DEBOUNCE_MS = 1_200
@@ -808,7 +811,6 @@ export function useTermController({
     const notesHistoryDebounceRef = useRef<number | null>(null)
     const lastNotesChangeRef = useRef<{ entryId: string; value: string } | null>(null)
 
-    const selectedEntryId = termState.selectedEntryId
     const selectedDescription = selectedEntry?.description ?? ''
     const selectedResearchNotes = selectedEntry?.researchNotes ?? ''
 
@@ -858,7 +860,7 @@ export function useTermController({
         return () => {
             if (descHistoryDebounceRef.current) window.clearTimeout(descHistoryDebounceRef.current)
         }
-    }, [selectedDescription, selectedEntryId])
+    }, [selectedDescription, selectedEntryId, setTermState])
 
     useEffect(() => {
         if (!selectedEntryId) {
@@ -906,7 +908,7 @@ export function useTermController({
         return () => {
             if (notesHistoryDebounceRef.current) window.clearTimeout(notesHistoryDebounceRef.current)
         }
-    }, [selectedEntryId, selectedResearchNotes])
+    }, [selectedEntryId, selectedResearchNotes, setTermState])
 
     return {
         panelInitialTab,
@@ -914,7 +916,6 @@ export function useTermController({
         anchorRect,
         termState,
         loadStatus,
-        setTermState,
         sortBy: termState.sortBy,
         setSortBy,
         anyCategoryExpanded,
@@ -947,6 +948,7 @@ export function useTermController({
         entriesByCategory,
         toggleCategory,
         handleCreate,
+        selectedEntryId,
         selectedEntry,
         archivedEntries,
         allTags,

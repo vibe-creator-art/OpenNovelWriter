@@ -8,6 +8,8 @@
 // performs the matching and the limited HTML/Markdown round trip while leaving
 // untouched blocks byte-identical.
 
+const { mergeBlocks } = require('../merge-blocks.cjs')
+
 const BLOCK_RE = /<(p|h[1-6]|blockquote|pre|ul|ol|figure|table)\b[^>]*>[\s\S]*?<\/\1>|<hr\b[^>]*>/gi
 
 const HR_TAG_RE = /<hr\b[^>]*>/gi
@@ -426,76 +428,6 @@ function applyHunk(html, oldText, newText) {
     return { ok: true, newHtml }
 }
 
-// LCS-based block diff: which original blocks were deleted, which final blocks inserted.
-function diffBlockOps(aKeys, bKeys) {
-    const n = aKeys.length
-    const m = bKeys.length
-    const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0))
-    for (let i = n - 1; i >= 0; i -= 1) {
-        for (let j = m - 1; j >= 0; j -= 1) {
-            dp[i][j] = aKeys[i] === bKeys[j]
-                ? dp[i + 1][j + 1] + 1
-                : Math.max(dp[i + 1][j], dp[i][j + 1])
-        }
-    }
-
-    const ops = []
-    let i = 0
-    let j = 0
-    while (i < n && j < m) {
-        if (aKeys[i] === bKeys[j]) {
-            ops.push({ type: 'equal', b: j })
-            i += 1
-            j += 1
-        } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-            ops.push({ type: 'delete', a: i })
-            i += 1
-        } else {
-            ops.push({ type: 'insert', b: j })
-            j += 1
-        }
-    }
-    while (i < n) { ops.push({ type: 'delete', a: i }); i += 1 }
-    while (j < m) { ops.push({ type: 'insert', b: j }); j += 1 }
-    return ops
-}
-
-// One side's changes against the base, as runs of replaced base blocks. `start`/`end` are base
-// block positions (end exclusive; equal for a pure insertion), `blocks` is what the side has there,
-// starting at the side's own block `at`. `kept[i]` is the side's own block for base block i when
-// the side left it alone.
-function changeHunks(baseKeys, sideBlocks) {
-    const hunks = []
-    const kept = []
-    let current = null
-    let basePos = 0
-    let sidePos = 0
-    for (const op of diffBlockOps(baseKeys, sideBlocks.map(blockMarkdown))) {
-        if (op.type === 'equal') {
-            if (current) hunks.push(current)
-            current = null
-            kept[basePos] = sideBlocks[op.b]
-            basePos += 1
-            sidePos += 1
-            continue
-        }
-        if (!current) current = { start: basePos, end: basePos, blocks: [], at: sidePos }
-        if (op.type === 'delete') {
-            basePos += 1
-            current.end = basePos
-        } else {
-            current.blocks.push(sideBlocks[op.b])
-            sidePos += 1
-        }
-    }
-    if (current) hunks.push(current)
-    return { hunks, kept }
-}
-
-function sameBlocks(a, b) {
-    return a.length === b.length && a.every((block, index) => blockMarkdown(block) === blockMarkdown(b[index]))
-}
-
 /**
  * Three-way merge of chapter HTML by block. `mine` (the author's editor) and `theirs` (what is
  * stored now, changed by Agent since) both started from `base`. Changes to different blocks are
@@ -507,93 +439,18 @@ function sameBlocks(a, b) {
  */
 function mergeChapterContent(baseHtml, mineHtml, theirsHtml) {
     const base = splitBlocks(baseHtml)
-    const baseKeys = base.map(blockMarkdown)
-    const mine = changeHunks(baseKeys, splitBlocks(mineHtml))
-    const theirs = changeHunks(baseKeys, splitBlocks(theirsHtml))
-    const merged = []
     const dropped = []
-    let pos = 0
-    let i = 0
-    let j = 0
-
-    // Blocks neither side touched, up to base position `to`.
-    const emitKept = (to) => {
-        for (; pos < to; pos += 1) merged.push(mine.kept[pos])
-    }
-    // One side's version of base[lo, hi) given its hunks inside that range.
-    const render = (side, hunks, lo, hi) => {
-        const out = []
-        let at = lo
-        for (const hunk of hunks) {
-            for (; at < hunk.start; at += 1) out.push(side.kept[at])
-            out.push(...hunk.blocks)
-            at = hunk.end
+    const merged = mergeBlocks(base, splitBlocks(mineHtml), splitBlocks(theirsHtml), blockMarkdown, ({ mine, theirHunks }) => {
+        for (const hunk of theirHunks) {
+            dropped.push({
+                beforeHtml: base.slice(hunk.start, hunk.end).join(''),
+                afterHtml: hunk.blocks.join(''),
+                start: hunk.at,
+                end: hunk.at + hunk.blocks.length,
+            })
         }
-        for (; at < hi; at += 1) out.push(side.kept[at])
-        return out
-    }
-    // Hunks whose ends only touch do not collide, except two insertions at the same place.
-    const before = (a, b) => a.end <= b.start && !(a.start === a.end && b.start === b.end && a.start === b.start)
-
-    while (i < mine.hunks.length || j < theirs.hunks.length) {
-        const a = mine.hunks[i]
-        const b = theirs.hunks[j]
-        if (!b || (a && before(a, b))) {
-            emitKept(a.start)
-            merged.push(...a.blocks)
-            pos = a.end
-            i += 1
-            continue
-        }
-        if (!a || before(b, a)) {
-            emitKept(b.start)
-            merged.push(...b.blocks)
-            pos = b.end
-            j += 1
-            continue
-        }
-
-        // The two hunks cover common base blocks. Pull in every later hunk that reaches into the range.
-        const lo = Math.min(a.start, b.start)
-        let hi = Math.max(a.end, b.end)
-        const mineHunks = [a]
-        const theirHunks = [b]
-        i += 1
-        j += 1
-        for (;;) {
-            if (i < mine.hunks.length && mine.hunks[i].start < hi) {
-                hi = Math.max(hi, mine.hunks[i].end)
-                mineHunks.push(mine.hunks[i])
-                i += 1
-            } else if (j < theirs.hunks.length && theirs.hunks[j].start < hi) {
-                hi = Math.max(hi, theirs.hunks[j].end)
-                theirHunks.push(theirs.hunks[j])
-                j += 1
-            } else {
-                break
-            }
-        }
-
-        emitKept(lo)
-        const mineBlocks = render(mine, mineHunks, lo, hi)
-        const theirBlocks = render(theirs, theirHunks, lo, hi)
-        merged.push(...mineBlocks)
-        if (lo === hi) {
-            if (!sameBlocks(mineBlocks, theirBlocks)) merged.push(...theirBlocks)
-        } else if (!sameBlocks(mineBlocks, theirBlocks)) {
-            for (const hunk of theirHunks) {
-                dropped.push({
-                    beforeHtml: base.slice(hunk.start, hunk.end).join(''),
-                    afterHtml: hunk.blocks.join(''),
-                    start: hunk.at,
-                    end: hunk.at + hunk.blocks.length,
-                })
-            }
-        }
-        pos = hi
-    }
-    emitKept(base.length)
-
+        return mine
+    })
     return { html: merged.join(''), dropped }
 }
 

@@ -119,6 +119,7 @@ export function LeftPanelTerms({
         entriesByCategory,
         toggleCategory,
         handleCreate,
+        selectedEntryId,
         selectedEntry,
         archivedEntries,
         allTags,
@@ -157,7 +158,7 @@ export function LeftPanelTerms({
         onRequestedOpenEntryHandled?.()
     }, [active, onRequestedOpenEntryHandled, openEntry, requestedOpenEntry])
 
-    if (!active && termState.selectedEntryId) {
+    if (!active && selectedEntryId) {
         openEntry(null, 'details')
     }
 
@@ -342,7 +343,7 @@ export function LeftPanelTerms({
                     className="h-8 w-8 shrink-0"
                     title={foldAllLabel}
                     aria-label={foldAllLabel}
-                    disabled={isSearchOrFiltered}
+                    disabled={isSearchOrFiltered || loadStatus !== 'loaded'}
                     onClick={toggleAllCategories}
                 >
                     {anyCategoryExpanded ? <ChevronsDownUp className="h-4 w-4" /> : <ChevronsUpDown className="h-4 w-4" />}
@@ -353,6 +354,7 @@ export function LeftPanelTerms({
                     className="h-8 w-8 shrink-0"
                     title={t('terms.add')}
                     aria-label={t('terms.add')}
+                    disabled={loadStatus !== 'loaded'}
                     onClick={() => setCreateOpen(true)}
                 >
                     <Plus className="h-4 w-4" />
@@ -365,6 +367,7 @@ export function LeftPanelTerms({
                             className="h-8 w-8 shrink-0"
                             title={t('terms.menu')}
                             aria-label={t('terms.menu')}
+                            disabled={loadStatus !== 'loaded'}
                         >
                             <Settings className="h-4 w-4" />
                         </Button>
@@ -432,7 +435,7 @@ export function LeftPanelTerms({
                                             <TermEntryItem
                                                 key={entry.id}
                                                 entry={entry}
-                                                selected={entry.id === termState.selectedEntryId}
+                                                selected={entry.id === selectedEntryId}
                                                 isCompact={isCompact}
                                                 mentions={mentionTotals?.get(entry.id)}
                                                 unmentioned={anyTermMentioned && mentionTotals?.get(entry.id) === 0}

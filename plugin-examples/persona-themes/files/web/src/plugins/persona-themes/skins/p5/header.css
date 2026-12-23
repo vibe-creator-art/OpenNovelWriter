@@ -1,0 +1,370 @@
+/* The bar over the editor: black paper with a torn lower edge, a red sheet showing under the tear.
+   Where room is short the act filter gives way first, then the book's name; the tabs never do. */
+.p5-head {
+  --tear: 18px;
+  position: relative;
+  z-index: 20;
+  display: flex;
+  height: 66px;
+  flex-shrink: 0;
+  align-items: stretch;
+  gap: 0.75rem;
+  padding: 0 1rem 0 0.5rem;
+  font-family: var(--p5-label);
+}
+.p5-head-ground,
+.p5-head-shard {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 calc(var(--tear) * -1);
+  pointer-events: none;
+}
+.p5-head-ground {
+  background: #0a0a0a;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 17px), 93.2% calc(100% - 11px), 92.9% calc(100% - 17px), 78.6% calc(100% - 9px), 78.1% calc(100% - 15px), 59.5% calc(100% - 6px), 58.9% calc(100% - 13px), 41.2% calc(100% - 5px), 40.8% calc(100% - 10px), 24.6% calc(100% - 2px), 24.1% calc(100% - 8px), 9.8% calc(100% - 2px), 9.2% calc(100% - 7px), 0 calc(100% - 4px));
+}
+.p5-head-shard {
+  background: var(--p5-red);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), 86.8% calc(100% - 8px), 86.4% calc(100% - 13px), 69.3% calc(100% - 4px), 68.7% calc(100% - 10px), 50.4% calc(100% - 1px), 49.8% calc(100% - 7px), 33.6% 100%, 33% calc(100% - 5px), 17.4% 100%, 16.9% calc(100% - 4px), 0 100%);
+}
+
+.p5-head-menu {
+  position: relative;
+  width: 74px;
+  flex-shrink: 0;
+  outline: none;
+}
+.p5-head-menu svg {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  width: 76px;
+  height: 76px;
+  transition: transform 0.16s var(--p5-slam);
+  pointer-events: none;
+}
+.p5-head-menu:hover svg,
+.p5-head-menu:focus-visible svg {
+  transform: rotate(-22deg) scale(1.12);
+}
+.p5-head-menu:focus-visible svg polygon:first-child {
+  fill: var(--p5-red);
+}
+
+.p5-head-book {
+  display: flex;
+  min-width: 4.5rem;
+  flex: 0 1 11rem;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+}
+.p5-head-book button {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.125rem;
+  padding-right: 0.5rem;
+  color: var(--pt-ink-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.p5-head-book button svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--p5-red);
+  stroke-width: 4;
+}
+.p5-head-book button:hover,
+.p5-head-book button:focus-visible {
+  background: #fff;
+  color: #0a0a0a;
+  outline: none;
+}
+.p5-head-book strong {
+  overflow: hidden;
+  font-size: 1.125rem;
+  font-weight: 900;
+  line-height: 1.5rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Tabs: the button is a plain box that stays put; the scrap glued in it leans. */
+.p5-head-tabs {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: stretch;
+}
+.p5-tab {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0 0.1875rem;
+  outline: none;
+}
+.p5-tab-scrap {
+  position: relative;
+  z-index: 0;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 0.3125rem 0.75rem 0.375rem;
+  transform: translateY(var(--drop)) rotate(var(--lean));
+  color: #fff;
+  pointer-events: none;
+}
+.p5-tab-scrap::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: #2b2828;
+  clip-path: polygon(5% 4%, 100% 0, 95% 94%, 0 100%);
+}
+.p5-tab-scrap[data-cut='1']::before {
+  clip-path: polygon(0 0, 96% 7%, 100% 100%, 4% 93%);
+}
+.p5-tab-scrap[data-cut='2']::before {
+  clip-path: polygon(3% 9%, 95% 0, 100% 92%, 0 96%);
+}
+.p5-tab-scrap[data-cut='3']::before {
+  clip-path: polygon(0 5%, 100% 3%, 93% 100%, 6% 95%);
+}
+.p5-tab-word {
+  font-family: 'Anton', sans-serif;
+  font-size: 1.25rem;
+  letter-spacing: 0.01em;
+  line-height: 1.375rem;
+}
+.p5-tab-label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 0.875rem;
+  white-space: nowrap;
+}
+.p5-tab:hover .p5-tab-scrap::before,
+.p5-tab:focus-visible .p5-tab-scrap::before {
+  background: var(--p5-red);
+}
+.p5-tab:focus-visible .p5-tab-scrap {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.p5-tab[data-active] {
+  z-index: 1;
+  padding: 0 0.375rem;
+}
+.p5-tab[data-active] .p5-tab-scrap {
+  padding: 0.5rem 1rem 0.4375rem;
+  transform: translateY(8px) rotate(calc(var(--lean) * 0.8)) scale(1.02);
+  color: #0a0a0a;
+}
+.p5-tab[data-active] .p5-tab-scrap::before {
+  background: #fff;
+  clip-path: polygon(0 6%, 34% 0, 36% 5%, 100% 1%, 97% 58%, 100% 88%, 66% 93%, 64% 100%, 3% 96%, 1.5% 52%);
+}
+/* The scrap's shadow is a red one under it, cut a little differently. */
+.p5-tab[data-active] .p5-tab-scrap::after {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  inset: -2px -8px -7px 5px;
+  background: var(--p5-red);
+  clip-path: polygon(3% 12%, 100% 0, 95% 92%, 0 100%);
+}
+.p5-tab[data-active] .p5-tab-word {
+  font-size: 1.75rem;
+  line-height: 1.75rem;
+}
+.p5-tab[data-active] .p5-ransom-line {
+  flex-wrap: nowrap;
+}
+.p5-tab[data-active] .p5-tab-label {
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.p5-head-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+.p5-head-tools:has([data-pt='view-filter']) {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(4.5rem, auto);
+}
+.p5-head-tools [data-pt='view-filter'] {
+  width: 100%;
+  min-width: 0;
+}
+.p5-head-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+}
+.p5-head-icon svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  stroke-width: 2.4;
+}
+.p5-head-icon:hover,
+.p5-head-icon:focus-visible {
+  background: #fff;
+  color: #0a0a0a;
+  outline: none;
+}
+
+.p5-date {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+}
+.p5-date-slot {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  writing-mode: vertical-rl;
+}
+.p5-date-leaf {
+  display: grid;
+  width: 62px;
+  transform: translateY(5px) rotate(5deg);
+  background: #fff;
+  color: #0a0a0a;
+  clip-path: polygon(0 0, 100% 0, 100% 90%, 88% 96%, 77% 91%, 62% 98%, 49% 92%, 35% 99%, 21% 93%, 9% 100%, 0 94%);
+  text-align: center;
+}
+.p5-date-week {
+  background: var(--p5-red);
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  line-height: 1rem;
+}
+.p5-date-day {
+  padding-bottom: 7px;
+  font-family: 'Anton', sans-serif;
+  font-size: 1.875rem;
+  line-height: 2.25rem;
+}
+.p5-date-day small {
+  font-size: 1rem;
+}
+
+@media (max-width: 88rem) {
+  .p5-tab-scrap {
+    padding-inline: 0.5rem;
+  }
+  .p5-tab[data-active] .p5-tab-scrap {
+    padding-inline: 0.625rem;
+  }
+}
+@media (max-width: 80rem) {
+  .p5-head {
+    gap: 0.375rem;
+  }
+  .p5-head-book {
+    flex-basis: 8rem;
+  }
+  .p5-date {
+    display: none;
+  }
+}
+@media (max-width: 72rem) {
+  .p5-tab-word {
+    font-size: 1.0625rem;
+  }
+  .p5-tab-scrap {
+    padding-inline: 0.375rem;
+  }
+  .p5-tab[data-active] .p5-tab-word {
+    font-size: 1.375rem;
+  }
+}
+
+/* A tablet held upright: the tabs take a line of their own, and the star stands before both. */
+@media (max-width: 63.99rem) {
+  .p5-head {
+    height: 114px;
+    flex-wrap: wrap;
+    gap: 0 0.75rem;
+    padding-left: 5.75rem;
+  }
+  .p5-head-menu {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0.25rem;
+    width: 88px;
+  }
+  .p5-head-menu svg {
+    top: 10px;
+    width: 90px;
+    height: 90px;
+  }
+  .p5-head-book {
+    height: 58px;
+    flex: 1;
+  }
+  .p5-head-tools {
+    height: 58px;
+  }
+  .p5-head-tabs {
+    height: 56px;
+    order: 1;
+    flex: 0 0 100%;
+    justify-content: space-between;
+  }
+  .p5-tab-scrap {
+    padding-inline: 0.625rem;
+  }
+}
+
+/* ---------- The phone's bar ---------- */
+html[data-persona='p5'] [data-pt='mobile-header'] {
+  --foreground: #fff;
+  --muted-foreground: #c6c0bb;
+  --primary: #fff;
+  --primary-foreground: #0a0a0a;
+  --border: rgb(255 255 255 / 46%);
+  --pt-ink: #fff;
+  --pt-bg: #0a0a0a;
+  position: relative;
+  z-index: 1;
+  border: 0;
+  background: #0a0a0a;
+  color: #fff;
+}
+/* Its torn edge hangs over the page by a few pixels; the red shows under it. */
+html[data-persona='p5'] [data-pt='mobile-header']::before,
+html[data-persona='p5'] [data-pt='mobile-header']::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 7px;
+  pointer-events: none;
+}
+html[data-persona='p5'] [data-pt='mobile-header']::before {
+  height: 10px;
+  background: var(--p5-red);
+  clip-path: polygon(0 0, 100% 0, 100% 30%, 71% 74%, 69% 42%, 38% 92%, 36% 60%, 0 100%);
+}
+html[data-persona='p5'] [data-pt='mobile-header']::after {
+  background: #0a0a0a;
+  clip-path: polygon(0 0, 100% 0, 84% 46%, 82% 12%, 54% 74%, 52% 34%, 22% 100%, 20% 58%, 0 84%);
+}
+html[data-persona='p5'] [data-pt='mobile-header'] .pt-menu-button > svg {
+  width: 2.625rem;
+  height: 2.625rem;
+}

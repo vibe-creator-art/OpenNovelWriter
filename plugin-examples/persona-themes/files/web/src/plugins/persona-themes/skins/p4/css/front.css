@@ -1,0 +1,570 @@
+/* The homepage and the pages for signing in: the whole window is one set. */
+
+.p4-front {
+  --side: 8.5rem;
+  --edge: 1rem;
+  --sun: #ffd91a;
+  position: relative;
+  display: grid;
+  min-height: 100dvh;
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--edge) var(--side) var(--edge) var(--edge);
+  background: var(--p4-yellow);
+  box-shadow:
+    inset 0 5px 0 #fff3a6,
+    inset 0 -6px 0 rgb(34 16 26 / 20%);
+  color: var(--p4-plum);
+}
+.p4-front-case {
+  position: absolute;
+  inset: 0;
+}
+.p4-front-side {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  width: var(--side);
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.75rem 1.25rem 1.5rem;
+}
+.p4-front-side .p4-dial {
+  width: 100%;
+  flex-shrink: 0;
+}
+.p4-front-side .p4-tv-grille {
+  border-radius: 0.875rem;
+  background: repeating-linear-gradient(to bottom, var(--p4-plum) 0 5px, transparent 5px 12px);
+}
+.p4-front-side .p4-bars {
+  width: 100%;
+  height: 1.375rem;
+  flex-shrink: 0;
+  border: 3px solid var(--p4-plum);
+  border-radius: 7px;
+}
+/* The knob follows the choice on the screen. */
+.p4-front:has(.p4-title-key:nth-child(1)[data-selected]) .p4-front-side .p4-dial:first-child .p4-dial-knob {
+  rotate: -40deg;
+}
+.p4-front:has(.p4-title-key:nth-child(3)[data-selected]) .p4-front-side .p4-dial:first-child .p4-dial-knob {
+  rotate: 40deg;
+}
+
+.p4-front-screen {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  border: 6px solid var(--p4-plum);
+  border-radius: 3rem / 2.5rem;
+  isolation: isolate;
+}
+.p4-front-picture {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(172deg, #0d74cf 0%, #37a6ef 46%, #aee6ff 82%);
+}
+.p4-front-content {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.p4-front-picture .p4-puff {
+  position: absolute;
+  animation: p4-drift 30s ease-in-out infinite alternate;
+}
+.p4-front-picture .p4-front-cloud-a {
+  top: 5%;
+  left: 44%;
+  width: 23rem;
+}
+.p4-front-picture .p4-front-cloud-b {
+  top: 30%;
+  right: -4rem;
+  width: 25rem;
+  animation-duration: 44s;
+  animation-direction: alternate-reverse;
+}
+.p4-front-picture .p4-front-cloud-c {
+  top: 41%;
+  left: -7rem;
+  width: 20rem;
+  animation-duration: 38s;
+}
+.p4-front-rings {
+  position: absolute;
+  top: 34%;
+  left: 30%;
+  width: 90vmax;
+  border-radius: 50%;
+  aspect-ratio: 1;
+  background: repeating-radial-gradient(circle, rgb(255 255 255 / 13%) 0 5vmax, transparent 5vmax 10vmax);
+  transform: translate(-50%, -50%);
+}
+.p4-front-ground {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(98deg, #ffc21a 12%, var(--p4-orange) 74%, #ff6f1c 100%);
+  clip-path: polygon(0 84%, 24% 87%, 52% 80%, 78% 71%, 100% 66%, 100% 100%, 0 100%);
+}
+.p4-front-stripes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: p4-draw 0.75s 0.15s cubic-bezier(0.5, 0, 0.2, 1) backwards;
+}
+/* The tip stays where the stripes end, however the window is shaped. */
+.p4-front-pen {
+  position: absolute;
+  top: 65.5%;
+  left: 78%;
+  height: max(96vh, 44rem);
+  transform: translate(-50%, -97.1%) rotate(17deg);
+  transform-origin: 50% 97.1%;
+  animation: p4-sign 0.75s 0.15s cubic-bezier(0.5, 0, 0.2, 1) backwards;
+}
+@keyframes p4-sign {
+  from {
+    transform: translate(-50%, -97.1%) translate(-72vw, 9vh) rotate(4deg);
+  }
+  45% {
+    transform: translate(-50%, -97.1%) translate(-44vw, 9vh) rotate(26deg);
+  }
+}
+.p4-front-flower-a {
+  position: absolute;
+  right: 3%;
+  bottom: -5rem;
+  width: 15rem;
+  color: var(--p4-yellow);
+}
+.p4-front-flower-b {
+  position: absolute;
+  top: 57%;
+  left: 55%;
+  width: 5.5rem;
+  color: #fff;
+}
+.p4-front-sparkle-a,
+.p4-front-sparkle-b {
+  position: absolute;
+  color: #fff;
+}
+.p4-front-sparkle-a {
+  top: 11%;
+  left: 38%;
+  width: 2.5rem;
+}
+.p4-front-sparkle-b {
+  top: 20%;
+  right: 6%;
+  width: 1.75rem;
+}
+
+/* ---- The title card ---- */
+
+.p4-title {
+  display: grid;
+  min-width: 0;
+  min-height: calc(100dvh - 2 * var(--edge) - 12px);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+.p4-title-corner {
+  display: flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1.5rem 1.75rem 0;
+}
+.p4-title-user {
+  max-width: 14rem;
+  height: 2.25rem;
+  overflow: hidden;
+  padding: 0 1rem;
+  border-radius: 999px;
+  background: var(--p4-yellow);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 2.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.p4-title-corner .p4-date {
+  height: 2.25rem;
+}
+.p4-logo {
+  align-self: center;
+  padding-left: 3.5vw;
+  font-family: var(--p4-word);
+  font-size: clamp(4rem, min(13.6vw, 25vh), 17rem);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 0.86;
+  transform: rotate(-7deg);
+  transform-origin: 0 100%;
+}
+/* The outline is a second copy of the words under the first. As a stroke of the words themselves it would hide
+   the two colours in Safari, which paints a text's shadows under its stroke; Chrome paints them over it. */
+.p4-logo > span[aria-hidden],
+html[data-persona='p4'] .onw-home-brand {
+  position: relative;
+  isolation: isolate;
+}
+.p4-logo > span[aria-hidden]::before,
+html[data-persona='p4'] .onw-home-brand::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  padding: inherit;
+  color: var(--p4-plum);
+  text-shadow: none;
+  white-space: nowrap;
+  -webkit-text-stroke: 0.085em var(--p4-plum);
+}
+.p4-logo > span[aria-hidden]::before {
+  content: attr(data-word) / '';
+}
+html[data-persona='p4'] .onw-home-brand::before {
+  content: 'OpenNovelWriter' / '';
+  -webkit-text-stroke-width: 0.12em;
+}
+.p4-logo > span[aria-hidden] {
+  display: block;
+  width: max-content;
+  color: var(--p4-yellow);
+  font-style: italic;
+  text-shadow:
+    -0.04em -0.03em 0 var(--p4-green),
+    0.045em 0.035em 0 var(--p4-pink);
+}
+.p4-logo > span[aria-hidden] + span[aria-hidden] {
+  margin-left: 0.62em;
+}
+.p4-logo-i {
+  position: relative;
+}
+.p4-logo-i .p4-flower {
+  position: absolute;
+  top: 0.3em;
+  left: 0.17em;
+  width: 0.25em;
+  color: #fff;
+}
+
+.p4-title-keys {
+  display: flex;
+  min-height: 4.25rem;
+  flex-wrap: wrap;
+  gap: 0.875rem;
+  padding: 0 2.25rem 1.5rem;
+}
+.p4-title-key {
+  position: relative;
+  display: inline-flex;
+  height: 4.25rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 1.75rem 4px 0.75rem;
+  border: 3px solid var(--p4-plum);
+  border-radius: 999px;
+  background: var(--p4-plum);
+  box-shadow: inset 0 -6px 0 rgb(0 0 0 / 42%);
+  color: var(--p4-cream);
+  outline: none;
+}
+.p4-title-key b {
+  display: grid;
+  width: 2.625rem;
+  height: 2.625rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--p4-plum-2);
+  color: var(--p4-yellow);
+  font-family: var(--p4-digit);
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1;
+}
+.p4-title-key em {
+  font-family: var(--p4-word);
+  font-size: 2.625rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.p4-title-key span {
+  font-size: 1rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.p4-title-key[data-selected] {
+  background: var(--p4-yellow);
+  box-shadow:
+    0 0 0 4px #fff,
+    -6px -5px 0 2px var(--p4-green),
+    6px 6px 0 2px var(--p4-pink),
+    inset 0 -6px 0 rgb(34 16 26 / 20%);
+  color: var(--p4-plum);
+}
+.p4-title-key[data-selected] b {
+  background: var(--p4-plum);
+}
+.p4-title-key[data-selected] em {
+  animation: p4-register 0.18s steps(3, end);
+}
+.p4-title-key:focus-visible {
+  outline: 3px solid var(--p4-plum);
+  outline-offset: 8px;
+}
+
+.p4-crawl {
+  display: flex;
+  min-width: 0;
+  height: 3.25rem;
+  align-items: center;
+  overflow: hidden;
+  background: var(--p4-plum);
+  color: var(--p4-cream);
+}
+.p4-crawl strong {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  height: 100%;
+  flex-shrink: 0;
+  place-items: center;
+  padding: 0 1.75rem 0 2.25rem;
+  background: var(--p4-pink);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.875rem) 100%, 0 100%);
+  color: var(--p4-plum);
+  font-family: var(--p4-digit);
+  font-size: 1.0625rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.p4-crawl > span {
+  display: flex;
+  width: max-content;
+  flex-shrink: 0;
+  animation: p4-crawl 46s linear infinite;
+}
+.p4-crawl > span > span {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.p4-crawl svg {
+  width: 0.875rem;
+  margin: 0 1.75rem;
+  color: var(--p4-yellow);
+}
+@keyframes p4-crawl {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ---- Signing in: stand by ---- */
+
+html[data-persona='p4'] .onw-auth-frame {
+  min-height: calc(100dvh - 2 * var(--edge, 0px) - 12px);
+}
+.p4-front:not([data-home]) .p4-front-rings {
+  top: 48%;
+  left: 50%;
+  background: repeating-radial-gradient(circle, rgb(255 255 255 / 20%) 0 5vmax, transparent 5vmax 10vmax);
+}
+.p4-front:not([data-home]) .p4-front-ground {
+  display: none;
+}
+.p4-front-bars {
+  position: absolute;
+  inset: auto 0 0;
+  height: 17%;
+  border-top: 6px solid var(--p4-plum);
+}
+.p4-front:not([data-home]) .p4-front-pen {
+  top: 92%;
+  left: 17%;
+  height: max(104vh, 46rem);
+  transform: translate(-50%, -97.1%) rotate(-11deg);
+  animation: p4-look-in 0.5s 0.1s var(--p4-pop) backwards;
+}
+@keyframes p4-look-in {
+  from {
+    transform: translate(-50%, -97.1%) translate(-50%, 0) rotate(-40deg);
+  }
+}
+.p4-front:not([data-home]) .p4-front-flower-a {
+  display: none;
+}
+.p4-front:not([data-home]) .p4-front-flower-b {
+  top: 14%;
+  left: 78%;
+}
+html[data-persona='p4'] .onw-home-rise {
+  animation-duration: 0.36s;
+  animation-timing-function: var(--p4-snap);
+}
+html[data-persona='p4'] .onw-home-brand {
+  padding: 0 0.25em;
+  background: none;
+  color: var(--p4-yellow);
+  filter: none;
+  font-family: var(--p4-word);
+  font-size: 3.25rem;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1.2;
+  text-shadow:
+    -0.05em -0.04em 0 var(--p4-green),
+    0.05em 0.04em 0 var(--p4-pink);
+  transform: rotate(-4deg);
+}
+html[data-persona='p4'] .onw-home-brand:focus-visible {
+  outline: 3px solid var(--p4-plum);
+  outline-offset: 4px;
+}
+html[data-persona='p4'] .onw-auth-frame [data-slot='card'] {
+  gap: 0;
+  overflow: hidden;
+  padding: 0 0 1.5rem;
+  border: 5px solid var(--p4-plum);
+  border-radius: 1.75rem;
+  background: var(--card);
+  box-shadow:
+    -6px -5px 0 var(--p4-green),
+    6px 6px 0 var(--p4-pink);
+}
+html[data-persona='p4'] .onw-auth-frame [data-slot='card-header'] {
+  margin-bottom: 1.25rem;
+  padding: 1.125rem 1.5rem 1rem;
+  border-bottom: 5px solid var(--p4-plum);
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+}
+html[data-persona='p4'] .onw-auth-frame [data-slot='card-title'] {
+  font-family: var(--p4-name);
+  font-size: 2rem;
+  font-weight: 400;
+  line-height: 1.2;
+}
+html[data-persona='p4'] .onw-auth-frame [data-slot='card-description'] {
+  color: var(--p4-plum);
+  font-weight: 600;
+}
+
+@media (max-width: 75rem) {
+  .p4-front[data-home] .p4-front-flower-b {
+    display: none;
+  }
+}
+@media (max-width: 61rem) {
+  .p4-front {
+    --side: 6rem;
+  }
+  .p4-front-side {
+    padding: 1.5rem 0.875rem;
+  }
+}
+@media (max-width: 47.99rem) {
+  .p4-front {
+    --edge: 0.625rem;
+    padding: var(--edge) var(--edge) 4.25rem;
+  }
+  .p4-front-side {
+    position: absolute;
+    top: auto;
+    left: 0;
+    width: auto;
+    height: 4.25rem;
+    flex-direction: row;
+    gap: 0.625rem;
+    padding: 0.5rem 1.25rem 0.75rem;
+  }
+  .p4-front-side .p4-dial {
+    width: 3rem;
+  }
+  .p4-front-side .p4-tv-grille {
+    height: 100%;
+    background: repeating-linear-gradient(to right, var(--p4-plum) 0 4px, transparent 4px 10px);
+  }
+  .p4-front-side .p4-bars {
+    width: 3.5rem;
+  }
+  .p4-front-screen {
+    border-width: 5px;
+    border-radius: 2rem / 1.75rem;
+  }
+  .p4-title {
+    min-height: calc(100dvh - var(--edge) - 4.25rem - 10px);
+  }
+  .p4-title-corner {
+    padding: 1rem 1rem 0;
+  }
+  .p4-logo {
+    align-self: start;
+    padding: 3rem 0 0 0.875rem;
+    font-size: clamp(3.5rem, 19vw, 6.5rem);
+  }
+  .p4-logo > span[aria-hidden] + span[aria-hidden] {
+    margin-left: 0.3em;
+  }
+  .p4-title-keys {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0 1rem 1.25rem;
+  }
+  .p4-title-key {
+    height: 3.5rem;
+  }
+  .p4-title-key em {
+    font-size: 2.125rem;
+  }
+  .p4-title-key b {
+    width: 2.125rem;
+    height: 2.125rem;
+    font-size: 1.0625rem;
+  }
+  .p4-crawl {
+    height: 2.75rem;
+  }
+  .p4-front-stripes {
+    width: 80%;
+  }
+  .p4-front-pen {
+    left: 62.4%;
+    height: 21rem;
+  }
+  .p4-front:not([data-home]) .p4-front-pen {
+    top: 96%;
+    left: 4%;
+    height: 40rem;
+  }
+  .p4-front-flower-a {
+    right: -2rem;
+    width: 9rem;
+  }
+  .p4-front-flower-b {
+    display: none;
+  }
+  html[data-persona='p4'] .onw-auth-frame {
+    min-height: calc(100dvh - var(--edge) - 4.25rem - 10px);
+    padding-top: 2.25rem;
+  }
+  html[data-persona='p4'] .onw-home-brand {
+    font-size: 2.625rem;
+  }
+}

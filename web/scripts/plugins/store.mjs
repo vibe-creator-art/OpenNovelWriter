@@ -26,7 +26,7 @@ export function repoPaths(root) {
         web: path.join(root, 'web'),
         plugins: path.join(root, 'plugins'),
         examples: path.join(root, EXAMPLES_DIR),
-        buildCopy: path.join(root, '.plugin-build'),
+        buildCopy: path.join(root, '.plugin-build', 'source'),
         devCopies: path.join(root, '.plugin-dev'),
         buildLog: path.join(root, 'plugins', '.build.log'),
     }
@@ -48,7 +48,7 @@ export function forbiddenPathReason(file) {
     if (parts[0] === 'web' && (parts[1] === '.next' || parts[1]?.startsWith('.env'))) return 'outside'
     if (file.startsWith('web/prisma/') || file === 'web/prisma.config.ts') return 'database'
     if (['web/package.json', 'web/package-lock.json', 'web/bun.lock'].includes(file)) return 'packages'
-    if (/^(?:launcher|plugin)\.[a-z]+$/.test(file) || file.startsWith('web/scripts/')) return 'launcher'
+    if (/^(?:launcher|launcher-plugins|plugin)\.[a-z]+$/.test(file) || file.startsWith('web/scripts/')) return 'launcher'
     return null
 }
 
@@ -184,7 +184,7 @@ export function writeLists(root, { last, lists }) {
     fs.renameSync(temp, file)
 }
 
-/** A list name must survive being typed after `launcher.sh plugins`, on Windows too. */
+/** A list name must survive being typed after `launcher-plugins.sh`, on Windows too. */
 export function isListName(name) {
     return typeof name === 'string' && name === name.trim() && name.length >= 1 && name.length <= 40 && !/["%!<>|&^\\\p{Cc}]/u.test(name)
 }

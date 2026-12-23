@@ -11,18 +11,29 @@ import {
 import { useTranslations } from 'next-intl'
 
 import { EditorCommandMenu, type EditorCommandMenuItem } from '@/components/editor/editor-command-menu'
+import { createExternalNoteSync } from '@/components/editor/external-content-sync'
 import { EMPTY_TERM_MENTION_MATCHER, type TermMentionMatcher } from '@/components/editor/terms/term-mentions-utils'
 import { termMentionsPluginKey } from '@/components/editor/terms/term-mentions-extension'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useStartAtTop } from '@/hooks/use-start-at-top'
 import { docToMarkdown, markdownToBlocks, markdownToDoc, type DocNode } from '@/lib/markdown/doc'
 import { cn } from '@/lib/utils'
 import { createNoteEditorExtensions } from './extensions'
+import { keepAtTop } from './keep-at-top'
+import { withoutHistory } from './without-history'
 
 type NoteEditorProps = {
     id?: string
     /** The note, as Markdown. */
     value: string
+    /**
+     * It is one and the same note as long as the editor is there. A value from outside is then a
+     * newer version of it: only what differs is replaced, and the cursor stays where it is.
+     */
+    sameNote?: boolean
+    /** Where the editor is handed one note after another: changes with the note, and each starts at its top. */
+    noteKey?: number
     onChange: (value: string) => void
     placeholder?: string
     /**
@@ -40,6 +51,7 @@ type NoteEditorProps = {
     /** At the right end of the toolbar, before the source switch. */
     toolbarEnd?: ReactNode
     className?: string
+    toolbarClassName?: string
     contentClassName?: string
     termMentionMatcher?: TermMentionMatcher | null
     onTermMentionClick?: (termId: string, anchorEl: HTMLElement) => void
@@ -218,14 +230,16 @@ function ToolbarButton({ label, active = false, onClick, children, className }: 
 }
 
 // A note with a `column`. Its toolbar, text and source each run the full width, keep room for the
-// scrollbar whether or not they scroll, and hold what is in them 1.5rem inside the column's edges.
+// scrollbar whether or not they scroll, and hold what is in them 1.5rem inside the column's edges
+// (1rem on a phone).
 const COLUMN_STRIP = 'onw-editor-scrollbar [scrollbar-gutter:stable]'
-const COLUMN_TEXT = 'px-[max(1.5rem,calc((100%_-_var(--onw-note-column))_/_2_+_1.5rem))] pb-16'
+const COLUMN_TEXT = 'px-[max(1.5rem,calc((100%_-_var(--onw-note-column))_/_2_+_1.5rem))] pb-16 max-md:px-4'
 // A toolbar button's icon sits half a rem inside the button, so the row starts that much further out.
-const COLUMN_TOOLBAR = 'px-[max(1rem,calc((100%_-_var(--onw-note-column))_/_2_+_1rem))]'
+// A phone's buttons are larger and stand side by side, to fit across the screen.
+const COLUMN_TOOLBAR = 'px-[max(1rem,calc((100%_-_var(--onw-note-column))_/_2_+_1rem))] max-md:gap-0 max-md:px-1'
 // The source is a text area that scrolls itself: its padding is measured across the scrollbar's
 // room as well, so that room is taken off first.
-const COLUMN_SOURCE = 'px-[max(1.5rem,calc((100%_-_var(--onw-scrollbar-size)_-_var(--onw-note-column))_/_2_+_1.5rem))] pb-16'
+const COLUMN_SOURCE = 'px-[max(1.5rem,calc((100%_-_var(--onw-scrollbar-size)_-_var(--onw-note-column))_/_2_+_1.5rem))] pb-16 max-md:px-4'
 
 /**
  * The editor for notes kept as Markdown (snippets, outlines, term descriptions). What is typed
@@ -235,6 +249,8 @@ const COLUMN_SOURCE = 'px-[max(1.5rem,calc((100%_-_var(--onw-scrollbar-size)_-_v
 export function NoteEditor({
     id,
     value,
+    sameNote = false,
+    noteKey,
     onChange,
     placeholder = '',
     bare = false,
@@ -242,6 +258,7 @@ export function NoteEditor({
     readOnly = false,
     toolbarEnd,
     className,
+    toolbarClassName,
     contentClassName,
     termMentionMatcher = null,
     onTermMentionClick,
@@ -249,9 +266,13 @@ export function NoteEditor({
     const t = useTranslations('editor.markdownToolbar')
     const [sourceMode, setSourceMode] = useState(false)
     const [commandMenuAnchor, setCommandMenuAnchor] = useState<{ top: number; left: number } | null>(null)
+    const textBoxRef = useStartAtTop<HTMLDivElement>(noteKey, sourceMode)
+    const sourceRef = useStartAtTop<HTMLTextAreaElement>(noteKey)
     const editorRef = useRef<Editor | null>(null)
     /** The Markdown the editor's document stands for. */
     const documentValueRef = useRef(value)
+    /** The note that Markdown is from. */
+    const documentNoteKeyRef = useRef(noteKey)
     /** How the loaded document is written before any edit; while the document still reads like this, nothing is saved. */
     const untouchedMarkdownRef = useRef<string | null>(null)
     const onChangeRef = useRef(onChange)
@@ -322,18 +343,34 @@ export function NoteEditor({
         if (editor && editor.isEditable === readOnly) editor.setEditable(!readOnly, false)
     }, [editor, readOnly])
 
-    // `undoable`: whether Undo may take the load back.
+    // `undoable`: whether Undo may take the load back. If not, it ends there as well.
     const loadIntoEditor = useCallback((markdown: string, undoable: boolean) => {
         if (!editor) return
-        editor.chain().setMeta('addToHistory', undoable).setContent(markdownToDoc(markdown), { emitUpdate: false }).run()
+        const doc = markdownToDoc(markdown)
+        keepAtTop(editor.view.dom, () => {
+            if (sameNote) {
+                editor.view.dispatch(createExternalNoteSync(editor.state, editor.schema.nodeFromJSON(doc)).setMeta('addToHistory', undoable))
+                return
+            }
+            editor.commands.setContent(doc, { emitUpdate: false })
+            if (!undoable) editor.view.updateState(withoutHistory(editor.state))
+        })
         documentValueRef.current = markdown
         untouchedMarkdownRef.current = docToMarkdown(editor.getJSON() as DocNode)
-    }, [editor])
+    }, [editor, sameNote])
 
     // A value that did not come from this editor (another note, a restored revision, an Agent edit) replaces the document.
     // Undo does not reach back past it: what was there before may be another note's text.
     useEffect(() => {
-        if (!editor || sourceMode || value === documentValueRef.current) return
+        if (!editor) return
+        // Another note goes in at once, in the source view as well: the way back from there can be
+        // undone, and Undo would bring up the note before.
+        if (documentNoteKeyRef.current !== noteKey) {
+            documentNoteKeyRef.current = noteKey
+            loadIntoEditor(value, false)
+            return
+        }
+        if (sourceMode || value === documentValueRef.current) return
         // The same note spelled another way, such as a saved file that came back ending in a
         // newline: there is nothing to load, and the caret and the undo history stay as they are.
         if (docToMarkdown(markdownToDoc(value)) === docToMarkdown(editor.getJSON() as DocNode)) {
@@ -341,7 +378,7 @@ export function NoteEditor({
             return
         }
         loadIntoEditor(value, false)
-    }, [editor, loadIntoEditor, sourceMode, value])
+    }, [editor, loadIntoEditor, noteKey, sourceMode, value])
 
     useEffect(() => {
         if (!editor) return
@@ -428,7 +465,7 @@ export function NoteEditor({
     return (
         <div className={cn(frame, className)} style={frameStyle} onClickCapture={handleClickCapture} onKeyDownCapture={handleKeyDownCapture}>
             {/* The outer box is what keeps the scrollbar's room, so the row's padding is measured inside it, as the text's is. */}
-            <div className={cn('shrink-0', column && cn(COLUMN_STRIP, 'overflow-hidden'))}>
+            <div className={cn('shrink-0', column && cn(COLUMN_STRIP, 'overflow-hidden'), toolbarClassName)}>
                 <div
                     className={cn(
                         'flex items-center gap-0.5 overflow-x-auto py-1.5',
@@ -480,7 +517,7 @@ export function NoteEditor({
                             </DropdownMenu>
                         </>
                     )}
-                    <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
+                    <div className={cn('ml-auto flex shrink-0 items-center gap-2 pl-2', column && 'max-md:pl-0')}>
                         {toolbarEnd}
                         <ToolbarButton label={t('sourceMode')} active={sourceMode} onClick={toggleSourceMode}><FileCode2 className="h-4 w-4" /></ToolbarButton>
                     </div>
@@ -489,6 +526,7 @@ export function NoteEditor({
 
             {sourceMode && (
                 <textarea
+                    ref={sourceRef}
                     value={value}
                     readOnly={readOnly}
                     spellCheck={false}
@@ -506,7 +544,7 @@ export function NoteEditor({
                     }}
                 />
             )}
-            <EditorContent editor={editor} className={cn('min-h-0 w-full min-w-0 flex-1 overflow-auto', column && cn(COLUMN_STRIP, 'overscroll-contain'), contentClassName, sourceMode && 'hidden')} />
+            <EditorContent ref={textBoxRef} editor={editor} className={cn('min-h-0 w-full min-w-0 flex-1 overflow-auto', column && cn(COLUMN_STRIP, 'overscroll-contain'), contentClassName, sourceMode && 'hidden')} />
             {!sourceMode && !readOnly && <FormatMenu editor={editor} />}
             <EditorCommandMenu
                 open={commandMenuAnchor !== null}

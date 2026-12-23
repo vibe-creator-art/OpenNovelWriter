@@ -1,0 +1,856 @@
+/* The bookshelf: a row of slanted strips on red. The highlighted book takes the room and turns white. */
+.p5-shelf {
+  --lean: -7deg;
+  --upright: 7deg;
+  position: relative;
+  display: grid;
+  height: 100dvh;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  /* Not hidden: that could still be scrolled, by a focus that asks for it. */
+  overflow: clip;
+  background: var(--p5-red);
+  color: #fff;
+  font-family: var(--p5-label);
+  isolation: isolate;
+}
+.p5-shelf-rays {
+  --rays-x: 22%;
+  --rays-y: 108%;
+  z-index: -3;
+}
+.p5-shelf-star {
+  position: absolute;
+  z-index: -1;
+  right: -22vh;
+  bottom: -34vh;
+  width: 104vh;
+  height: 104vh;
+  transform: rotate(-16deg);
+}
+.p5-shelf-star.is-back {
+  transform: translate(-1.6vh, -1.2vh) rotate(-19deg) scale(1.03);
+}
+.p5-shelf-dots {
+  z-index: -2;
+  bottom: 0;
+  left: 0;
+  width: 120px;
+  height: 100%;
+  color: #0a0a0a;
+  transform: scale(2.4);
+  transform-origin: 0 100%;
+}
+
+.p5-shelf-head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  min-height: 7.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 0.75rem 2rem 1.75rem;
+}
+.p5-shelf-head-ground {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: #0a0a0a;
+  clip-path: polygon(0 0, 100% 0, 100% 66%, 81% 76%, 80.4% 68%, 55% 83%, 54.3% 74%, 31% 93%, 30.2% 83%, 12% 99%, 11.4% 89%, 0 97%);
+}
+.p5-shelf-head h1 {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.25rem;
+  font-size: 4.25rem;
+  transform: rotate(-2.4deg);
+  transform-origin: 0 100%;
+}
+.p5-shelf-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+}
+.p5-shelf-label b {
+  font-family: 'Anton', sans-serif;
+  font-size: 1.75rem;
+  font-weight: 400;
+  line-height: 0.9;
+}
+.p5-shelf-actions.pt-panel {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.25rem;
+  background: none;
+}
+.p5-shelf-create {
+  display: inline-flex;
+  height: 3rem;
+  align-items: center;
+  gap: 0.5rem;
+  margin-right: 0.5rem;
+  padding: 0 1.875rem 0 1.25rem;
+  background: #fff;
+  clip-path: polygon(0 8%, 100% 0, calc(100% - 14px) 100%, 5px 94%);
+  color: #0a0a0a;
+  font-size: 1.0625rem;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.p5-shelf-create svg {
+  width: 1.375rem;
+  height: 1.375rem;
+  color: var(--p5-red);
+  stroke-width: 5;
+}
+.p5-shelf-create:is(:hover, :focus-visible) {
+  background: var(--p5-red);
+  color: #fff;
+  outline: none;
+}
+.p5-shelf-create:is(:hover, :focus-visible) svg {
+  color: #fff;
+}
+.p5-shelf-action {
+  display: inline-flex;
+  width: 2.75rem;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.p5-shelf-action.is-worded {
+  width: auto;
+  padding: 0 0.75rem;
+}
+.p5-shelf-action svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  stroke-width: 2.4;
+}
+.p5-shelf-action:is(:hover, :focus-visible, [data-state='open']) {
+  background: #fff;
+  color: #0a0a0a;
+  outline: none;
+}
+.p5-shelf-actions .p5-date {
+  display: flex;
+  margin-left: 0.75rem;
+}
+.p5-shelf-actions .p5-date-leaf {
+  width: 72px;
+}
+
+/* ---------- Strips ---------- */
+.p5-strips {
+  position: relative;
+  display: flex;
+  gap: 0.625rem;
+  overflow: auto hidden;
+  /* The lean carries the two ends out by half the height times tan 7deg. */
+  padding: 0.5rem calc(5vh + 2.25rem) 1rem;
+  scrollbar-width: none;
+}
+.p5-strip {
+  position: relative;
+  min-width: 4.5rem;
+  max-width: 8rem;
+  flex: 1 1 0;
+  transform: skewX(var(--lean));
+}
+.p5-strip[data-open] {
+  z-index: 1;
+  min-width: 29rem;
+  max-width: 54rem;
+  flex: 1 1 54rem;
+}
+.p5-strips[data-many] .p5-strip {
+  flex: 0 0 5rem;
+}
+.p5-strips[data-many] .p5-strip[data-open] {
+  flex: 0 0 min(46rem, 62vw);
+}
+.p5-strip-open {
+  position: absolute;
+  inset: 0;
+  outline: none;
+}
+.p5-strip-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #0a0a0a;
+  pointer-events: none;
+}
+/* The two white lines that make it a strip of film. */
+.p5-strip-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 5px 0 0 #fff, inset -5px 0 0 #fff;
+}
+.p5-strip-slice {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+/* The picture stands upright behind its slit, in black and white; a little larger, so the lean shows no gap. */
+.p5-strip-slice > div {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: auto;
+  height: 100%;
+  filter: grayscale(1) contrast(1.35);
+  transform: translateX(-50%) skewX(var(--upright)) scale(1.02);
+}
+.p5-strip-number {
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
+  min-width: 2.75rem;
+  padding: 0.25rem 0.5rem;
+  background: #0a0a0a;
+  clip-path: polygon(0 5%, 100% 0, 95% 100%, 6% 96%);
+  font-family: 'Anton', sans-serif;
+  font-size: 2.5rem;
+  line-height: 1.1;
+  text-align: center;
+  transform: translateX(-50%) skewX(var(--upright));
+}
+/* Upright on a strip that leans: any taller, and its ends would stand on the neighbours. */
+.p5-strip-name {
+  position: absolute;
+  bottom: 1.25rem;
+  left: 50%;
+  max-height: min(72%, 17rem);
+  overflow: hidden;
+  padding: 0.875rem 0.375rem;
+  background: #0a0a0a;
+  clip-path: polygon(0 1%, 100% 0, 94% 100%, 6% 98.6%);
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1.75rem;
+  text-align: left;
+  text-overflow: ellipsis;
+  transform: translateX(-50%) skewX(var(--upright));
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+}
+.p5-strip-note {
+  display: none;
+}
+
+/* What is printed on a book without a cover. */
+.p5-print {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #0a0a0a;
+  color: #fff;
+}
+.p5-print svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 26rem;
+  max-width: none;
+  transform: translate(-62%, -58%) skewX(var(--upright)) rotate(12deg);
+}
+.p5-print .p5-dots {
+  bottom: 0;
+  left: 0;
+  width: 120px;
+  height: 100%;
+  transform: scale(1.3);
+  transform-origin: 0 100%;
+}
+.p5-print .p5-rays {
+  --rays-y: 30%;
+  filter: grayscale(1) contrast(6);
+}
+
+/* ---------- The open book ---------- */
+.p5-strip[data-open] .p5-strip-art {
+  overflow: visible;
+  background: none;
+}
+.p5-strip[data-open] .p5-strip-art::after {
+  content: none;
+}
+.p5-book-under,
+.p5-book-sheet {
+  position: absolute;
+  inset: 0;
+}
+.p5-book-under {
+  inset: 10px -12px -10px 8px;
+  background: #0a0a0a;
+  clip-path: polygon(0 0, 100% 1%, 98.6% 100%, 1% 98.6%);
+}
+.p5-book-sheet {
+  background: #fff;
+  clip-path: polygon(0 1.2%, 38% 0, 38.6% 0.9%, 100% 0.3%, 99.2% 52%, 100% 99%, 60% 100%, 59.2% 98.8%, 0.6% 99.6%);
+}
+.p5-strip-open:focus-visible + .p5-strip-art .p5-book-sheet {
+  /* Set in from the edge: outside it is red as well. */
+  box-shadow: inset 0 0 0 10px #fff, inset 0 0 0 15px var(--p5-red);
+}
+.p5-book {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: center;
+  gap: clamp(1.25rem, 2.4vw, 2.5rem);
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 1.5rem 3.5rem 1.5rem 0;
+  color: #0a0a0a;
+  transform: skewX(var(--upright));
+}
+/* Pinned over the edge of the sheet, against its lean. */
+.p5-book-cover {
+  position: relative;
+  width: min(23rem, 41vh, 23.5vw);
+  aspect-ratio: 1 / 1.6;
+  margin-left: -1.75rem;
+  outline: 6px solid #0a0a0a;
+  outline-offset: -1px;
+  background: #0a0a0a;
+  box-shadow: 14px 14px 0 4px var(--p5-red);
+  transform: rotate(-3deg);
+  animation: p5-pin 0.16s var(--p5-slam);
+}
+.p5-book-facts {
+  display: grid;
+  min-width: 0;
+  justify-items: start;
+  gap: 1rem;
+  container-type: inline-size;
+}
+.p5-book-tags {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 800;
+}
+.p5-book-tags b {
+  font-family: 'Anton', sans-serif;
+  font-size: 1.75rem;
+  font-weight: 400;
+}
+.p5-book-tags span {
+  padding: 0.25rem 0.875rem;
+  background: var(--p5-red);
+  clip-path: polygon(4% 0, 100% 8%, 96% 100%, 0 92%);
+  color: #fff;
+}
+.p5-book h2 .p5-letter {
+  animation: p5-stick 0.13s calc(50ms + var(--at) * 16ms) var(--p5-slam) backwards;
+}
+.p5-book-count {
+  display: flex;
+  width: 100%;
+  gap: 1.25rem;
+  padding-top: 0.625rem;
+  border-top: 6px solid #0a0a0a;
+  font-size: 1.0625rem;
+  font-weight: 800;
+}
+.p5-book-count time {
+  color: #57524f;
+  font-weight: 700;
+}
+.p5-book-about {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.75;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+.p5-book-acts {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+  pointer-events: auto;
+}
+.p5-book-acts button {
+  display: inline-flex;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.875rem;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.p5-book-acts .is-main {
+  margin-right: 0.25rem;
+  padding: 0 2.25rem 0 1.75rem;
+  background: #0a0a0a;
+  clip-path: polygon(0 0, 100% 6%, calc(100% - 14px) 100%, 5px 94%);
+  color: #fff;
+  font-size: 1.125rem;
+  font-weight: 900;
+}
+.p5-book-acts button:is(:hover, :focus-visible) {
+  background: #0a0a0a;
+  color: #fff;
+  outline: none;
+}
+.p5-book-acts .is-main:is(:hover, :focus-visible) {
+  background: var(--p5-red);
+}
+.p5-book-acts svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* A cover of its own for a book without a picture. */
+.p5-plain {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.p5-plain .p5-print {
+  color: var(--p5-red);
+}
+.p5-plain .p5-print svg {
+  width: 150cqw;
+  transform: translate(-56%, -58%) rotate(12deg);
+}
+.p5-plain .p5-print .p5-dots {
+  transform: scale(2.2);
+}
+.p5-plain .p5-print .p5-rays {
+  filter: none;
+}
+.p5-plain :is(.p5-title, .p5-headline) {
+  position: relative;
+  width: 86%;
+}
+.p5-plain .p5-title {
+  --largest: 24cqw;
+  font-size: min(calc(86cqw / (var(--columns) * 1.17)), var(--largest));
+  text-align: center;
+}
+.p5-plain .p5-ransom-line {
+  justify-content: center;
+}
+.p5-plain .p5-headline {
+  padding: 0.5rem 0.625rem;
+  background: #fff;
+  color: #0a0a0a;
+}
+
+/* On the first book's cover, before there is a title for it. */
+.p5-plain-pen {
+  position: absolute;
+  bottom: 21%;
+  left: 47%;
+  height: 230cqw;
+  transform: translateX(-50%) rotate(28deg);
+  transform-origin: 50% 98.4%;
+}
+
+/* The place for the next book. */
+.p5-strip-new {
+  background: rgb(10 10 10 / 34%);
+  box-shadow: inset 5px 0 0 #fff, inset -5px 0 0 #fff;
+}
+.p5-strip-plus {
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
+  display: grid;
+  width: 4.75rem;
+  height: 4.75rem;
+  place-items: center;
+  color: #0a0a0a;
+  transform: translateX(-50%) skewX(var(--upright));
+}
+.p5-strip-plus svg {
+  grid-area: 1 / 1;
+}
+.p5-strip-plus svg:first-child {
+  width: 100%;
+  height: 100%;
+}
+.p5-strip-plus svg:last-child {
+  width: 1.75rem;
+  height: 1.75rem;
+  stroke-width: 6;
+}
+.p5-strip-new:is(:hover, :focus-visible) {
+  background: #0a0a0a;
+  outline: none;
+}
+.p5-strip-new:is(:hover, :focus-visible) .p5-strip-name {
+  background: #fff;
+  color: #0a0a0a;
+}
+
+.p5-shelf-foot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  height: 2.5rem;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.125rem 2rem 0;
+  background: #0a0a0a;
+  clip-path: polygon(0 16%, 47% 0, 47.4% 12%, 100% 2%, 100% 100%, 0 100%);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.p5-shelf-help {
+  margin-left: auto;
+}
+.p5-shelf-error {
+  position: absolute;
+  z-index: 3;
+  top: 7rem;
+  left: 50%;
+  width: max-content;
+  max-width: min(40rem, 86vw);
+  padding: 0.75rem 1.5rem;
+  background: #fff;
+  box-shadow: 6px 6px 0 #0a0a0a;
+  color: var(--p5-red-deep);
+  font-weight: 700;
+  transform: translateX(-50%);
+}
+.p5-shelf-note {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  justify-self: center;
+  gap: 1rem;
+  margin: 0 auto;
+  padding: 0.875rem 2rem 0.875rem 1.5rem;
+  background: #fff;
+  clip-path: polygon(1% 8%, 100% 0, 98% 94%, 0 100%);
+  color: #0a0a0a;
+  font-size: 1.25rem;
+  font-weight: 900;
+}
+.p5-spin {
+  width: 3rem;
+  height: 3rem;
+  animation: p5-turn 0.9s steps(9) infinite;
+}
+
+@keyframes p5-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes p5-pin {
+  from {
+    transform: translate(18px, -26px) rotate(5deg) scale(1.08);
+  }
+}
+@keyframes p5-stick {
+  from {
+    opacity: 0;
+    transform: translateY(-0.3em) rotate(calc(var(--tilt) * -2)) scale(1.7);
+  }
+}
+
+@media (max-width: 77rem) {
+  .p5-strips {
+    gap: 0.375rem;
+  }
+  .p5-strip {
+    min-width: 3.5rem;
+  }
+  .p5-strip-name {
+    max-height: min(72%, 13rem);
+    padding: 0.75rem 0.25rem;
+    font-size: 1.0625rem;
+    line-height: 1.5rem;
+  }
+  .p5-shelf-head h1 {
+    font-size: 3.5rem;
+  }
+  .p5-shelf-action {
+    width: 2.375rem;
+  }
+}
+@media (max-height: 50rem) {
+  .p5-shelf-head {
+    min-height: 6.25rem;
+    padding-bottom: 1.25rem;
+  }
+  .p5-book-about {
+    -webkit-line-clamp: 3;
+  }
+}
+
+/* ---------- On a phone: torn slips on top of each other, the highlighted one as a white sheet ---------- */
+@media (max-width: 47.99rem) {
+  .p5-shelf-head {
+    min-height: 0;
+    flex-wrap: wrap;
+    gap: 0.625rem;
+    padding: 0.75rem 1rem 1.625rem;
+  }
+  .p5-shelf-head-ground {
+    clip-path: polygon(0 0, 100% 0, 100% 88%, 80% 92%, 78.6% 88%, 52% 95%, 50.4% 91%, 26% 98%, 24.4% 94%, 0 100%);
+  }
+  .p5-shelf-head h1 {
+    gap: 0.75rem;
+    font-size: 3.25rem;
+  }
+  .p5-shelf-label {
+    margin-bottom: 0.25rem;
+    font-size: 1.0625rem;
+  }
+  .p5-shelf-actions.pt-panel {
+    width: 100%;
+    gap: 0;
+  }
+  .p5-shelf-create {
+    height: 2.75rem;
+    margin-right: auto;
+    padding: 0 1.5rem 0 0.875rem;
+    font-size: 1rem;
+  }
+  .p5-shelf-action,
+  .p5-shelf-action.is-worded {
+    width: 2.75rem;
+    padding: 0;
+  }
+  .p5-shelf-action.is-worded span {
+    display: none;
+  }
+  .p5-shelf-actions .p5-date {
+    position: absolute;
+    top: 0.25rem;
+    right: 1.25rem;
+  }
+  .p5-shelf-actions .p5-date-leaf {
+    width: 60px;
+  }
+  /* The number of books needs that room. */
+  .p5-shelf-actions .p5-date-slot {
+    display: none;
+  }
+  .p5-shelf-dots {
+    display: none;
+  }
+  .p5-shelf-star {
+    right: -52vw;
+    bottom: -18vh;
+    width: 190vw;
+    height: 190vw;
+  }
+  .p5-shelf-foot {
+    display: none;
+  }
+
+  .p5-strips {
+    flex-direction: column;
+    gap: 0.625rem;
+    overflow: hidden auto;
+    padding: 0.5rem 0.875rem calc(1.5rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding: 0.5rem 0 1.5rem;
+    /* useSlide holds the place itself. */
+    overflow-anchor: none;
+  }
+  .p5-strip,
+  .p5-strips[data-many] .p5-strip {
+    min-width: 0;
+    max-width: none;
+    flex: 0 0 6rem;
+    transform: none;
+  }
+  /* A white slip under a black one, cut a little larger. */
+  .p5-strip::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: #fff;
+    clip-path: polygon(0 4%, 100% 0, 98.4% 96%, 2% 100%);
+    pointer-events: none;
+  }
+  .p5-strip-art {
+    clip-path: polygon(0.9% 8.4%, 99.2% 3%, 97.4% 92%, 2.9% 95.6%);
+  }
+  .p5-strip:nth-child(even)::before {
+    clip-path: polygon(2% 0, 98.4% 5%, 100% 98%, 0 94%);
+  }
+  .p5-strip:nth-child(even) .p5-strip-art {
+    clip-path: polygon(2.9% 4%, 97.4% 9%, 99.2% 93.6%, 0.9% 89.6%);
+  }
+  .p5-strip-art::after {
+    content: none;
+  }
+  .p5-strip-slice {
+    inset: 0 auto 0 0;
+    width: 6.25rem;
+    clip-path: polygon(0 0, 100% 0, 74% 100%, 0 100%);
+  }
+  .p5-strip-slice > div {
+    top: 50%;
+    width: 100%;
+    height: auto;
+    transform: translate(-50%, -50%);
+  }
+  .p5-print svg {
+    width: 14rem;
+    transform: translate(-56%, -58%) rotate(12deg);
+  }
+  .p5-strip-number {
+    top: 0.875rem;
+    left: 0.25rem;
+    min-width: 2.125rem;
+    padding: 0.125rem 0.375rem;
+    font-size: 1.5rem;
+    transform: none;
+  }
+  .p5-strip-name,
+  .p5-strip-note {
+    position: absolute;
+    right: 1.25rem;
+    left: 6.75rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .p5-strip-name {
+    top: 1.375rem;
+    bottom: auto;
+    padding: 0;
+    background: none;
+    clip-path: none;
+    font-size: 1.1875rem;
+    letter-spacing: 0.02em;
+    transform: none;
+    writing-mode: horizontal-tb;
+  }
+  .p5-strip-note {
+    top: 3.25rem;
+    display: block;
+    color: #c6c0bb;
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  .p5-strip[data-open],
+  .p5-strips[data-many] .p5-strip[data-open] {
+    min-width: 0;
+    flex: 0 0 auto;
+    margin-bottom: 0.5rem;
+  }
+  .p5-strip[data-open]::before,
+  .p5-strip-new::before {
+    content: none;
+  }
+  .p5-strip[data-open] .p5-strip-art {
+    position: relative;
+    clip-path: none;
+  }
+  .p5-book-under {
+    inset: 8px -6px -8px 6px;
+  }
+  .p5-book {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    padding: 1.25rem 1.125rem 1.25rem 0;
+    transform: none;
+  }
+  .p5-book-cover {
+    width: 7.75rem;
+    float: left;
+    margin: 0.25rem 1.375rem 1rem 0.5rem;
+    outline-width: 4px;
+    box-shadow: 8px 8px 0 3px var(--p5-red);
+  }
+  .p5-book-facts {
+    display: block;
+    container-type: normal;
+    justify-items: normal;
+  }
+  .p5-book-tags b {
+    font-size: 1.375rem;
+  }
+  .p5-book-tags span {
+    padding: 0.1875rem 0.625rem;
+    font-size: 0.8125rem;
+  }
+  .p5-book h2 {
+    margin-top: 0.5rem;
+    container-type: inline-size;
+  }
+  .p5-book-count {
+    width: auto;
+    flex-wrap: wrap;
+    gap: 0 0.875rem;
+    margin-top: 0.75rem;
+    padding-top: 0.5rem;
+    border-top-width: 4px;
+    font-size: 0.875rem;
+  }
+  .p5-book-about {
+    margin-top: 0.375rem;
+    font-size: 0.875rem;
+    line-height: 1.6;
+    -webkit-line-clamp: 3;
+  }
+  .p5-book-acts {
+    clear: both;
+    margin-top: 0;
+    padding-left: 1rem;
+  }
+  .p5-book-acts .is-main {
+    flex: 1;
+  }
+
+  .p5-strip-new,
+  .p5-strips[data-many] .p5-strip-new {
+    flex-basis: 4.25rem;
+    background: #0a0a0a;
+    box-shadow: none;
+    clip-path: polygon(0 7%, 100% 0, 98% 94%, 2.4% 100%);
+  }
+  .p5-strip-plus {
+    top: calc(50% - 1.625rem);
+    left: 1.25rem;
+    width: 3.25rem;
+    height: 3.25rem;
+    transform: none;
+  }
+  .p5-strip-plus svg:last-child {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .p5-strip-new .p5-strip-name {
+    top: calc(50% - 0.875rem);
+  }
+  .p5-strip-new:is(:hover, :focus-visible) .p5-strip-name {
+    background: none;
+    color: #fff;
+  }
+  .p5-shelf-error {
+    top: 9rem;
+  }
+}

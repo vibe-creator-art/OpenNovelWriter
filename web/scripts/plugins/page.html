@@ -384,7 +384,7 @@ function showList() {
     const name = $('lists').value
     $('remove').hidden = !name
     const quoted = /\s|'/.test(name) ? `"${name}"` : name
-    $('command').textContent = name ? `${state.windows ? 'launcher.bat' : 'bash launcher.sh'} plugins ${quoted}` : ''
+    $('command').textContent = name ? `${state.windows ? '.\\launcher-plugins.bat' : 'bash launcher-plugins.sh'} ${quoted}` : ''
 }
 
 function render() {

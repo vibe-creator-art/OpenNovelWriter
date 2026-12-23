@@ -24,7 +24,8 @@ const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 
-const { parseFrontmatterFields, planSkillDirectoryNames, splitFrontmatter } = require('../src/lib/server/skill-document.cjs')
+const { planSkillDirectoryNames } = require('../src/lib/server/skill-document.cjs')
+const { readFrontmatterField } = require('../src/lib/skill-frontmatter.cjs')
 
 const SKILL_FILE_NAME = 'SKILL.md'
 const DISABLED_SKILLS_FILE_NAME = '.disabled-skills.json'
@@ -57,7 +58,7 @@ function readFolders(ownerRoot) {
         if (!entry.name.startsWith('.') || ASIDE_RE.test(entry.name)) {
             try {
                 const content = fs.readFileSync(path.join(ownerRoot, entry.name, SKILL_FILE_NAME), 'utf8')
-                name = (parseFrontmatterFields(splitFrontmatter(content).frontmatter).name ?? '').trim()
+                name = (readFrontmatterField(content, 'name') ?? '').trim()
             } catch {
                 // Not a skill.
             }

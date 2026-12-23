@@ -24,7 +24,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { LibraryChip, LibraryEmptyBox, LibraryNotice } from '@/components/editor/library/library-frame'
+import { LIBRARY_MENU, LibraryChip, LibraryEmptyBox, LibraryNotice } from '@/components/editor/library/library-frame'
 import type { PromptTranslateFn } from '@/components/editor/prompts/middle-panel-prompts-shared'
 import { SettingGroup, SettingSection } from '@/components/settings/settings-shell'
 
@@ -149,7 +149,7 @@ export function PromptModelBindings({
                                             label={option?.name}
                                             className="h-5 w-5"
                                         />
-                                        <div className="truncate text-sm" title={label}>
+                                        <div className="truncate text-sm max-md:whitespace-normal max-md:[overflow-wrap:anywhere]" title={label}>
                                             {label}
                                         </div>
                                     </div>
@@ -211,7 +211,7 @@ export function PromptModelBindings({
                                 {t('general.models.attachSet')}
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="min-w-[260px]">
+                        <DropdownMenuContent align="end" className={cn('min-w-[260px]', LIBRARY_MENU)}>
                             {availableModelSets.map((setItem) => (
                                 <DropdownMenuItem key={setItem.id} onClick={() => onAttachModelSet(setItem.id)}>
                                     <Layers />
@@ -234,14 +234,14 @@ export function PromptModelBindings({
                         {attachedModelSets.map((setItem) => (
                             <span
                                 key={setItem.id}
-                                className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md bg-foreground/[0.06] pl-2 pr-0.5 text-xs"
+                                className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md bg-foreground/[0.06] pl-2 pr-0.5 text-xs max-md:h-10 max-md:pl-3 max-md:pr-0"
                             >
                                 <Layers className="h-3 w-3 shrink-0 text-muted-foreground" />
-                                <span className="max-w-[220px] truncate">{setItem.name}</span>
+                                <span className="max-w-[220px] truncate max-md:max-w-none">{setItem.name}</span>
                                 <span className="shrink-0 tabular-nums text-muted-foreground">{setItem.members.length}</span>
                                 <button
                                     type="button"
-                                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 max-md:size-10"
                                     onClick={() => onDetachModelSet(setItem.id)}
                                     aria-label={t('general.models.detach')}
                                     title={t('general.models.detach')}

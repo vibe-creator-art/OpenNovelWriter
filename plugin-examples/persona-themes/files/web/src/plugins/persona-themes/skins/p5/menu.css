@@ -1,0 +1,406 @@
+/* Rays from a point: the red of the full-window scenes is never flat. */
+.p5-rays {
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(from 4deg at var(--rays-x, 60%) var(--rays-y, 44%), #e60012 0 7.5deg, #c9000f 7.5deg 15deg);
+}
+
+.p5-cmd {
+  --row: min(4.75rem, 8.7vh);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--p5-red);
+  color: #fff;
+  font-family: var(--p5-label);
+}
+.p5-cmd-rays {
+  --rays-x: 78%;
+  --rays-y: 40%;
+}
+.p5-cmd-dots.is-corner {
+  top: -6vh;
+  right: -4vw;
+  width: 120px;
+  height: 60vh;
+  color: #0a0a0a;
+  transform: scale(3.2, 1.6) scaleX(-1);
+  transform-origin: 100% 0;
+}
+.p5-cmd-dots.is-foot {
+  bottom: -20vh;
+  left: 50%;
+  width: 120px;
+  height: 90vh;
+  color: #0a0a0a;
+  transform: rotate(-90deg) scale(2.2, 1.7);
+  transform-origin: 0 100%;
+}
+.p5-cmd-star {
+  position: absolute;
+  top: 50%;
+  left: 17vw;
+  width: max(118vh, 74vw);
+  height: max(118vh, 74vw);
+  transform: translate(-50%, -48%) rotate(8deg);
+}
+.p5-cmd-star.is-back {
+  transform: translate(-48.4%, -48.6%) rotate(5deg) scale(1.035);
+}
+.p5-cmd-line {
+  position: absolute;
+  animation: p5-draw 0.14s linear;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.p5-cmd-line polyline {
+  fill: none;
+  stroke: #fff;
+  stroke-linejoin: miter;
+  stroke-width: 7;
+}
+
+.p5-cmd .p5-choice {
+  position: absolute;
+  top: calc(var(--top) * 1%);
+  left: calc(var(--left) * 1vw);
+  width: max(23vw, 16rem);
+  margin-top: calc(var(--row) / -2);
+}
+
+/* The card where the line ends, and the pen stuck in it: as tall as the card, so the point always meets it. */
+.p5-cmd-desk {
+  position: absolute;
+  top: 24%;
+  left: 56vw;
+  width: min(31rem, 38vw);
+  transform: rotate(3.4deg);
+}
+.p5-cmd-card {
+  position: relative;
+  z-index: 0;
+  min-height: 21rem;
+  padding: 2.25rem 2.5rem 2rem 2.75rem;
+  color: #0a0a0a;
+}
+.p5-cmd-card-back,
+.p5-cmd-card-face {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+}
+.p5-cmd-card-back {
+  inset: 10px -14px -16px 12px;
+  background: #0a0a0a;
+  clip-path: polygon(1% 4%, 100% 0, 97.5% 97%, 34% 100%, 0 95%);
+}
+.p5-cmd-card-face {
+  background: #fff;
+  clip-path: polygon(0 3%, 41% 0, 42% 1.5%, 100% 1%, 98.4% 46%, 100% 100%, 63% 97.5%, 61.6% 99.5%, 1.6% 98%);
+}
+.p5-cmd-card-word {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--p5-red-deep);
+  font-size: 0.875rem;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+}
+.p5-cmd-card-word svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  stroke-width: 3;
+}
+.p5-cmd-card h2 {
+  margin-top: 0.375rem;
+  font-family: 'Noto Sans SC Variable', 'PingFang SC', sans-serif;
+  font-size: 4rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+}
+.p5-cmd-card h2[data-long] {
+  font-size: 2.75rem;
+}
+.p5-cmd-card h2::after {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 7px;
+  margin-top: 0.75rem;
+  background: linear-gradient(100deg, var(--p5-red) 0 28%, #0a0a0a 28%);
+  clip-path: polygon(0 20%, 100% 0, 99% 62%, 0.6% 100%);
+}
+.p5-cmd-card-hint {
+  margin-top: 1rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.65;
+}
+.p5-cmd-card dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin-top: 1.25rem;
+}
+.p5-cmd-card dt {
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+.p5-cmd-card dd {
+  font-family: 'Anton', sans-serif;
+  font-size: 2.75rem;
+  line-height: 1.15;
+}
+.p5-cmd-card [data-text] dd {
+  font-family: 'Noto Sans SC Variable', 'PingFang SC', sans-serif;
+  font-size: 1.375rem;
+  font-weight: 900;
+  line-height: 1.4;
+}
+.p5-cmd-card-key {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+.p5-cmd kbd {
+  display: inline-block;
+  min-width: 1.5rem;
+  padding: 0 0.4375rem;
+  background: #0a0a0a;
+  color: #fff;
+  clip-path: polygon(5% 0, 100% 6%, 95% 100%, 0 94%);
+  font-family: 'Anton', sans-serif;
+  font-size: 0.8125rem;
+  line-height: 1.5rem;
+  text-align: center;
+}
+
+.p5-cmd-pen {
+  position: absolute;
+  top: calc(100% - 0.875rem);
+  left: 62%;
+  height: max(86vh, 40rem);
+  transform: translate(-50%, -98.4%) rotate(140deg);
+  transform-origin: 50% 98.4%;
+}
+
+.p5-cmd-case {
+  position: absolute;
+  top: 1.75rem;
+  right: 6rem;
+  display: grid;
+  max-width: 44vw;
+  justify-items: end;
+  gap: 0.75rem;
+  transform: rotate(-2deg);
+  transform-origin: 100% 0;
+}
+.p5-cmd-title {
+  font-size: 2.75rem;
+}
+.p5-cmd-title[data-long] {
+  font-size: 1.875rem;
+}
+.p5-cmd-title .p5-ransom-line {
+  justify-content: flex-end;
+}
+.p5-cmd-date {
+  padding: 0.25rem 1rem;
+  background: #0a0a0a;
+  clip-path: polygon(2% 0, 100% 10%, 98% 100%, 0 90%);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.p5-cmd-date b {
+  margin-right: 0.625rem;
+  font-family: 'Anton', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 400;
+}
+.p5-cmd-close {
+  position: absolute;
+  top: 1.25rem;
+  right: 1.25rem;
+  display: grid;
+  width: 3.25rem;
+  height: 3.25rem;
+  place-items: center;
+  background: #0a0a0a;
+  clip-path: polygon(8% 0, 100% 12%, 90% 100%, 0 88%);
+}
+.p5-cmd-close svg {
+  width: 1.75rem;
+  height: 1.75rem;
+  stroke-width: 4;
+}
+.p5-cmd-close:is(:hover, :focus-visible) {
+  background: #fff;
+  color: #0a0a0a;
+  outline: none;
+}
+.p5-cmd-help {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: 1.5rem;
+  padding: 0.875rem 1.75rem 0.75rem 3rem;
+  background: #0a0a0a;
+  clip-path: polygon(1.75rem 0, 100% 8%, 100% 100%, 0 100%);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.p5-cmd-help span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.p5-cmd-help kbd {
+  background: #fff;
+  color: #0a0a0a;
+}
+
+/* ---------- In and out ---------- */
+@keyframes p5-draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes p5-star-in {
+  from {
+    transform: translate(-50%, -48%) rotate(-52deg) scale(0.2);
+  }
+}
+@keyframes p5-sheet-in {
+  from {
+    clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 132% 0, 100% 100%, 0 100%);
+  }
+}
+@keyframes p5-sheet-out {
+  from {
+    clip-path: polygon(0 0, 100% 0, 132% 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+  }
+}
+@keyframes p5-jolt {
+  from {
+    transform: translate(14px, -10px) rotate(3deg) scale(1.03);
+  }
+  60% {
+    transform: translate(-5px, 3px) rotate(-1deg);
+  }
+}
+@keyframes p5-stab {
+  from {
+    transform: translate(-50%, -98.4%) rotate(140deg) translateY(-70vh);
+  }
+}
+
+.p5-cmd {
+  animation: p5-sheet-in 0.2s var(--p5-slam);
+}
+.p5-cmd-star {
+  animation: p5-star-in 0.3s 0.03s var(--p5-slam) backwards;
+}
+.p5-cmd .p5-choice {
+  animation: p5-throw-left 0.2s calc(40ms + var(--at) * 12ms) var(--p5-slam) backwards;
+}
+.p5-cmd-card {
+  animation: p5-jolt 0.12s var(--p5-slam);
+}
+.p5-cmd-pen {
+  animation: p5-stab 0.18s 0.1s var(--p5-slam) backwards;
+}
+.p5-cmd[data-phase='closing'] {
+  animation: p5-sheet-out var(--pt-menu-close) cubic-bezier(0.6, 0, 0.9, 0.4) forwards;
+}
+
+@media (max-width: 47.99rem) {
+  .p5-cmd {
+    --row: min(3.375rem, 6.4vh);
+  }
+  .p5-cmd-star {
+    left: 30vw;
+    width: 128vh;
+    height: 128vh;
+    top: 42%;
+  }
+  .p5-cmd-words {
+    position: absolute;
+    inset: 4.5rem 0 14.5rem;
+  }
+  .p5-cmd .p5-choice {
+    left: calc(var(--left) * 1.1vw);
+    width: 78vw;
+  }
+  .p5-cmd-line,
+  .p5-cmd-pen {
+    display: none;
+  }
+  .p5-cmd-desk {
+    top: auto;
+    right: 1rem;
+    bottom: 1.5rem;
+    left: 1rem;
+    width: auto;
+    transform: rotate(1.4deg);
+  }
+  .p5-cmd-card {
+    min-height: 0;
+    padding: 1.25rem 1.5rem 1.375rem;
+  }
+  .p5-cmd-card h2,
+  .p5-cmd-card h2[data-long] {
+    margin-top: 0;
+    font-size: 1.875rem;
+  }
+  .p5-cmd-card h2::after {
+    margin-top: 0.375rem;
+  }
+  .p5-cmd-card-hint {
+    margin-top: 0.5rem;
+    font-size: 0.9375rem;
+  }
+  .p5-cmd-card dl {
+    margin-top: 0.5rem;
+  }
+  .p5-cmd-card dd {
+    font-size: 1.5rem;
+  }
+  .p5-cmd-card [data-text] dd {
+    font-size: 1rem;
+  }
+  .p5-cmd-card-key,
+  .p5-cmd-help,
+  .p5-cmd-date {
+    display: none;
+  }
+  .p5-cmd-case {
+    top: 1rem;
+    right: 4.75rem;
+    max-width: 66vw;
+  }
+  .p5-cmd-title,
+  .p5-cmd-title[data-long] {
+    font-size: 1.5rem;
+  }
+  .p5-cmd-close {
+    top: 0.75rem;
+    right: 0.75rem;
+  }
+}

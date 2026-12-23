@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { ArrowLeftRight, Plus, Repeat2, Trash2 } from 'lucide-react'
 import { getTermEntryColorClasses, getTermEntryColorId } from '@/components/editor/terms/term-entry-colors'
 import { TermAvatar } from '@/components/editor/terms/term-avatar'
+import { useCommitOnUnmount } from '@/components/editor/terms/use-commit-on-unmount'
 import type { TermEntry, TermEntryRelation, TermEntryRelationDirection } from '@/components/editor/terms/types'
 
 type TermEntryRelationsTabProps = {
@@ -106,6 +107,7 @@ function RelationRow({
         if (next === current) return
         onUpdate({ label: next })
     }
+    useCommitOnUnmount(commit)
 
     return (
         <div

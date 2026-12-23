@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `launcher.sh plugins [list]`: the launcher calls this in place of its own build and start, after the update, the
+ * `launcher-plugins.sh [list]`: the launcher calls this in place of its own build and start, after the update, the
  * packages and the database are done.
  *
  *   node scripts/plugins/launch.mjs <Bun|npm> [list]

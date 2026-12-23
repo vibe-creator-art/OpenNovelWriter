@@ -1,0 +1,531 @@
+/* The command menu. Everything is measured in --p3-u, a pixel of a 1440 x 900 window, so the composition
+   keeps its proportions at any size; what a wider window has left over goes to the sea. */
+.p3-menu {
+  --p3-u: min(calc(100vw / 1440), calc(100dvh / 900));
+  --top: 128;
+  --pitch: 63;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #0a18c8;
+  color: #fff;
+  font-family: var(--p3-text);
+}
+.p3-menu-sea {
+  animation: p3-menu-rise 0.36s var(--p3-sink) both;
+}
+@keyframes p3-menu-rise {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.p3-menu-land,
+.p3-menu-shore,
+.p3-menu-paper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--p3-u) * 620);
+  height: 100%;
+  pointer-events: none;
+}
+.p3-menu-land {
+  animation: p3-menu-land 0.42s var(--p3-sink) both;
+}
+@keyframes p3-menu-land {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+.p3-menu-foam {
+  fill: var(--p3-foam);
+}
+.p3-menu-spray {
+  fill: none;
+  stroke: #dffaff;
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+}
+.p3-menu-giant {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-family: var(--p3-display);
+  font-size: calc(var(--p3-u) * 440);
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  line-height: 0.74;
+  white-space: nowrap;
+  color: #050b2e;
+  transform: translate(calc(var(--p3-u) * 296), calc(var(--p3-u) * -14)) rotate(90deg);
+  transform-origin: 0 0;
+  animation: p3-menu-giant 0.3s var(--p3-sink);
+}
+.p3-menu-giant-under {
+  color: #0713a0;
+  opacity: 0.55;
+}
+@keyframes p3-menu-giant {
+  from {
+    opacity: 0;
+    transform: translate(calc(var(--p3-u) * 296), calc(var(--p3-u) * -74)) rotate(90deg);
+  }
+}
+
+.p3-menu-stack {
+  position: absolute;
+  top: calc(var(--p3-u) * var(--top));
+  left: calc(var(--p3-u) * 616);
+}
+.p3-menu-item {
+  position: absolute;
+  top: calc(var(--p3-u) * var(--pitch) * var(--at));
+  left: 0;
+  width: calc(var(--p3-u) * 480);
+  height: calc(var(--p3-u) * var(--pitch));
+  outline: none;
+  text-align: left;
+  color: #8fe6ff;
+  animation: p3-menu-word 0.38s var(--p3-sink) calc(60ms + var(--at) * 22ms) both;
+}
+@keyframes p3-menu-word {
+  from {
+    opacity: 0;
+    transform: translate3d(calc(var(--p3-u) * 120), calc(var(--p3-u) * 40), 0);
+  }
+}
+.p3-menu-item[data-tone='2'] {
+  color: #d3f6ff;
+}
+.p3-menu-item[data-tone='3'] {
+  color: #fff;
+}
+/* The first word is up where the light comes in. */
+.p3-menu-item:first-child {
+  color: #d3f6ff;
+}
+/* The words and the slip are drawn past the row's edges; only the row itself answers the pointer. */
+.p3-menu-item > * {
+  pointer-events: none;
+}
+.p3-menu-word {
+  position: absolute;
+  top: calc(var(--p3-u) * -2);
+  left: calc(var(--p3-u) * (24 + var(--shift)));
+  font-family: var(--p3-display);
+  font-size: calc(var(--p3-u) * 67);
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 112%;
+  letter-spacing: -0.055em;
+  line-height: 1;
+  white-space: nowrap;
+  transform: rotate(var(--lean));
+}
+.p3-menu-item[data-from='above'] .p3-menu-word {
+  translate: 0 calc(var(--p3-u) * -9);
+}
+.p3-menu-item[data-from='below'] .p3-menu-word {
+  translate: 0 calc(var(--p3-u) * 11);
+}
+.p3-menu-label {
+  position: absolute;
+  top: calc(var(--p3-u) * 24);
+  left: calc(var(--p3-u) * 438);
+  font-size: max(12px, calc(var(--p3-u) * 14));
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #dff8ff;
+  text-shadow:
+    0 0 3px #0a18c8,
+    0 0 10px #0a18c8;
+}
+/* Where the author came from. */
+.p3-menu-label[data-here]::before {
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin-right: 0.45em;
+  border-radius: 50%;
+  background: var(--p3-moon);
+  content: '';
+}
+.p3-menu-item[data-selected] {
+  z-index: 3;
+  color: #050b2e;
+}
+.p3-menu-item[data-selected] .p3-menu-word {
+  top: calc(var(--p3-u) * -15);
+  left: calc(var(--p3-u) * 26);
+  font-size: calc(var(--p3-u) * 88);
+  transform: rotate(-8deg);
+}
+/* Six letters fit the slip at a smaller size. */
+.p3-menu-item[data-selected][data-long] .p3-menu-word {
+  font-size: calc(var(--p3-u) * 76);
+}
+.p3-menu-item[data-selected] .p3-menu-label {
+  opacity: 0;
+}
+.p3-menu-item .p3-sliver {
+  top: calc(var(--p3-u) * -58);
+  left: calc(var(--p3-u) * -46);
+  width: calc(var(--p3-u) * 474);
+  height: calc(var(--p3-u) * 150);
+  transform-origin: 0 86%;
+  animation: p3-menu-sliver 0.26s var(--p3-sink);
+}
+@keyframes p3-menu-sliver {
+  from {
+    transform: scale(0.3, 0.1);
+  }
+}
+
+/* The nib is the element's own corner, so the pen turns and lands on it. */
+.p3-menu-pen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  transform: translate3d(
+    calc(var(--p3-u) * 576),
+    calc(var(--p3-u) * (var(--top) + 60 + var(--pitch) * var(--i))),
+    0
+  );
+  transition: transform 0.34s var(--p3-sink);
+}
+.p3-menu-pen svg {
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--p3-u) * -42);
+  width: calc(var(--p3-u) * 84);
+  height: calc(var(--p3-u) * 786);
+  overflow: visible;
+  transform: rotate(-46deg);
+  transform-origin: 50% 99.24%;
+  animation:
+    p3-menu-pen 0.56s var(--p3-sink) both,
+    p3-menu-sway 5s ease-in-out 0.56s infinite alternate;
+}
+@keyframes p3-menu-pen {
+  from {
+    transform: translate3d(calc(var(--p3-u) * -560), calc(var(--p3-u) * -560), 0) rotate(-62deg);
+  }
+  to {
+    transform: rotate(-46deg);
+  }
+}
+@keyframes p3-menu-sway {
+  from {
+    transform: rotate(-46deg);
+  }
+  to {
+    transform: translate3d(calc(var(--p3-u) * -3), calc(var(--p3-u) * -5), 0) rotate(-43.5deg);
+  }
+}
+.p3-menu-bubbles {
+  position: absolute;
+  top: calc(var(--p3-u) * (var(--top) + 60 + var(--pitch) * var(--i)));
+  left: calc(var(--p3-u) * 560);
+  height: 0;
+}
+
+/* The line runs from the chosen word to what there is to say about it. */
+.p3-menu-detail {
+  position: absolute;
+  top: calc(var(--p3-u) * (var(--top) + 34 + var(--pitch) * var(--i)));
+  right: 0;
+  left: calc(var(--p3-u) * 1026);
+  padding: 0 calc(var(--p3-u) * 30) 0 calc(var(--p3-u) * 128);
+  animation: p3-menu-detail 0.3s var(--p3-sink) both;
+}
+.p3-menu-detail::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: linear-gradient(90deg, #fff, #fff 60%, rgb(255 255 255 / 0%));
+  content: '';
+}
+.p3-menu-detail[data-side='above'] {
+  top: auto;
+  bottom: calc(100% - var(--p3-u) * (var(--top) + 36 + var(--pitch) * var(--i)));
+}
+.p3-menu-detail[data-side='above']::before {
+  top: auto;
+  bottom: 0;
+}
+@keyframes p3-menu-detail {
+  from {
+    opacity: 0;
+    transform: translate3d(calc(var(--p3-u) * 40), 0, 0);
+  }
+}
+.p3-menu-detail strong {
+  display: block;
+  padding-top: calc(var(--p3-u) * 14);
+  font-size: calc(var(--p3-u) * 38);
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  line-height: 1.15;
+}
+.p3-menu-detail p {
+  margin-top: calc(var(--p3-u) * 6);
+  font-size: max(13px, calc(var(--p3-u) * 15));
+  font-weight: 500;
+  line-height: 1.6;
+  color: #e6faff;
+  text-wrap: balance;
+}
+.p3-menu-detail dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--p3-u) * 8) calc(var(--p3-u) * 28);
+  margin-top: calc(var(--p3-u) * 12);
+  padding-bottom: calc(var(--p3-u) * 14);
+}
+.p3-menu-detail dt {
+  font-size: max(11px, calc(var(--p3-u) * 12));
+  font-weight: 700;
+  color: var(--p3-foam);
+  text-shadow: 0 0 8px #0a18c8;
+}
+.p3-menu-detail dd {
+  max-width: calc(var(--p3-u) * 250);
+  font-family: var(--p3-display);
+  font-size: calc(var(--p3-u) * 25);
+  font-weight: 800;
+  line-height: 1.25;
+}
+.p3-menu-detail[data-side='above'] p:last-child {
+  padding-bottom: calc(var(--p3-u) * 14);
+}
+
+.p3-menu-hud {
+  position: absolute;
+  z-index: 0;
+  top: calc(var(--p3-u) * 26);
+  right: calc(var(--p3-u) * 36);
+  display: flex;
+  align-items: center;
+  gap: calc(var(--p3-u) * 14);
+  text-align: right;
+}
+/* The water darkens under the date. */
+.p3-menu-hud::before {
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--p3-u) * -90) calc(var(--p3-u) * -160) calc(var(--p3-u) * -80) calc(var(--p3-u) * -190);
+  background: radial-gradient(closest-side, rgb(8 24 170 / 80%) 30%, rgb(8 24 170 / 0%));
+  content: '';
+}
+.p3-menu-hud .p3-date-day {
+  font-size: calc(var(--p3-u) * 46);
+}
+.p3-menu-hud .p3-date-word {
+  margin-top: calc(var(--p3-u) * 3);
+  font-size: max(11px, calc(var(--p3-u) * 13));
+}
+.p3-menu-hud svg {
+  width: calc(var(--p3-u) * 60);
+  height: calc(var(--p3-u) * 60);
+}
+.p3-menu-book {
+  position: absolute;
+  bottom: calc(var(--p3-u) * 30);
+  left: 0;
+  max-width: calc(var(--p3-u) * 330);
+  overflow: hidden;
+  padding: calc(var(--p3-u) * 7) calc(var(--p3-u) * 30) calc(var(--p3-u) * 8) calc(var(--p3-u) * 32);
+  background: var(--p3-ultra);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+  font-size: calc(var(--p3-u) * 19);
+  font-weight: 800;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.p3-menu-help {
+  position: absolute;
+  right: calc(var(--p3-u) * 32);
+  bottom: calc(var(--p3-u) * 22);
+  display: flex;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.p3-menu-help span,
+.p3-menu-help button {
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.4375rem;
+}
+.p3-menu-help button {
+  padding: 0 0.25rem;
+}
+.p3-menu-help button:hover,
+.p3-menu-help button:focus-visible {
+  outline: 2px solid #fff;
+}
+.p3-menu-help kbd {
+  padding: 0.0625rem 0.4375rem;
+  background: #fff;
+  clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+  font-family: var(--p3-display);
+  font-size: 0.75rem;
+  font-style: italic;
+  font-weight: 800;
+  line-height: 1.4;
+  color: #050b2e;
+}
+
+/* Leaving: the water drains upward and takes the rest with it. */
+.p3-menu[data-phase='closing'] {
+  animation: p3-menu-out var(--pt-menu-close) var(--p3-sink) both;
+}
+@keyframes p3-menu-out {
+  from {
+    clip-path: inset(0);
+  }
+  to {
+    clip-path: inset(0 0 100% 0);
+  }
+}
+.p3-menu[data-phase='closing'] .p3-menu-stack,
+.p3-menu[data-phase='closing'] .p3-menu-detail {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+@media (max-width: 47.99rem) {
+  .p3-menu {
+    --p3-u: min(calc(100vw / 390), calc(100dvh / 780));
+    --top: 132;
+    --pitch: 51;
+  }
+  .p3-menu-land {
+    left: calc(var(--p3-u) * -424);
+  }
+  /* Only a corner of the paper is left, too small for the word. */
+  .p3-menu-giant {
+    display: none;
+  }
+  .p3-menu-stack {
+    left: calc(var(--p3-u) * 30);
+  }
+  .p3-menu-item {
+    width: calc(var(--p3-u) * 344);
+    min-height: 44px;
+  }
+  .p3-menu-word {
+    top: calc(var(--p3-u) * 2);
+    left: calc(var(--p3-u) * (16 + var(--shift) * 0.45));
+    font-size: calc(var(--p3-u) * 45);
+  }
+  .p3-menu-label {
+    top: calc(var(--p3-u) * 18);
+    left: calc(var(--p3-u) * 263);
+    font-size: 13px;
+  }
+  .p3-menu-item[data-selected] .p3-menu-word {
+    top: calc(var(--p3-u) * -8);
+    left: calc(var(--p3-u) * 18);
+    font-size: calc(var(--p3-u) * 60);
+  }
+  .p3-menu-item[data-selected][data-long] .p3-menu-word {
+    font-size: calc(var(--p3-u) * 48);
+  }
+  .p3-menu-item .p3-sliver {
+    top: calc(var(--p3-u) * -28);
+    left: calc(var(--p3-u) * -18);
+    width: calc(var(--p3-u) * 300);
+    height: calc(var(--p3-u) * 95);
+  }
+  /* Out of the way of the slip under it. */
+  .p3-menu-item:has(+ [data-selected]) .p3-menu-label {
+    translate: 0 calc(var(--p3-u) * -14);
+  }
+  .p3-menu-pen {
+    transform: translate3d(
+      calc(var(--p3-u) * 14),
+      calc(var(--p3-u) * (var(--top) + 48 + var(--pitch) * var(--i))),
+      0
+    );
+  }
+  .p3-menu-pen svg {
+    left: calc(var(--p3-u) * -21);
+    width: calc(var(--p3-u) * 42);
+    height: calc(var(--p3-u) * 393);
+  }
+  .p3-menu-bubbles {
+    display: none;
+  }
+  .p3-menu-detail,
+  .p3-menu-detail[data-side='above'] {
+    top: auto;
+    bottom: calc(var(--p3-u) * 18 + env(safe-area-inset-bottom, 0px));
+    left: calc(var(--p3-u) * 24);
+    padding: 0 calc(var(--p3-u) * 96) 0 0;
+  }
+  .p3-menu-detail::before,
+  .p3-menu-detail[data-side='above']::before {
+    top: 0;
+    bottom: auto;
+  }
+  .p3-menu-detail strong {
+    font-size: calc(var(--p3-u) * 25);
+  }
+  .p3-menu-detail p,
+  .p3-menu-detail[data-side='above'] p:last-child {
+    padding-bottom: 0;
+  }
+  .p3-menu-detail dl {
+    margin-top: calc(var(--p3-u) * 4);
+    padding-bottom: 0;
+  }
+  .p3-menu-detail dd {
+    font-size: calc(var(--p3-u) * 17);
+  }
+  .p3-menu-hud {
+    top: calc(var(--p3-u) * 18 + env(safe-area-inset-top, 0px));
+    right: calc(var(--p3-u) * 20);
+  }
+  .p3-menu-hud::before {
+    left: calc(var(--p3-u) * -20);
+  }
+  .p3-menu-book {
+    display: none;
+  }
+  .p3-menu-help {
+    right: calc(var(--p3-u) * 16);
+    bottom: calc(var(--p3-u) * 22 + env(safe-area-inset-bottom, 0px));
+  }
+  .p3-menu-help span,
+  .p3-menu-help kbd {
+    display: none;
+  }
+  .p3-menu-help button {
+    min-width: 4rem;
+    min-height: 2.75rem;
+    justify-content: center;
+    background: #fff;
+    clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+    color: #050b2e;
+  }
+}
+@media (max-width: 47.99rem) and (max-height: 40rem) {
+  .p3-menu-detail dl {
+    display: none;
+  }
+}

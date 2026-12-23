@@ -63,7 +63,7 @@ export function PreviewRenderedSection({ model }: { model: InputsEditorModel }) 
                     {t('advanced.preview.totalWordCountLabel', { count: total.toLocaleString(), unit: tCommon(total === 1 ? 'word' : 'words') })}
                 </span>
                 <OpenPreview
-                    className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'ml-auto h-7 cursor-pointer gap-1.5 px-2.5 text-xs [&_svg]:size-3.5')}
+                    className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'ml-auto h-7 cursor-pointer gap-1.5 px-2.5 text-xs max-md:h-10 [&_svg]:size-3.5')}
                     onOpen={() => openAt(null)}
                 >
                     <Maximize2 />
@@ -85,7 +85,7 @@ export function PreviewRenderedSection({ model }: { model: InputsEditorModel }) 
                     {rows.map((row) => (
                         <li key={row.key}>
                             <OpenPreview
-                                className="flex h-9 cursor-pointer items-center gap-2 px-3 text-[13px] outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+                                className="flex h-9 cursor-pointer items-center gap-2 px-3 text-[13px] outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 max-md:h-11"
                                 onOpen={() => openAt(row.key)}
                             >
                                 <span className={cn('font-medium', row.empty && 'text-muted-foreground')}>{roleLabel(row.role)}</span>

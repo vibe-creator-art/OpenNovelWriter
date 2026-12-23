@@ -1,5 +1,5 @@
 @echo off
-rem Makes plugins: new, dev, save, check. See PLUGINS.md. Starting ONW with plugins is "launcher.bat plugins".
+rem Makes plugins: new, dev, save, check. See PLUGINS.md. Starting ONW with plugins is launcher-plugins.bat.
 setlocal EnableExtensions
 
 where node >nul 2>nul

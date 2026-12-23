@@ -1,0 +1,186 @@
+import { useLocale } from 'next-intl'
+import type { DaySlot, SkinId } from './types'
+
+/** The plugin's own texts: it adds none to the app's message files. */
+const zh = {
+    skins: {
+        p3: { name: '月海', word: 'MOONLIT SEA', line: '夜里的海。笔慢慢往下沉，字慢慢浮上来。' },
+        p4: { name: '深夜频道', word: 'LATE CHANNEL', line: '拧一下旋钮，换到你的那个台。' },
+        p5: { name: '预告信', word: 'CALLING CARD', line: '先寄出预告，再把故事取走。' },
+    } satisfies Record<SkinId, { name: string; word: string; line: string }>,
+    chooser: {
+        title: '挑一套界面',
+        keep: '保留原来的样子',
+        note: '随时能换：写作页「格式 → 主题」，或者菜单里的「换主题」。',
+        close: '关闭',
+        using: '使用中',
+    },
+    picker: {
+        title: 'P 系主题',
+        paper: '稿纸',
+        paperLight: '亮',
+        paperDark: '暗',
+        sound: '界面音效',
+        chooser: '全屏挑选',
+    },
+    paperHint: {
+        p3: { light: '月光下的白', dark: '深海夜色' },
+        p4: { light: '暖白', dark: '关灯以后' },
+        p5: { light: '信纸白', dark: '墨黑' },
+    } satisfies Record<SkinId, { light: string; dark: string }>,
+    nav: {
+        menu: { label: '大纲', hint: '把所有章节摊开，排顺序，改结构。' },
+        write: { label: '写作', hint: '回到稿纸，接着往下写。' },
+        prompts: { label: '提示词', hint: '整理续写时用的提示词。' },
+        skills: { label: '技能', hint: '教 Agent 做事的方法。' },
+        agents: { label: 'Agent', hint: '给写作搭档定性格和分工。' },
+        review: { label: '审阅', hint: '写了多少，哪一章太长，谁很久没出场。' },
+        storyState: { label: '剧情状态', hint: '谁在哪里，知道什么，手里有什么。' },
+        settings: { label: '小说设置', hint: '书名、封面、标签和检索。' },
+        style: { label: '换主题', hint: '换一套界面，文字不会动。' },
+        shelf: { label: '回书架', hint: '合上这一本。' },
+    },
+    figures: {
+        words: '字',
+        total: '全书',
+        today: '今天',
+        acts: '卷',
+        chapters: '章',
+        chapter: '当前章',
+    },
+    menu: { title: '菜单', open: '打开菜单（⌘/ 或 Ctrl+/）', help: '说明', keys: { move: '选择', confirm: '决定', close: '返回' } },
+    header: { back: '回书架', settings: '小说设置', focus: '全屏写作' },
+    shelf: {
+        title: '书架',
+        create: '新写一本',
+        import: '导入',
+        importNovelCrafter: '从 NovelCrafter 导入',
+        importTavernCard: '从酒馆角色卡导入',
+        settings: '设置',
+        style: '换主题',
+        home: '回标题画面',
+        logout: '退出登录',
+        open: '打开',
+        edit: '编辑资料',
+        delete: '删除',
+        more: '更多',
+        empty: '书架还空着。',
+        loading: '正在取书',
+        noDescription: '还没有简介。',
+        help: '方向键选书，回车打开。',
+        chapters: (count: number) => `${count} 章`,
+    },
+    title: { enter: '进入书架', signIn: '登录', register: '注册', switchAccount: '换个账号', style: '换主题' },
+    wipe: { open: '翻开', close: '合上', enter: '进入书架', leave: '回到标题' },
+    clock: {
+        weekdays: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'],
+        slots: {
+            earlyMorning: '清晨',
+            morning: '上午',
+            midday: '中午',
+            afternoon: '下午',
+            evening: '傍晚',
+            night: '夜晚',
+            lateNight: '深夜',
+        } satisfies Record<DaySlot, string>,
+        moon: { full: '满月', new: '新月', firstHalf: '上弦', lastHalf: '下弦', waxing: '渐盈', waning: '渐亏' },
+    },
+}
+
+export type PersonaText = typeof zh
+
+const en: PersonaText = {
+    skins: {
+        p3: { name: 'Moonlit Sea', word: 'MOONLIT SEA', line: 'A sea at night. The pen sinks, the words rise.' },
+        p4: { name: 'Late Channel', word: 'LATE CHANNEL', line: 'Turn the dial until it is your station.' },
+        p5: { name: 'Calling Card', word: 'CALLING CARD', line: 'Send the notice first. Then take the story.' },
+    },
+    chooser: {
+        title: 'Pick a look',
+        keep: 'Keep the original look',
+        note: 'Change it any time: Format → Theme in the editor, or Change theme in the menus.',
+        close: 'Close',
+        using: 'In use',
+    },
+    picker: {
+        title: 'P-style themes',
+        paper: 'Page',
+        paperLight: 'Light',
+        paperDark: 'Dark',
+        sound: 'Interface sounds',
+        chooser: 'Choose full screen',
+    },
+    paperHint: {
+        p3: { light: 'Moonlight white', dark: 'Deep-sea night' },
+        p4: { light: 'Warm white', dark: 'Lights out' },
+        p5: { light: 'Letter white', dark: 'Ink black' },
+    },
+    nav: {
+        menu: { label: 'Outline', hint: 'Lay out every chapter, reorder, restructure.' },
+        write: { label: 'Write', hint: 'Back to the page.' },
+        prompts: { label: 'Prompts', hint: 'The prompts continuation uses.' },
+        skills: { label: 'Skills', hint: 'Ways of working to teach the Agent.' },
+        agents: { label: 'Agent', hint: 'Who your writing partner is.' },
+        review: { label: 'Review', hint: 'How much is written, what runs long, who has gone missing.' },
+        storyState: { label: 'Story State', hint: 'Who is where, knows what, holds what.' },
+        settings: { label: 'Novel settings', hint: 'Title, cover, labels and retrieval.' },
+        style: { label: 'Change theme', hint: 'Another look; the words stay as they are.' },
+        shelf: { label: 'Bookshelf', hint: 'Close this book.' },
+    },
+    figures: { words: 'words', total: 'Total', today: 'Today', acts: 'Acts', chapters: 'Chapters', chapter: 'Now on' },
+    menu: { title: 'Menu', open: 'Open the menu (⌘/ or Ctrl+/)', help: 'Help', keys: { move: 'Select', confirm: 'Confirm', close: 'Back' } },
+    header: { back: 'Bookshelf', settings: 'Novel settings', focus: 'Full-screen writing' },
+    shelf: {
+        title: 'Bookshelf',
+        create: 'New novel',
+        import: 'Import',
+        importNovelCrafter: 'From NovelCrafter',
+        importTavernCard: 'From a tavern card',
+        settings: 'Settings',
+        style: 'Change theme',
+        home: 'Title screen',
+        logout: 'Sign out',
+        open: 'Open',
+        edit: 'Edit details',
+        delete: 'Delete',
+        more: 'More',
+        empty: 'The shelf is still empty.',
+        loading: 'Fetching your books',
+        noDescription: 'No description yet.',
+        help: 'Arrow keys to pick, Enter to open.',
+        chapters: (count: number) => `${count} ${count === 1 ? 'chapter' : 'chapters'}`,
+    },
+    title: { enter: 'Enter the shelf', signIn: 'Sign in', register: 'Register', switchAccount: 'Switch account', style: 'Change theme' },
+    wipe: { open: 'Opening', close: 'Closing', enter: 'To the shelf', leave: 'To the title' },
+    clock: {
+        weekdays: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+        slots: {
+            earlyMorning: 'Early Morning',
+            morning: 'Morning',
+            midday: 'Midday',
+            afternoon: 'Afternoon',
+            evening: 'Evening',
+            night: 'Night',
+            lateNight: 'Late Night',
+        },
+        moon: { full: 'Full', new: 'New', firstHalf: 'First half', lastHalf: 'Last half', waxing: 'Waxing', waning: 'Waning' },
+    },
+}
+
+export function usePersonaText(): PersonaText {
+    return useLocale().toLowerCase().startsWith('zh') ? zh : en
+}
+
+/** The big words, the same in both languages. */
+export const NAV_WORDS: Record<keyof PersonaText['nav'], string> = {
+    menu: 'PLOT',
+    write: 'WRITE',
+    prompts: 'PROMPT',
+    skills: 'SKILL',
+    agents: 'AGENT',
+    review: 'RECORD',
+    storyState: 'STORY',
+    settings: 'CONFIG',
+    style: 'STYLE',
+    shelf: 'SHELF',
+}

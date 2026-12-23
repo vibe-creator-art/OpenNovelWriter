@@ -1,0 +1,31 @@
+/*
+ * P5 · 预告信. Black, white and one red. Loud where something is chosen, flat where something is read:
+ * the page is plain paper, and red never lies under prose.
+ *
+ * base.css      palette, type, the ransom letters and the paper they are cut from
+ * header.css    the bar over the editor
+ * panels.css    the black side panels and what is listed in them
+ * page.css      the manuscript
+ * pages.css     the pages that are not for writing: outline, libraries, review, Story State; settings
+ * floats.css    buttons, fields, menus, dialogs
+ * agent.css     the conversation
+ * choice.css    a list to choose from: the command menu's and the title's
+ * menu.css      the command menu, and the rays every full-window scene stands on
+ * shelf.css     the bookshelf
+ * title.css     the title and the sign-in pages
+ * wipe.css      scene changes and waiting
+ * poster.css    the poster in the theme chooser
+ */
+@import './base.css';
+@import './header.css';
+@import './panels.css';
+@import './page.css';
+@import './pages.css';
+@import './floats.css';
+@import './agent.css';
+@import './choice.css';
+@import './menu.css';
+@import './shelf.css';
+@import './title.css';
+@import './wipe.css';
+@import './poster.css';

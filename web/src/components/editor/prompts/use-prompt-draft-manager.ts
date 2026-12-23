@@ -5,6 +5,7 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import type { PromptInputDefinition } from '@/lib/prompt-inputs'
 import { promptApi, type ModelSet, type Prompt } from '@/lib/api'
 import type { PromptCategory, PromptMessage } from '@/lib/prompts'
+import { useDraftSaver } from '@/components/editor/library/use-draft-saver'
 import type { DragEndEvent } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
 import {
@@ -19,7 +20,7 @@ import {
     type ModelBindingSelection,
     type ModelSetMembersById,
 } from '@/lib/model-bindings'
-import { modelRefKey, normalizeModelRefs, type ModelRef } from '@/lib/model-refs'
+import type { ModelRef } from '@/lib/model-refs'
 
 import {
     HISTORY_CATEGORIES,
@@ -31,14 +32,10 @@ import {
     type PromptEditorTab,
     type PromptTranslateFn,
 } from '@/components/editor/prompts/middle-panel-prompts-shared'
+import { sameModelBindings, samePromptDraft, toPromptDraft, toPromptUpdate } from '@/components/editor/prompts/prompt-draft'
 
 function toPromptNameKey(name: string) {
     return name.trim().toLocaleLowerCase()
-}
-
-// Compared by key, so a reply that lists the fields in another order is not a change.
-function toModelRefsJson(refs: readonly ModelRef[] | null | undefined) {
-    return JSON.stringify((refs ?? []).map(modelRefKey))
 }
 
 /** Runs one binding edit per item, each on the result of the one before. */
@@ -64,33 +61,20 @@ export function usePromptDraftManager(params: {
     setError: React.Dispatch<React.SetStateAction<string | null>>
     setActiveCategory: React.Dispatch<React.SetStateAction<PromptCategory>>
     setEditorTab: React.Dispatch<React.SetStateAction<PromptEditorTab>>
+    showItem: (promptId: string) => void
     onPromptChanged: () => void
     readOnly: boolean
     t: PromptTranslateFn
 }) {
-    const { prompts, modelSets, modelSetsLoading, selectedPromptId, setPrompts, setError, setActiveCategory, setEditorTab, onPromptChanged, readOnly, t } = params
+    const { prompts, modelSets, modelSetsLoading, selectedPromptId, setPrompts, setError, setActiveCategory, setEditorTab, showItem, onPromptChanged, readOnly, t } = params
 
     const [draft, setDraft] = useState<PromptDraft | null>(null)
     const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
     const [isEditingName, setIsEditingName] = useState(false)
 
-    const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-    const lastSavedRef = useRef<{
-        id: string
-        name: string
-        description: string | null
-        category: string
-        messagesJson: string
-        inputsJson: string
-        modelRefsJson: string
-        modelSetIdsJson: string
-        agentCallMode: Prompt['agentCallMode']
-        isNsfw: boolean
-    } | null>(null)
+    // The open prompt as it is stored.
+    const lastSavedRef = useRef<PromptDraft | null>(null)
     const latestDraftRef = useRef<PromptDraft | null>(null)
-    const saveRequestIdRef = useRef(0)
-    const bindingSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-    const bindingSaveRequestIdRef = useRef(0)
     // Every member counts, hidden models included: the server binds them the same way, and pickers
     // leave hidden ones out when they run the prompt.
     const setMembersById = useMemo(() => buildModelSetMembersById(modelSets), [modelSets])
@@ -154,282 +138,106 @@ export function usePromptDraftManager(params: {
             lastSavedRef.current = null
             return
         }
-        if (draft?.id === selectedPromptId) return
-
         const prompt = prompts.find((item) => item.id === selectedPromptId)
         if (!prompt) return
 
+        const lastSaved = lastSavedRef.current
+        const isAnother = lastSaved?.id !== prompt.id
+        // The open prompt stays as it is being written, unless something else has stored it anew since: an
+        // updated preset, an import. What is only changed in the list, and saved later, is no newer.
+        if (draft?.id === prompt.id && !isAnother && prompt.updatedAt <= lastSaved.updatedAt) return
+
+        const loaded = toPromptDraft(prompt)
         startTransition(() => {
-            setDraft({
-                id: prompt.id,
-                name: prompt.name,
-                category: prompt.category,
-                description: prompt.description,
-                messages: prompt.messages,
-                inputs: prompt.inputs ?? [],
-                modelRefs: normalizeModelRefs(prompt.modelRefs),
-                modelSetIds: Array.isArray(prompt.modelSetIds) ? prompt.modelSetIds : [],
-                agentCallMode: prompt.agentCallMode ?? 'generate_then_agent',
-                history: prompt.history ?? [],
-                isNsfw: prompt.isNsfw === true,
-            })
+            setDraft(loaded)
+            if (isAnother) showItem(loaded.id)
             setSaveState('idle')
             setIsEditingName(false)
         })
-        lastSavedRef.current = {
-            id: prompt.id,
-            name: prompt.name,
-            description: prompt.description,
-            category: String(prompt.category),
-            messagesJson: JSON.stringify(prompt.messages),
-            inputsJson: JSON.stringify(prompt.inputs ?? []),
-            modelRefsJson: toModelRefsJson(normalizeModelRefs(prompt.modelRefs)),
-            modelSetIdsJson: JSON.stringify(prompt.modelSetIds ?? []),
-            agentCallMode: prompt.agentCallMode ?? 'generate_then_agent',
-            isNsfw: prompt.isNsfw === true,
-        }
+        // Both now, although the draft on screen follows a moment later: a save compares the two, and
+        // would put the old text back.
+        lastSavedRef.current = loaded
+        latestDraftRef.current = loaded
 
         const category = coerceCategory(String(prompt.category))
         if (category) setActiveCategory(category)
         setEditorTab((prev) => normalizeEditorTabForCategory(prev, category))
-    }, [draft?.id, prompts, selectedPromptId, setActiveCategory, setEditorTab])
+    }, [draft?.id, prompts, selectedPromptId, setActiveCategory, setEditorTab, showItem])
 
     useEffect(() => {
         latestDraftRef.current = draft
     }, [draft])
 
-    useEffect(() => {
-        if (!draft) return
-        // Prompts cloned from an official preset are read-only outside authoring mode: never autosave.
-        // The server (PUT /prompts/[id]) enforces the same rule, so this is purely to avoid no-op churn.
-        if (readOnly) return
-        const lastSaved = lastSavedRef.current
-        if (!lastSaved || lastSaved.id !== draft.id) return
+    /** Sends one state of the draft to the server. Resolves to whether it was saved. */
+    const saveDraft = async (sent: PromptDraft) => {
+        setSaveState('saving')
+        try {
+            const { prompt } = readOnly
+                ? await promptApi.updateModelBindings(sent.id, { modelRefs: sent.modelRefs, modelSetIds: sent.modelSetIds })
+                : await promptApi.update(sent.id, toPromptUpdate(sent))
+            setPrompts((prev) => prev.map((item) => (item.id === prompt.id ? prompt : item)))
+            onPromptChanged()
+            if (lastSavedRef.current?.id !== prompt.id) return true
 
-        const messagesJson = JSON.stringify(draft.messages)
-        const inputsJson = JSON.stringify(draft.inputs ?? [])
-        const modelRefsJson = toModelRefsJson(draft.modelRefs)
-        const modelSetIdsJson = JSON.stringify(draft.modelSetIds ?? [])
+            const stored = toPromptDraft(prompt)
+            lastSavedRef.current = stored
+            setError(null)
+            if (latestDraftRef.current !== sent) {
+                // Typed on meanwhile: that is saved next.
+                setSaveState('idle')
+                return true
+            }
+            // The server trims the name and keeps only models that exist.
+            latestDraftRef.current = stored
+            setDraft((prev) => (prev === sent ? stored : prev))
+            setSaveState('saved')
+            window.setTimeout(() => setSaveState((state) => (state === 'saved' ? 'idle' : state)), 900)
+            return true
+        } catch (error) {
+            console.error(error)
+            const lastSaved = lastSavedRef.current
+            if (lastSaved?.id !== sent.id) return false
+            setSaveState('error')
+            const status = error && typeof error === 'object' && 'status' in error ? (error as { status?: unknown }).status : null
+            if (status === 409) {
+                if (latestDraftRef.current?.name === sent.name) restorePromptName(sent.id, lastSaved.name)
+                setError(t('errors.nameAlreadyExists'))
+            } else {
+                const detail = error instanceof Error ? error.message : ''
+                setError(detail ? `${t('status.saveFailed')}: ${detail}` : t('status.saveFailed'))
+            }
+            return false
+        }
+    }
+
+    const draftSaver = useDraftSaver(() => {
+        const lastSaved = lastSavedRef.current
+        const current = latestDraftRef.current
+        if (!current || lastSaved?.id !== current.id) return null
+        // Prompts cloned from an official preset are read-only outside authoring mode, and the server
+        // (PUT /prompts/[id]) enforces it. The models one runs on stay the author's choice: they are
+        // saved through an endpoint of their own.
+        if (readOnly) return sameModelBindings(current, lastSaved) ? null : saveDraft(current)
+        if (samePromptDraft(current, lastSaved)) return null
+
+        const nameError = current.name === lastSaved.name ? null : getPromptNameError(current)
+        if (nameError) {
+            setError(nameError)
+            setSaveState('error')
+            restorePromptName(current.id, lastSaved.name)
+            return Promise.resolve(false)
+        }
+        return saveDraft(current)
+    })
+
+    useEffect(() => {
+        const lastSaved = lastSavedRef.current
+        if (!draft || lastSaved?.id !== draft.id) return
         const nameChanged = draft.name !== lastSaved.name
-        const isDirty =
-            nameChanged ||
-            (draft.description ?? null) !== (lastSaved.description ?? null) ||
-            String(draft.category) !== lastSaved.category ||
-            messagesJson !== lastSaved.messagesJson ||
-            inputsJson !== lastSaved.inputsJson ||
-            modelRefsJson !== lastSaved.modelRefsJson ||
-            modelSetIdsJson !== lastSaved.modelSetIdsJson ||
-            (draft.agentCallMode ?? 'generate_then_agent') !== lastSaved.agentCallMode ||
-            (draft.isNsfw === true) !== lastSaved.isNsfw
-
-        if (!isDirty) return
-
-        if (isEditingName && nameChanged) return
-
-        if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
-
-        const promptNameError = getPromptNameError(draft)
-        if (promptNameError) {
-            setError(promptNameError)
-            startTransition(() => {
-                setSaveState('error')
-                restorePromptName(draft.id, lastSaved.name)
-            })
-            return
-        }
-
-        const snapshot = {
-            id: draft.id,
-            name: draft.name,
-            description: draft.description ?? null,
-            category: String(draft.category),
-            messages: draft.messages,
-            messagesJson,
-            inputs: draft.inputs ?? [],
-            inputsJson,
-            modelRefs: draft.modelRefs ?? [],
-            modelRefsJson,
-            modelSetIds: draft.modelSetIds ?? [],
-            modelSetIdsJson,
-            agentCallMode: draft.agentCallMode ?? 'generate_then_agent',
-            isNsfw: draft.isNsfw === true,
-        }
-
-        saveTimerRef.current = setTimeout(async () => {
-            const requestId = ++saveRequestIdRef.current
-            setSaveState('saving')
-            try {
-                const { prompt } = await promptApi.update(snapshot.id, {
-                    name: snapshot.name,
-                    description: snapshot.description,
-                    category: snapshot.category as PromptCategory,
-                    messages: snapshot.messages,
-                    inputs: snapshot.inputs,
-                    isNsfw: snapshot.isNsfw,
-                    modelRefs: snapshot.modelRefs,
-                    modelSetIds: snapshot.modelSetIds,
-                    agentCallMode: snapshot.agentCallMode,
-                })
-
-                const current = latestDraftRef.current
-                const currentMessagesJson = current ? JSON.stringify(current.messages) : ''
-                const currentInputsJson = current ? JSON.stringify(current.inputs ?? []) : ''
-                const currentModelRefsJson = current ? toModelRefsJson(current.modelRefs) : ''
-                const currentModelSetIdsJson = current ? JSON.stringify(current.modelSetIds ?? []) : ''
-                const isStillCurrent =
-                    current?.id === snapshot.id &&
-                    current.name === snapshot.name &&
-                    (current.description ?? null) === (snapshot.description ?? null) &&
-                    String(current.category) === snapshot.category &&
-                    currentMessagesJson === snapshot.messagesJson &&
-                    currentInputsJson === snapshot.inputsJson &&
-                    currentModelRefsJson === snapshot.modelRefsJson &&
-                    currentModelSetIdsJson === snapshot.modelSetIdsJson &&
-                    (current.agentCallMode ?? 'generate_then_agent') === snapshot.agentCallMode &&
-                    (current.isNsfw === true) === snapshot.isNsfw
-
-                if (!isStillCurrent) {
-                    if (requestId === saveRequestIdRef.current) setSaveState('idle')
-                    return
-                }
-                if (requestId !== saveRequestIdRef.current) return
-
-                setPrompts((prev) => prev.map((item) => (item.id === prompt.id ? prompt : item)))
-                setDraft((prev) => (
-                    prev && prev.id === prompt.id
-                        ? {
-                            ...prev,
-                            name: prompt.name,
-                            category: prompt.category,
-                            description: prompt.description,
-                            messages: prompt.messages,
-                            inputs: prompt.inputs ?? [],
-                            modelRefs: normalizeModelRefs(prompt.modelRefs),
-                            modelSetIds: Array.isArray(prompt.modelSetIds) ? prompt.modelSetIds : [],
-                            agentCallMode: prompt.agentCallMode ?? 'generate_then_agent',
-                            history: prompt.history ?? [],
-                            isNsfw: prompt.isNsfw === true,
-                        }
-                        : prev
-                ))
-                lastSavedRef.current = {
-                    id: prompt.id,
-                    name: prompt.name,
-                    description: prompt.description,
-                    category: String(prompt.category),
-                    messagesJson: JSON.stringify(prompt.messages),
-                    inputsJson: JSON.stringify(prompt.inputs ?? []),
-                    modelRefsJson: toModelRefsJson(normalizeModelRefs(prompt.modelRefs)),
-                    modelSetIdsJson: JSON.stringify(prompt.modelSetIds ?? []),
-                    agentCallMode: prompt.agentCallMode ?? 'generate_then_agent',
-                    isNsfw: prompt.isNsfw === true,
-                }
-                setError(null)
-                onPromptChanged()
-                setSaveState('saved')
-                window.setTimeout(() => setSaveState('idle'), 900)
-            } catch (error) {
-                console.error(error)
-                if (requestId !== saveRequestIdRef.current) return
-                const savedName = lastSavedRef.current?.id === snapshot.id ? lastSavedRef.current.name : snapshot.name
-                const current = latestDraftRef.current
-                const currentMessagesJson = current ? JSON.stringify(current.messages) : ''
-                const currentInputsJson = current ? JSON.stringify(current.inputs ?? []) : ''
-                const currentModelRefsJson = current ? toModelRefsJson(current.modelRefs) : ''
-                const currentModelSetIdsJson = current ? JSON.stringify(current.modelSetIds ?? []) : ''
-                const isStillCurrent =
-                    current?.id === snapshot.id &&
-                    current.name === snapshot.name &&
-                    (current.description ?? null) === (snapshot.description ?? null) &&
-                    String(current.category) === snapshot.category &&
-                    currentMessagesJson === snapshot.messagesJson &&
-                    currentInputsJson === snapshot.inputsJson &&
-                    currentModelRefsJson === snapshot.modelRefsJson &&
-                    currentModelSetIdsJson === snapshot.modelSetIdsJson &&
-                    (current.agentCallMode ?? 'generate_then_agent') === snapshot.agentCallMode &&
-                    (current.isNsfw === true) === snapshot.isNsfw
-
-                if (!isStillCurrent) {
-                    setSaveState('idle')
-                    return
-                }
-                setSaveState('error')
-                const status = error && typeof error === 'object' && 'status' in error ? (error as { status?: unknown }).status : null
-                if (status === 409) {
-                    restorePromptName(snapshot.id, savedName)
-                    setError(t('errors.nameAlreadyExists'))
-                } else if (status === 400 && !snapshot.name.trim()) {
-                    restorePromptName(snapshot.id, savedName)
-                    setError(t('errors.nameCannotBeEmpty'))
-                }
-            }
-        }, nameChanged ? 0 : 650)
-
-        return () => {
-            if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
-        }
-    }, [draft, getPromptNameError, isEditingName, onPromptChanged, readOnly, restorePromptName, setError, setPrompts, t])
-
-    // Model bindings stay editable on read-only (preset-sourced) prompts, where the full-prompt
-    // autosave above is disabled. Persist binding-only changes through the dedicated endpoint, which
-    // is not gated by the preset-sourced lock.
-    useEffect(() => {
-        if (!readOnly || !draft) return
-        const lastSaved = lastSavedRef.current
-        if (!lastSaved || lastSaved.id !== draft.id) return
-
-        const modelRefs = draft.modelRefs ?? []
-        const modelSetIds = draft.modelSetIds ?? []
-        const modelRefsJson = toModelRefsJson(modelRefs)
-        const modelSetIdsJson = JSON.stringify(modelSetIds)
-        if (modelRefsJson === lastSaved.modelRefsJson && modelSetIdsJson === lastSaved.modelSetIdsJson) return
-
-        if (bindingSaveTimerRef.current) clearTimeout(bindingSaveTimerRef.current)
-        const promptId = draft.id
-        bindingSaveTimerRef.current = setTimeout(async () => {
-            const requestId = ++bindingSaveRequestIdRef.current
-            setSaveState('saving')
-            try {
-                const { prompt } = await promptApi.updateModelBindings(promptId, { modelRefs, modelSetIds })
-                if (requestId !== bindingSaveRequestIdRef.current) return
-
-                const savedModelRefs = normalizeModelRefs(prompt.modelRefs)
-                const savedModelSetIds = Array.isArray(prompt.modelSetIds) ? prompt.modelSetIds : []
-                setPrompts((prev) => prev.map((item) => (item.id === prompt.id ? prompt : item)))
-                // The server keeps only models that exist. Take its lists while the draft still holds
-                // what was sent; otherwise the draft stays unlike the saved lists and saves again.
-                const current = latestDraftRef.current
-                if (
-                    current?.id === promptId
-                    && toModelRefsJson(current.modelRefs) === modelRefsJson
-                    && JSON.stringify(current.modelSetIds ?? []) === modelSetIdsJson
-                ) {
-                    setDraft((prev) => (
-                        prev && prev.id === promptId ? { ...prev, modelRefs: savedModelRefs, modelSetIds: savedModelSetIds } : prev
-                    ))
-                }
-                if (lastSavedRef.current?.id === promptId) {
-                    lastSavedRef.current = {
-                        ...lastSavedRef.current,
-                        modelRefsJson: toModelRefsJson(savedModelRefs),
-                        modelSetIdsJson: JSON.stringify(savedModelSetIds),
-                    }
-                }
-                setError(null)
-                onPromptChanged()
-                setSaveState('saved')
-                window.setTimeout(() => setSaveState('idle'), 900)
-            } catch (error) {
-                console.error(error)
-                if (requestId !== bindingSaveRequestIdRef.current) return
-                setSaveState('error')
-            }
-        }, 650)
-
-        return () => {
-            if (bindingSaveTimerRef.current) clearTimeout(bindingSaveTimerRef.current)
-        }
-    }, [draft, readOnly, onPromptChanged, setError, setPrompts])
+        // A name is saved once the author is done with it.
+        if (nameChanged && isEditingName) draftSaver.cancel()
+        else draftSaver.schedule(nameChanged ? 0 : 650)
+    }, [draft, draftSaver, isEditingName])
 
     const handleUpdateDraftName = useCallback((value: string) => {
         setError(null)
@@ -617,7 +425,7 @@ export function usePromptDraftManager(params: {
 
     return {
         draft,
-        setDraft,
+        draftSaver,
         saveState,
         isComponent,
         systemMessage,

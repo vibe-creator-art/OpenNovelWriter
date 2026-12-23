@@ -41,8 +41,9 @@ const TAG_CLASS = 'font-mono text-[13px] text-muted-foreground'
 const FOLDED_CLASS = 'max-h-[135px] overflow-hidden [mask-image:linear-gradient(to_bottom,#000_40%,transparent)]'
 const MARK_CLASS = 'rounded-[2px] bg-ss-episodes/25 text-inherit'
 const MARK_CURRENT_CLASS = 'bg-ss-accent text-background'
+// On a phone a tap just beside the button counts too: a larger button would push the lines apart.
 const ICON_BUTTON_CLASS =
-    'flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5'
+    'flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 max-md:relative max-md:after:absolute max-md:after:-inset-2 [&_svg]:size-3.5'
 
 /** Copies text, and says so for a moment. */
 export function useCopyFeedback() {
@@ -164,7 +165,7 @@ function PromptSectionView({ message, section, folded, search, labels, onToggle 
                 <div className={cn('min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]', TAG_CLASS)}>
                     {lineContent(message.parsed.lines[section.open], open.ranges, open.currentStart)}
                 </div>
-                <div className="flex h-[27px] shrink-0 select-none items-center gap-1">
+                <div className="flex h-[27px] shrink-0 select-none items-center gap-1 max-md:gap-3">
                     <CopyIconButton
                         getText={() => sectionText(message.parsed, section)}
                         label={labels.copySection}

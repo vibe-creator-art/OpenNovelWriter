@@ -5,6 +5,7 @@ import { Ban, CheckSquare, ChevronDown } from 'lucide-react'
 
 import type { PromptDropdownOption } from '@/lib/prompt-inputs'
 import { cn } from '@/lib/utils'
+import { LIBRARY_MENU } from '@/components/editor/library/library-frame'
 import { Button } from '@/components/ui/button'
 import {
     DropdownMenu,
@@ -20,9 +21,9 @@ import type { TranslationFn } from '@/components/editor/prompt-inputs-editor/typ
 import { getOptionColorChipStyle, getOptionColorDotStyle } from '@/components/editor/prompt-inputs-editor/utils'
 
 const CHIP =
-    'inline-flex h-7 max-w-full items-center rounded-md border px-2 text-xs font-medium outline-none transition-[color,background-color,border-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed'
+    'inline-flex h-7 max-w-full items-center rounded-md border px-2 text-xs font-medium outline-none transition-[color,background-color,border-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed max-md:h-10 max-md:px-3'
 const CHIP_ACTION =
-    'inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground outline-none transition-colors enabled:hover:bg-foreground/[0.06] enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:h-3.5 [&_svg]:w-3.5'
+    'inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground outline-none transition-colors enabled:hover:bg-foreground/[0.06] enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-40 max-md:h-10 max-md:px-2.5 [&_svg]:h-3.5 [&_svg]:w-3.5'
 
 function OptionMenuLabel({ option, t }: { option: PromptDropdownOption; t: TranslationFn }) {
     const colorStyle = getOptionColorDotStyle(option.color)
@@ -113,7 +114,7 @@ export function OptionPicker({ t, options, selectedIds, allowMultiple, display, 
                     <ChevronDown className="opacity-50" />
                 </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-[320px]">
+            <DropdownMenuContent align="start" className={cn('min-w-[320px]', LIBRARY_MENU)}>
                 {allowMultiple && (
                     <DropdownMenuItem
                         onSelect={(event) => {

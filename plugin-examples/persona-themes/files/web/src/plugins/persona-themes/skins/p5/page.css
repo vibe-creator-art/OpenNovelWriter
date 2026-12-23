@@ -1,0 +1,140 @@
+/* ---------- The sheet ---------- */
+html[data-persona='p5'] [data-pt='editor'] {
+  background: #0a0a0a;
+}
+/* A sheet laid on black, not quite square. The sheet is cut; what is written on it stays level. */
+html[data-persona='p5'] [data-pt='center'] {
+  background: var(--pt-bg);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 9px calc(100% - 5px));
+}
+html[data-persona='p5'] [data-pt='editor']:not([data-pt-page='focus']) [data-pt='center'] {
+  padding-top: 18px;
+}
+html[data-persona='p5'] [data-pt='editor'][data-pt-page='focus'] [data-pt='center'] {
+  clip-path: none;
+}
+html[data-persona='p5'] [data-pt='editor'][data-pt-page='standalone'] [data-pt='center'] {
+  clip-path: none;
+}
+
+/* In a narrow window the side panels give way first: the sheet keeps a line one can write on. */
+@media (min-width: 48rem) {
+  html[data-persona='p5'] [data-pt='center'] {
+    min-width: min(26rem, 36vw);
+  }
+  html[data-persona='p5'] :is([data-pt='left'], [data-pt='right']) > aside {
+    flex-shrink: 1;
+  }
+  html[data-persona='p5'] [data-pt='left'] {
+    min-width: 11.5rem;
+  }
+  html[data-persona='p5'] [data-pt='right'] {
+    min-width: 17rem;
+    flex-shrink: 4;
+  }
+}
+
+/* What brings a closed panel back lies on the sheet, below the line where one reads which chapter it is. */
+html[data-persona='p5'] [data-pt='editor'] [data-size='icon-sm'].absolute.top-8 {
+  top: 3.75rem;
+}
+
+html[data-persona='p5'] [data-pt='context-bar'] {
+  font-family: var(--p5-label);
+  font-weight: 600;
+}
+html[data-persona='p5'] [data-pt='progress'] {
+  height: 3px;
+  background: var(--p5-edge);
+}
+html[data-persona='p5'] [data-pt='progress'] > div {
+  background: var(--p5-red);
+}
+
+/* ---------- Headings in the manuscript ---------- */
+html[data-persona='p5'] [data-pt='head-number'] {
+  position: relative;
+  z-index: 0;
+  display: inline-block;
+  padding: 0.25rem 0.75rem 0.1875rem 0.875rem;
+  color: #fff;
+  font-family: var(--p5-label);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+html[data-persona='p5'] [data-pt='head-number']::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: #0a0a0a;
+  clip-path: polygon(3% 8%, 100% 0, 96% 92%, 0 100%);
+}
+html[data-persona='p5'][data-persona-paper='dark'] [data-pt='head-number'] {
+  color: #0a0a0a;
+}
+html[data-persona='p5'][data-persona-paper='dark'] [data-pt='head-number']::before {
+  background: #fff;
+}
+html[data-persona='p5'] [data-pt='head-number'] + :is(input, textarea) {
+  margin-top: 0.5rem;
+  font-family: 'Noto Serif SC Variable', ui-serif, Georgia, 'Songti SC', serif;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+}
+html[data-persona='p5'] [data-pt='act-head'] {
+  border-bottom: 3px solid var(--p5-edge);
+}
+/* The number again, the way a newspaper sets an issue: big, at the far end of the line. It has a column of its
+   own, so a long title wraps before it. */
+html[data-persona='p5'] [data-pt='chapter-head'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 1rem;
+  justify-items: start;
+  container-type: inline-size;
+}
+html[data-persona='p5'] [data-pt='chapter-head']::after {
+  content: attr(data-pt-number);
+  grid-area: 1 / 2 / span 2;
+  align-self: end;
+  margin: 0 0.5rem -0.75rem 0;
+  color: var(--pt-ink);
+  font-family: 'Anton', sans-serif;
+  font-size: min(5rem, 22cqw);
+  line-height: 1;
+  letter-spacing: -0.01em;
+  pointer-events: none;
+}
+html[data-persona='p5'] [data-pt='head-rule'] {
+  width: 3.5rem;
+  height: 6px;
+  background: linear-gradient(100deg, var(--p5-red) 0 1.125rem, var(--p5-edge) 1.125rem);
+  clip-path: polygon(0 30%, 100% 0, 97% 74%, 1.5% 100%);
+}
+
+/* ---------- The Agent's edits, waiting for an answer ---------- */
+html[data-persona='p5'] [data-chapter-review-bar] {
+  font-family: var(--p5-label);
+  font-weight: 600;
+}
+/* The bar for the whole novel is a slip pinned over the foot of the sheet. */
+html[data-persona='p5'] [data-pt='center'] .absolute.bottom-4.rounded-2xl {
+  --foreground: var(--pt-bg);
+  border: 0;
+  border-radius: 0;
+  background: var(--p5-edge);
+  box-shadow: 7px 7px 0 var(--p5-red);
+  color: var(--pt-bg);
+  backdrop-filter: none;
+  font-family: var(--p5-label);
+}
+html[data-persona='p5'] [data-pt='center'] .absolute.bottom-4.rounded-2xl :is(button, p) {
+  color: inherit;
+}
+html[data-persona='p5'] [data-pt='center'] .absolute.bottom-4.rounded-2xl button:is(:hover, :focus-visible) {
+  background: var(--p5-red);
+  color: #fff;
+  outline: none;
+}

@@ -1,0 +1,109 @@
+/* The colours, the faces and the tempo. Light paper is a set in daylight; dark paper is the same room with the lamp off. */
+
+.pt-scope-p4,
+html[data-persona='p4'] {
+  --p4-yellow: #ffd91a;
+  --p4-lemon: #ffec70;
+  --p4-cream: #fff8dc;
+  --p4-plum: #22101a;
+  --p4-plum-2: #3b1d2d;
+  --p4-orange: #ff8a1f;
+  --p4-sky: #6fd3ff;
+  --p4-green: #2fd07a;
+  --p4-pink: #ff3b5c;
+
+  --p4-word: 'Libre Caslon Condensed Variable', 'Noto Serif SC Variable', Georgia, serif;
+  --p4-name: 'ZCOOL QingKe HuangYou', 'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  /* Latin digits from one face, what stands beside them in Chinese from the other. */
+  --p4-digit: 'Alfa Slab One', 'ZCOOL QingKe HuangYou', 'Noto Sans SC Variable', serif;
+  --p4-ui: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+
+  /* Leaves with a bounce, lands exactly. */
+  --p4-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --p4-snap: cubic-bezier(0.2, 0.9, 0.25, 1);
+
+  /* The station's five stripes. */
+  --p4-stripes: linear-gradient(
+    to bottom,
+    var(--p4-pink) 0 20%,
+    var(--p4-orange) 0 40%,
+    #ffe95c 0 60%,
+    var(--p4-green) 0 80%,
+    var(--p4-sky) 0
+  );
+  /* A screen with nothing on it. */
+  --p4-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .96 0 0 0 0 .86 2.4 0 0 0 -1.05'/%3E%3C/filter%3E%3Crect width='160' height='160' fill='%23402838'/%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  --pt-swatch: #ffd91a;
+  --pt-stage: #22101a;
+}
+
+html[data-persona='p4'][data-persona-paper='light'] {
+  --pt-bg: #fffbee;
+  --pt-surface: #fffef8;
+  --pt-fill: #fbf0cd;
+  --pt-hover: #ffe98f;
+  --pt-ink: #2a1a16;
+  --pt-ink-2: #6b5044;
+  --pt-ink-3: #7d6356;
+  --pt-line: rgb(74 40 24 / 17%);
+  --pt-line-2: rgb(74 40 24 / 36%);
+  --pt-key: #22101a;
+  --pt-key-ink: #ffe45c;
+  --pt-accent: #ff8a1f;
+  --pt-accent-ink: #22101a;
+  --pt-accent-text: #a94700;
+  --pt-second: #0b6a8c;
+  --pt-danger: #c81e3c;
+  --pt-pop: #2b141f;
+  --pt-pop-ink: #fff8dc;
+
+  --p4-body: #ffd91a;
+  --p4-body-line: #e6b800;
+  --p4-body-shine: #fff3a6;
+  --p4-body-ink: #22101a;
+  --p4-body-dim: #efcb3a;
+  --p4-bezel: #22101a;
+}
+
+html[data-persona='p4'][data-persona-paper='light'] .pt-panel {
+  --pt-bg: #fff4cc;
+  --pt-surface: #fffbee;
+  --pt-fill: #fbe8ac;
+  --pt-hover: #ffe685;
+}
+
+/* Lights out: the room is dark, the set only shows its edges and its dial. */
+html[data-persona='p4'][data-persona-paper='dark'] {
+  --pt-bg: #1c1216;
+  --pt-surface: #291a20;
+  --pt-fill: #33222a;
+  --pt-hover: #48303b;
+  --pt-ink: #f6ead6;
+  --pt-ink-2: #c4ad99;
+  --pt-ink-3: #a68f7c;
+  --pt-line: rgb(255 225 77 / 17%);
+  --pt-line-2: rgb(255 225 77 / 34%);
+  --pt-key: #ffd91a;
+  --pt-key-ink: #22101a;
+  --pt-accent: #ffb01f;
+  --pt-accent-ink: #22101a;
+  --pt-accent-text: #ffc94a;
+  --pt-second: #6fd3ff;
+  --pt-danger: #ff7a8c;
+  --pt-pop: #2b1620;
+  --pt-pop-ink: #fff3d6;
+
+  --p4-body: #3a1c2a;
+  --p4-body-line: #230f19;
+  --p4-body-shine: #5a3145;
+  --p4-body-ink: #ffe45c;
+  --p4-body-dim: #2a131e;
+  --p4-bezel: #0d0609;
+}
+
+html[data-persona='p4'][data-persona-paper='dark'] .pt-panel {
+  --pt-bg: #24151c;
+  --pt-surface: #301e26;
+  --pt-fill: #3a2630;
+  --pt-hover: #4f3340;
+}

@@ -33,7 +33,7 @@ export function usePromptClipboard(params: {
     setError: React.Dispatch<React.SetStateAction<string | null>>
     setActiveCategory: React.Dispatch<React.SetStateAction<PromptCategory>>
     setExpandedCategories: React.Dispatch<React.SetStateAction<Record<PromptCategory, boolean>>>
-    setSelectedPromptId: React.Dispatch<React.SetStateAction<string | null>>
+    openPrompt: (promptId: string) => void
     componentContentByNameKey: Map<string, string>
     componentPromptByNameKey: Map<string, BundlePromptSource>
     onPromptChanged: () => void
@@ -46,7 +46,7 @@ export function usePromptClipboard(params: {
         setError,
         setActiveCategory,
         setExpandedCategories,
-        setSelectedPromptId,
+        openPrompt,
         componentContentByNameKey,
         componentPromptByNameKey,
         onPromptChanged,
@@ -304,7 +304,7 @@ export function usePromptClipboard(params: {
                     setExpandedCategories((prev) => ({ ...prev, [category]: true }))
                     setActiveCategory(category)
                 }
-                setSelectedPromptId(entryImported.id)
+                openPrompt(entryImported.id)
             }
 
             setClipboardImportOverwriteConfirmOpen(false)
@@ -348,7 +348,7 @@ export function usePromptClipboard(params: {
         } finally {
             setClipboardImportBusy(false)
         }
-    }, [clipboardImportBundle, clipboardImportMode, onPromptChanged, setActiveCategory, setExpandedCategories, setPrompts, setSelectedPromptId, t])
+    }, [clipboardImportBundle, clipboardImportMode, onPromptChanged, openPrompt, setActiveCategory, setExpandedCategories, setPrompts, t])
 
     const handleRunClipboardImport = useCallback(async () => {
         if (clipboardImportConflictNames.length > 0) {

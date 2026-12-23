@@ -25,6 +25,9 @@ type EditorMobileHeaderProps = {
     writeTools?: ReactNode
 }
 
+/** Brings the open tab into sight: the strip is wider than a phone, and the open tab is what says where one is. */
+const showTab = (tab: HTMLButtonElement | null) => tab?.scrollIntoView({ block: 'nearest', inline: 'center' })
+
 export function EditorMobileHeader({
     onBack,
     onSettings,
@@ -74,6 +77,7 @@ export function EditorMobileHeader({
                     {navTabs.map((tab) => (
                         <Button
                             key={tab.id}
+                            ref={activeTab === tab.id ? showTab : undefined}
                             type="button"
                             variant="ghost"
                             size="sm"

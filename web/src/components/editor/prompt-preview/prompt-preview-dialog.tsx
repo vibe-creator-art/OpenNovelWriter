@@ -13,7 +13,7 @@ import {
 import { useTranslations } from 'next-intl'
 import { Check, ChevronDown, ChevronsDownUp, ChevronsUpDown, ChevronUp, Copy, Search, X } from 'lucide-react'
 
-import { LibraryNotice } from '@/components/editor/library/library-frame'
+import { LIBRARY_MENU, LibraryNotice } from '@/components/editor/library/library-frame'
 import type { InputsEditorModel } from '@/components/editor/prompt-inputs-editor/model'
 import { formatPromptMessages, PROMPT_COPY_FORMATS, type PromptCopyFormat } from '@/components/editor/prompt-preview/prompt-copy-formats'
 import { buildPromptPreview, isEmptyPromptMessage, sectionAtLine } from '@/components/editor/prompt-preview/prompt-preview-document'
@@ -331,16 +331,16 @@ function PromptPreviewView({ title, model, initialTarget }: {
 
     return (
         <div className="@container flex min-h-0 flex-1 flex-col" onKeyDown={handleKeyDown}>
-            {/* One row; in a narrow dialog the title and close keep the first row and the tools take a second. */}
-            <header className="flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-2 border-b py-2.5 pl-5 pr-3 @[30rem]:flex-nowrap @[46rem]:pl-6">
+            {/* One row; in a narrow dialog the title and close keep the first row and the tools take a second, or two while searching. */}
+            <header className="flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-2 border-b py-2.5 pl-5 pr-3 @[30rem]:flex-nowrap @[46rem]:pl-6 max-md:gap-y-1 max-md:py-1.5 max-md:[&_[data-size]]:h-10 max-md:[&_[data-size^=icon]]:w-10">
                 <div className="mr-2 flex min-w-0 flex-1 items-baseline gap-2.5">
                     <DialogTitle className="truncate text-base leading-7 font-semibold">{title}</DialogTitle>
                     <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{labels.count(total)}</span>
                 </div>
                 <DialogDescription className="sr-only">{t('advanced.preview.dialog.description')}</DialogDescription>
 
-                <div className="order-last flex min-w-0 basis-full items-center gap-1.5 @[30rem]:order-none @[30rem]:basis-auto">
-                    <div className="relative min-w-24 flex-1 @[30rem]:w-40 @[30rem]:flex-none @[46rem]:w-56">
+                <div className="order-last flex min-w-0 basis-full items-center gap-1.5 @max-[30rem]:flex-wrap @max-[30rem]:justify-end @[30rem]:order-none @[30rem]:basis-auto">
+                    <div className={cn('relative min-w-24 flex-1 @[30rem]:w-40 @[30rem]:flex-none @[46rem]:w-56', searching && '@max-[30rem]:basis-full')}>
                         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                         <Input
                             ref={searchRef}
@@ -348,7 +348,7 @@ function PromptPreviewView({ title, model, initialTarget }: {
                             value={query}
                             placeholder={t('advanced.preview.dialog.searchPlaceholder')}
                             aria-label={t('advanced.preview.dialog.searchPlaceholder')}
-                            className={cn('h-8 pl-8', query && 'pr-8')}
+                            className={cn('h-8 pl-8 max-md:h-10', query && 'pr-8 max-md:pr-10')}
                             onChange={(event) => changeQuery(event.target.value)}
                             onKeyDown={handleSearchKeyDown}
                         />
@@ -357,7 +357,7 @@ function PromptPreviewView({ title, model, initialTarget }: {
                                 type="button"
                                 title={t('advanced.preview.dialog.clearSearch')}
                                 aria-label={t('advanced.preview.dialog.clearSearch')}
-                                className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                                className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 max-md:right-0 max-md:size-10"
                                 onClick={() => {
                                     changeQuery('')
                                     searchRef.current?.focus()
@@ -425,7 +425,7 @@ function PromptPreviewView({ title, model, initialTarget }: {
                                 <ChevronDown />
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
+                        <DropdownMenuContent align="end" className={LIBRARY_MENU}>
                             <DropdownMenuLabel>{copyLabel}</DropdownMenuLabel>
                             <DropdownMenuSeparator />
                             {PROMPT_COPY_FORMATS.map(({ format, label }) => (

@@ -12,7 +12,7 @@ import { SettingGroup } from '@/components/settings/settings-shell'
 import { Button } from '@/components/ui/button'
 
 const ROW =
-    'relative flex w-full items-center gap-2 px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50'
+    'relative flex w-full items-center gap-2 px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 max-md:min-h-11'
 const ROW_HOVER = 'hover:bg-foreground/[0.04]'
 
 export function InputsListPanel({ model }: { model: InputsEditorModel }) {
@@ -175,7 +175,7 @@ export function InputsListPanel({ model }: { model: InputsEditorModel }) {
                                         </span>
                                     </span>
                                     {tags(input)}
-                                    <span className="flex shrink-0" onClick={(event) => event.stopPropagation()}>
+                                    <span className="flex shrink-0 max-md:[&>button]:size-10" onClick={(event) => event.stopPropagation()}>
                                         <PanelRowAction
                                             label={t('advanced.inputs.jumpToSourceButton')}
                                             onClick={() =>

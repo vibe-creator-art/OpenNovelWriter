@@ -819,6 +819,7 @@
             "graphMode": "Relations",
             "timelineMode": "Timeline",
             "searchPlaceholder": "Search people, aliases or facts…",
+            "searchPlaceholderShort": "Names or facts…",
             "searchMatches": "{count} found",
             "clearSearch": "Clear search",
             "allKinds": "All kinds",
@@ -827,6 +828,7 @@
             "focusPickHint": "Selected only: pick a person or thing",
             "showAvatars": "Avatars",
             "showAvatarsHint": "When on, a person or thing with the same name as a term is drawn with that term's picture",
+            "tools": "Search and filter",
             "refresh": "Refresh",
             "presentEntities": "On stage at this point",
             "holdingStates": "States that hold here",
@@ -851,6 +853,7 @@
             "nodeDebut": "enters",
             "nodeAbsent": "not present here",
             "selectHint": "Click a person, a thing or a line in the graph to see it at this point.",
+            "toggleDetails": "Show or hide the details",
             "close": "Close",
             "backTo": "Back to “{name}”",
             "selectEntity": "Show “{name}”",
@@ -2253,6 +2256,7 @@
             "searchPlaceholder": "Search library...",
             "empty": "No prompts",
             "noMatches": "No matching prompts",
+            "backToList": "Back to prompts",
             "untitled": "Untitled",
             "metrics": {
                 "inputs": "Inputs: {count}",
@@ -2751,7 +2755,8 @@
             "loading": "Loading skills...",
             "searchPlaceholder": "Search skills...",
             "empty": "No skills",
-            "noMatches": "No matching skills"
+            "noMatches": "No matching skills",
+            "backToList": "Back to skills"
         },
         "presets": {
             "title": "Official Presets",
@@ -2872,7 +2877,8 @@
             "loading": "Loading agents...",
             "searchPlaceholder": "Search agents...",
             "empty": "No agents",
-            "noMatches": "No matching agents"
+            "noMatches": "No matching agents",
+            "backToList": "Back to agents"
         },
         "presets": {
             "title": "Official Presets",

@@ -7,7 +7,7 @@ BUILD_MARKER="$WEB_DIR/.next/.open-novel-writer-build-commit"
 DEPENDENCY_MARKER="$WEB_DIR/node_modules/.open-novel-writer-dependency-state"
 DATABASE_MARKER="$WEB_DIR/node_modules/.open-novel-writer-database-state"
 PORT_VALUE="${PORT:-3000}"
-# `launcher.sh plugins` opens the plugin page before starting, `launcher.sh plugins <list>` starts a saved list.
+# This file starts without plugins. launcher-plugins.sh starts with them, and calls this file with --with-plugins [list].
 USE_PLUGINS=0
 PLUGIN_LIST=''
 
@@ -57,14 +57,27 @@ confirm_update() {
     esac
 }
 
+# Sets LOCAL_CHANGES unless the source is exactly CURRENT_COMMIT; HEAD can have moved on since that was read.
+# WORKTREE_DIRTY is not enough here: it is about the update, where new files are not in the way, while a build takes
+# them in. They are looked for only in web/, as a build reads nothing else, and not among the images users upload
+# there: those are not source, and .gitignore covers only the PNG files. A start with plugins goes by the same rule,
+# NEW_FILES in web/scripts/plugins/git.mjs.
+check_local_changes() {
+    if [[ "$(git -C "$ROOT_DIR" rev-parse HEAD)" != "$CURRENT_COMMIT" ]] ||
+        [[ -n "$(git -C "$ROOT_DIR" status --porcelain --untracked-files=no)" ]] ||
+        [[ -n "$(git -C "$ROOT_DIR" ls-files --others --exclude-standard -- web ':(exclude)web/public/uploads')" ]]; then
+        LOCAL_CHANGES=1
+    fi
+}
+
 case "${1:-}" in
     '') ;;
-    plugins)
+    --with-plugins)
         USE_PLUGINS=1
         PLUGIN_LIST="${2:-}"
         (( $# <= 2 )) || fail 'Put quotes around a plugin list name that contains spaces.'
         ;;
-    *) fail "Unknown option: $1. Use no option for the native start, or \"plugins\" to start with plugins." ;;
+    *) fail 'launcher.sh has no options. To start with plugins, run launcher-plugins.sh.' ;;
 esac
 
 require_node
@@ -182,6 +195,14 @@ if (( NEEDS_INSTALL )); then
     run_in_web "${INSTALL_COMMAND[@]}" || fail 'Dependency installation failed.'
 fi
 
+# better-sqlite3 is built for one major version of Node.js. When that has changed, the install above has no reason to
+# run, and Bun leaves the package as it is even then. A require does not load the module yet, opening a database does.
+if ! run_in_web node -e "new (require('better-sqlite3'))(':memory:')" >/dev/null 2>&1; then
+    info "The database module does not work with Node.js $(node --version). Installing it again..."
+    run_in_web npm rebuild better-sqlite3 ||
+        fail 'The database module could not be installed. Stop OpenNovelWriter if it is running, check the network, then run this launcher again.'
+fi
+
 if (( NEEDS_DATABASE )); then
     # Migrations that move or remove user data (Codex -> agent, connection merge, notes to Markdown, the removal
     # of AI chat, the removal of scenes, the new prompt template syntax, categories for Story State facts) back up
@@ -215,14 +236,25 @@ fi
 # like the backup step above: remove after March 2027.
 run_in_web node scripts/data-migration.cjs finish || fail 'The data migration failed. A backup made before migrating is in backup/.'
 
+# The copy with the plugins was .plugin-build itself until December 2026, now it is .plugin-build/source. One-time:
+# remove after March 2027, with the script.
+if [[ -d "$ROOT_DIR/.plugin-build/web" ]]; then
+    run_in_web node scripts/plugins/remove-old-copy.mjs
+fi
+
 # With plugins, a copy of the source is built and started instead of web/.
 if (( USE_PLUGINS )); then
     cd "$WEB_DIR" || exit 1
     exec node scripts/plugins/launch.mjs "$PACKAGE_MANAGER" "$PLUGIN_LIST"
 fi
 
+LOCAL_CHANGES=0
+if (( GIT_REPOSITORY )); then
+    check_local_changes
+fi
+
 NEEDS_BUILD=0
-if (( NEEDS_INSTALL || NEEDS_DATABASE || WORKTREE_DIRTY )) || [[ ! -f "$WEB_DIR/.next/BUILD_ID" ]]; then
+if (( NEEDS_INSTALL || NEEDS_DATABASE || LOCAL_CHANGES )) || [[ ! -f "$WEB_DIR/.next/BUILD_ID" ]]; then
     NEEDS_BUILD=1
 elif (( GIT_REPOSITORY )); then
     BUILT_COMMIT=''
@@ -239,8 +271,15 @@ if (( NEEDS_BUILD )); then
     run_in_web "${BUILD_COMMAND[@]}" || fail 'Build failed.'
 
     if (( GIT_REPOSITORY )); then
+        # Once more, for changes that arrived while the build was reading the files.
+        check_local_changes
+        BUILT_COMMIT="$CURRENT_COMMIT"
+        # The commit alone would match again once the changes are undone, and the build with them would go on running.
+        if (( LOCAL_CHANGES )); then
+            BUILT_COMMIT+=' with local changes'
+        fi
         mkdir -p "$WEB_DIR/.next"
-        printf '%s\n' "$CURRENT_COMMIT" > "$BUILD_MARKER"
+        printf '%s\n' "$BUILT_COMMIT" > "$BUILD_MARKER"
     fi
 fi
 

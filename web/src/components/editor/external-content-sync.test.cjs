@@ -3,13 +3,15 @@
 const assert = require('node:assert/strict')
 const path = require('node:path')
 const test = require('node:test')
+const { getSchema } = require('@tiptap/core')
+const { default: StarterKit } = require('@tiptap/starter-kit')
 const { createJiti } = require('jiti')
 const { history, undo, redo } = require('prosemirror-history')
 const { schema } = require('prosemirror-schema-basic')
 const { EditorState, TextSelection } = require('prosemirror-state')
 
 const jiti = createJiti(__filename, { alias: { '@': path.resolve(__dirname, '../..') } })
-const { createExternalContentSync } = jiti('./external-content-sync.ts')
+const { createExternalContentSync, createExternalNoteSync } = jiti('./external-content-sync.ts')
 
 const doc = (...paragraphs) => schema.node('doc', null, paragraphs.map((text) => schema.node('paragraph', null, text ? [schema.text(text)] : [])))
 const texts = (state) => state.doc.content.content.map((node) => node.textContent)
@@ -76,4 +78,46 @@ test('matching content needs no change, and repeated text is handled', () => {
     assert.deepEqual(texts(editor.state), ['啊', '啊', '二'])
     editor.sync('')
     assert.deepEqual(texts(editor.state), [''])
+})
+
+// Notes, which are kept as Markdown: empty blocks are never in what comes from outside.
+
+const note = getSchema([StarterKit])
+const paragraph = (text) => note.node('paragraph', null, text ? [note.text(text)] : [])
+const list = (...items) => note.node('bulletList', null, items.map((text) => note.node('listItem', null, [paragraph(text)])))
+const noteDoc = (...blocks) => note.node('doc', null, blocks.map((block) => (typeof block === 'string' ? paragraph(block) : block)))
+
+/** The note after a value from outside, with `|` where the cursor is. It is at `cursor` before, counted from the end. */
+function syncNote(before, cursor, after) {
+    let state = EditorState.create({ doc: noteDoc(...before) })
+    state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, state.doc.content.size - cursor)))
+    state = state.apply(createExternalNoteSync(state, noteDoc(...after)))
+    const { from } = state.selection
+    state = state.apply(state.tr.insertText('|', from))
+    state.doc.check()
+    return state.doc.toString().replace(/^doc\((.*)\)$/, '$1').replaceAll('paragraph', 'p').replaceAll('"', '')
+}
+
+test('the empty paragraph the author is in stays where it is in a note', () => {
+    // At the end, with something changed before it, added in its place, or both.
+    assert.equal(syncNote(['一', ''], 1, ['一，改了']), 'p(一，改了), p(|)')
+    assert.equal(syncNote(['一', ''], 1, ['一', '二']), 'p(一), p(|), p(二)')
+    assert.equal(syncNote(['一', ''], 1, ['零', '一', '二']), 'p(零), p(一), p(|), p(二)')
+    // Between two paragraphs, of which the first, the second, or neither changes.
+    assert.equal(syncNote(['一', '', '三'], 4, ['一，改了', '三']), 'p(一，改了), p(|), p(三)')
+    assert.equal(syncNote(['一', '', '三'], 4, ['一', '三，改了']), 'p(一), p(|), p(三，改了)')
+    assert.equal(syncNote(['一', '', '三'], 4, ['一', '三', '四']), 'p(一), p(|), p(三), p(四)')
+})
+
+test('an empty list item the author is in stays in its list, and goes with it', () => {
+    assert.equal(syncNote([list('一', '')], 3, [list('一，改了')]), 'bulletList(listItem(p(一，改了)), listItem(p(|)))')
+    assert.equal(syncNote([list('一', '')], 3, [list('一', '二')]), 'bulletList(listItem(p(一)), listItem(p(|)), listItem(p(二)))')
+    assert.equal(syncNote(['一', list('')], 3, ['一，改了']), 'p(一，改了), bulletList(listItem(p(|)))')
+    assert.equal(syncNote([list('一', '')], 3, ['没有列表了']), 'p(没有列表了|)')
+})
+
+test('other empty blocks of a note go, and a cursor in text stays in its text', () => {
+    assert.equal(syncNote(['一', '', '三'], 1, ['一', '三', '四']), 'p(一), p(三|), p(四)')
+    assert.equal(syncNote(['一', '二', '三'], 4, ['一，改了', '二', '三，改了', '四']), 'p(一，改了), p(二|), p(三，改了), p(四)')
+    assert.equal(syncNote([''], 1, ['一']), 'p(一|)')
 })

@@ -2,7 +2,7 @@
 
 import { useLocale } from 'next-intl'
 
-import { LibraryEmptyBox, LibraryNotice } from '@/components/editor/library/library-frame'
+import { LIBRARY_MENU, LibraryEmptyBox, LibraryNotice } from '@/components/editor/library/library-frame'
 import { ComponentInputsNote, formatPromptEntryNames } from '@/components/editor/prompts/prompt-template-issue-list'
 import type { InputsEditorModel } from '@/components/editor/prompt-inputs-editor/model'
 import { Button } from '@/components/ui/button'
@@ -47,7 +47,7 @@ export function PreviewPanel({ model, className }: { model: InputsEditorModel; c
                             <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label={t('advanced.preview.contextChapter')}>
                                 <SelectValue placeholder={t('advanced.preview.contextChapterPlaceholder')} />
                             </SelectTrigger>
-                            <SelectContent>
+                            <SelectContent className={LIBRARY_MENU}>
                                 {previewChapterOptions.map((opt) => (
                                     <SelectItem key={opt.id} value={opt.id}>
                                         {opt.label}

@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 
-import { prisma } from '@/lib/db'
 import { scheduleImageGcSweep } from '@/lib/server/image-gc'
-import { syncNovelWorkspaceTerms } from '@/lib/server/novel-workspace'
+import { writeNovelTerms } from '@/lib/server/novel-terms'
 import { appendAgentArtifactToTermGallery, TermGalleryError } from '@/lib/server/term-gallery'
 import {
     artifactPathDescription,
@@ -48,11 +47,12 @@ const TERM_ID = { type: 'string', description: 'The term id from the `<!-- term_
 export function createTermTools(context: OnwToolContext): OnwToolSpec[] {
     const { novelId } = context
 
-    async function saveTerms(previousState: TermState, nextState: TermState) {
-        const stateJson = JSON.stringify(nextState)
-        await prisma.novelTermState.upsert({ where: { novelId }, update: { stateJson }, create: { novelId, stateJson } })
-        await syncNovelWorkspaceTerms(context.ownerId, novelId, { previousState, nextState })
-    }
+    /** Changes the terms as they are at that moment. `change` works on them in place and returns the term it is about. */
+    const changeTerms = (change: (state: TermState) => TermEntry) =>
+        writeNovelTerms(context.ownerId, novelId, (stored) => {
+            const state = (stored?.state ?? { entries: [] }) as TermState
+            return { state, entry: change(state) }
+        })
 
     return [
         {
@@ -78,29 +78,30 @@ export function createTermTools(context: OnwToolContext): OnwToolSpec[] {
             async run(args) {
                 const title = requireNonEmptyString(args.title, 'title')
                 await requireSessionNovel(context)
-                const previousState = await loadTermState(novelId)
-                const state = structuredClone(previousState)
-                assertNoDuplicateTitle(state, title, null)
+                const description = await resolveDescription(context, args)
+                const { state, entry } = await changeTerms((state) => {
+                    assertNoDuplicateTitle(state, title, null)
 
-                const entry: TermEntry = {
-                    id: randomUUID(),
-                    categoryId: has(args, 'categoryId') ? requireCategoryId(state, args.categoryId) : 'characters',
-                    title,
-                }
-                setOrDelete(entry, 'subtitle', has(args, 'subtitle') ? requireString(args.subtitle, 'subtitle').trim() : undefined)
-                setOrDelete(entry, 'aliases', has(args, 'aliases') ? joinAliases(args.aliases) : undefined)
-                setOrDelete(entry, 'description', await resolveDescription(context, args))
-                const experiences = has(args, 'experiences') ? normalizeStringList(args.experiences, 'experiences') : []
-                setOrDelete(entry, 'experiences', experiences.length ? experiences.join('\n') : undefined)
-                if (has(args, 'tags')) {
-                    const tags = normalizeStringList(args.tags, 'tags')
-                    if (tags.length) entry.tags = tags
-                }
-                const color = has(args, 'color') ? requireNonEmptyString(args.color, 'color') : undefined
-                if (color && color !== 'black') entry.color = color
+                    const entry: TermEntry = {
+                        id: randomUUID(),
+                        categoryId: has(args, 'categoryId') ? requireCategoryId(state, args.categoryId) : 'characters',
+                        title,
+                    }
+                    setOrDelete(entry, 'subtitle', has(args, 'subtitle') ? requireString(args.subtitle, 'subtitle').trim() : undefined)
+                    setOrDelete(entry, 'aliases', has(args, 'aliases') ? joinAliases(args.aliases) : undefined)
+                    setOrDelete(entry, 'description', description)
+                    const experiences = has(args, 'experiences') ? normalizeStringList(args.experiences, 'experiences') : []
+                    setOrDelete(entry, 'experiences', experiences.length ? experiences.join('\n') : undefined)
+                    if (has(args, 'tags')) {
+                        const tags = normalizeStringList(args.tags, 'tags')
+                        if (tags.length) entry.tags = tags
+                    }
+                    const color = has(args, 'color') ? requireNonEmptyString(args.color, 'color') : undefined
+                    if (color && color !== 'black') entry.color = color
 
-                state.entries = [entry, ...termHelpers.getTermStateEntries(state)]
-                await saveTerms(previousState, state)
+                    state.entries = [entry, ...termHelpers.getTermStateEntries(state)]
+                    return entry
+                })
                 return { ok: true, term: termSummary(state, entry) }
             },
         },
@@ -158,81 +159,82 @@ export function createTermTools(context: OnwToolContext): OnwToolSpec[] {
             async run(args) {
                 const termId = requireNonEmptyString(args.termId, 'termId')
                 await requireSessionNovel(context)
-                const previousState = await loadTermState(novelId)
-                const state = structuredClone(previousState)
-                const entry = termHelpers.getTermStateEntries(state).find((item) => item.id === termId)
-                if (!entry) throw new Error(`Term ${termId} was not found in this novel. Read the term_id from its novel/terms/*.md projection.`)
-                if (entry.archived === true) throw new Error(`Term ${termId} is archived; restore it in the app before editing.`)
-                // The file the model copied old_text from: its name before any title change in this call.
-                const termFile = termSummary(state, entry).termFile
+                const newDescription = has(args, 'descriptionEdits') ? undefined : await resolveDescription(context, args)
+                const { state, entry } = await changeTerms((state) => {
+                    const entry = termHelpers.getTermStateEntries(state).find((item) => item.id === termId)
+                    if (!entry) throw new Error(`Term ${termId} was not found in this novel. Read the term_id from its novel/terms/*.md projection.`)
+                    if (entry.archived === true) throw new Error(`Term ${termId} is archived; restore it in the app before editing.`)
+                    // The file the model copied old_text from: its name before any title change in this call.
+                    const termFile = termSummary(state, entry).termFile
 
-                const hasExperiences = has(args, 'experiences')
-                const hasAppend = has(args, 'appendExperiences')
-                if (hasExperiences && hasAppend) throw new Error('Provide either experiences (replace) or appendExperiences (append), not both.')
-                const relationOps = has(args, 'relationOps') ? normalizeRelationOps(args.relationOps) : []
+                    const hasExperiences = has(args, 'experiences')
+                    const hasAppend = has(args, 'appendExperiences')
+                    if (hasExperiences && hasAppend) throw new Error('Provide either experiences (replace) or appendExperiences (append), not both.')
+                    const relationOps = has(args, 'relationOps') ? normalizeRelationOps(args.relationOps) : []
 
-                let changed = false
-                if (has(args, 'title')) {
-                    const title = requireNonEmptyString(args.title, 'title')
-                    assertNoDuplicateTitle(state, title, entry.id)
-                    entry.title = title
-                    changed = true
-                }
-                if (has(args, 'categoryId')) {
-                    entry.categoryId = requireCategoryId(state, args.categoryId)
-                    changed = true
-                }
-                if (has(args, 'subtitle')) {
-                    setOrDelete(entry, 'subtitle', requireString(args.subtitle, 'subtitle').trim())
-                    changed = true
-                }
-                if (has(args, 'aliases')) {
-                    setOrDelete(entry, 'aliases', joinAliases(args.aliases))
-                    changed = true
-                }
-                const description = has(args, 'descriptionEdits')
-                    ? applyDescriptionEdits(args, entry.description, termFile)
-                    : await resolveDescription(context, args)
-                if (description !== undefined) {
-                    setOrDelete(entry, 'description', description)
-                    changed = true
-                }
-                if (hasExperiences) {
-                    const lines = normalizeStringList(args.experiences, 'experiences')
-                    setOrDelete(entry, 'experiences', lines.length ? lines.join('\n') : undefined)
-                    changed = true
-                }
-                if (hasAppend) {
-                    const appended = normalizeStringList(args.appendExperiences, 'appendExperiences')
-                    if (appended.length) {
-                        const current = typeof entry.experiences === 'string' ? entry.experiences.trim() : ''
-                        entry.experiences = current ? `${current}\n${appended.join('\n')}` : appended.join('\n')
+                    let changed = false
+                    if (has(args, 'title')) {
+                        const title = requireNonEmptyString(args.title, 'title')
+                        assertNoDuplicateTitle(state, title, entry.id)
+                        entry.title = title
                         changed = true
                     }
-                }
-                if (has(args, 'tags')) {
-                    const tags = normalizeStringList(args.tags, 'tags')
-                    if (tags.length) entry.tags = tags
-                    else delete entry.tags
-                    changed = true
-                }
-                if (has(args, 'color')) {
-                    const color = requireNonEmptyString(args.color, 'color')
-                    if (color === 'black') delete entry.color
-                    else entry.color = color
-                    changed = true
-                }
-                if (relationOps.length) {
-                    for (const op of relationOps) {
-                        const other = requireActiveRelationTarget(state, entry, op.otherTermId)
-                        if (op.action === 'set') applySetRelation(entry, other, op)
-                        else applyDeleteRelation(entry, other)
+                    if (has(args, 'categoryId')) {
+                        entry.categoryId = requireCategoryId(state, args.categoryId)
+                        changed = true
                     }
-                    changed = true
-                }
-                if (!changed) throw new Error('Nothing to update: provide at least one field to change.')
+                    if (has(args, 'subtitle')) {
+                        setOrDelete(entry, 'subtitle', requireString(args.subtitle, 'subtitle').trim())
+                        changed = true
+                    }
+                    if (has(args, 'aliases')) {
+                        setOrDelete(entry, 'aliases', joinAliases(args.aliases))
+                        changed = true
+                    }
+                    const description = has(args, 'descriptionEdits')
+                        ? applyDescriptionEdits(args, entry.description, termFile)
+                        : newDescription
+                    if (description !== undefined) {
+                        setOrDelete(entry, 'description', description)
+                        changed = true
+                    }
+                    if (hasExperiences) {
+                        const lines = normalizeStringList(args.experiences, 'experiences')
+                        setOrDelete(entry, 'experiences', lines.length ? lines.join('\n') : undefined)
+                        changed = true
+                    }
+                    if (hasAppend) {
+                        const appended = normalizeStringList(args.appendExperiences, 'appendExperiences')
+                        if (appended.length) {
+                            const current = typeof entry.experiences === 'string' ? entry.experiences.trim() : ''
+                            entry.experiences = current ? `${current}\n${appended.join('\n')}` : appended.join('\n')
+                            changed = true
+                        }
+                    }
+                    if (has(args, 'tags')) {
+                        const tags = normalizeStringList(args.tags, 'tags')
+                        if (tags.length) entry.tags = tags
+                        else delete entry.tags
+                        changed = true
+                    }
+                    if (has(args, 'color')) {
+                        const color = requireNonEmptyString(args.color, 'color')
+                        if (color === 'black') delete entry.color
+                        else entry.color = color
+                        changed = true
+                    }
+                    if (relationOps.length) {
+                        for (const op of relationOps) {
+                            const other = requireActiveRelationTarget(state, entry, op.otherTermId)
+                            if (op.action === 'set') applySetRelation(entry, other, op)
+                            else applyDeleteRelation(entry, other)
+                        }
+                        changed = true
+                    }
+                    if (!changed) throw new Error('Nothing to update: provide at least one field to change.')
 
-                await saveTerms(previousState, state)
+                    return entry
+                })
                 return { ok: true, term: termSummary(state, entry) }
             },
         },
@@ -250,24 +252,19 @@ export function createTermTools(context: OnwToolContext): OnwToolSpec[] {
             async run(args) {
                 const termId = requireNonEmptyString(args.termId, 'termId')
                 await requireSessionNovel(context)
-                const previousState = await loadTermState(novelId)
-                const entry = termHelpers.getTermStateEntries(previousState).find((item) => item.id === termId)
-                if (!entry) throw new Error(`Term ${termId} was not found in this novel.`)
-                // Drop the entry and strip relations on other terms that point at it, like the app.
-                const state: TermState = {
-                    ...previousState,
-                    entries: termHelpers.getTermStateEntries(previousState)
-                        .filter((item) => item.id !== termId)
-                        .map((item) => {
-                            const relations = getRelations(item)
-                            const kept = relations.filter((relation) => relation.otherId !== termId)
-                            if (kept.length === relations.length) return item
-                            const next = { ...item }
-                            setRelations(next, kept)
-                            return next
-                        }),
-                }
-                await saveTerms(previousState, state)
+                const { entry } = await changeTerms((state) => {
+                    const entries = termHelpers.getTermStateEntries(state)
+                    const entry = entries.find((item) => item.id === termId)
+                    if (!entry) throw new Error(`Term ${termId} was not found in this novel.`)
+                    // Drop the entry and strip relations on other terms that point at it, like the app.
+                    state.entries = entries.filter((item) => item.id !== termId)
+                    for (const item of state.entries) {
+                        const relations = getRelations(item)
+                        const kept = relations.filter((relation) => relation.otherId !== termId)
+                        if (kept.length < relations.length) setRelations(item, kept)
+                    }
+                    return entry
+                })
                 // The term's avatar and gallery images may now be unreferenced.
                 scheduleImageGcSweep()
                 return { ok: true, deleted: { id: termId, title: typeof entry.title === 'string' ? entry.title : '' } }
@@ -305,18 +302,6 @@ export function createTermTools(context: OnwToolContext): OnwToolSpec[] {
             },
         },
     ]
-}
-
-async function loadTermState(novelId: string): Promise<TermState> {
-    const record = await prisma.novelTermState.findUnique({ where: { novelId }, select: { stateJson: true } })
-    if (!record) return { entries: [] }
-    try {
-        const parsed = JSON.parse(record.stateJson) as unknown
-        if (parsed && typeof parsed === 'object' && Array.isArray((parsed as TermState).entries)) return parsed as TermState
-    } catch {
-        // Fall through to an empty state.
-    }
-    return { entries: [] }
 }
 
 function termSummary(state: TermState, entry: TermEntry) {

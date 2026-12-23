@@ -1,0 +1,333 @@
+/* Scene changes, waiting, and the poster in the chooser. */
+
+/* --- The wipe: four fronts, one behind the other. Each is taller than the window and has a swell at both ends. --- */
+
+.p3-wipe {
+  position: absolute;
+  inset: 0;
+  font-family: var(--p3-text);
+  color: #fff;
+}
+.p3-wipe-sea {
+  position: absolute;
+  inset: 0;
+}
+.p3-wipe-front {
+  position: absolute;
+  top: -22%;
+  left: 0;
+  width: 100%;
+  height: 144%;
+}
+.p3-wipe-front:nth-of-type(1) {
+  fill: #7df3ff;
+}
+.p3-wipe-front:nth-of-type(2) {
+  fill: #fff;
+}
+.p3-wipe-front:nth-of-type(3) {
+  fill: #1238f5;
+}
+.p3-wipe-front:nth-of-type(4) {
+  fill: #0a18c8;
+}
+.p3-wipe-water {
+  animation: pt-fade-in calc(var(--pt-cover) * 0.4) linear calc(var(--pt-cover) * 0.6) both;
+}
+
+/* Which way the water goes: up into a book, down when coming back. */
+.pt-wipe {
+  --p3-from: 128%;
+  --p3-to: -128%;
+}
+.pt-wipe:is([data-kind='close'], [data-kind='leave']) {
+  --p3-from: -128%;
+  --p3-to: 128%;
+}
+.pt-wipe[data-phase='cover'] .p3-wipe-front {
+  animation: p3-wipe-in calc(var(--pt-cover) * 0.74) cubic-bezier(0.3, 0.1, 0.2, 1) both;
+}
+.pt-wipe[data-phase='cover'] .p3-wipe-front:nth-of-type(2) {
+  animation-delay: calc(var(--pt-cover) * 0.08);
+}
+.pt-wipe[data-phase='cover'] .p3-wipe-front:nth-of-type(3) {
+  animation-delay: calc(var(--pt-cover) * 0.16);
+}
+.pt-wipe[data-phase='cover'] .p3-wipe-front:nth-of-type(4) {
+  animation-delay: calc(var(--pt-cover) * 0.26);
+}
+@keyframes p3-wipe-in {
+  from {
+    transform: translate3d(0, var(--p3-from), 0);
+  }
+  to {
+    transform: none;
+  }
+}
+.pt-wipe[data-phase='reveal'] .p3-wipe-front {
+  animation: p3-wipe-out calc(var(--pt-reveal) * 0.74) cubic-bezier(0.6, 0, 0.7, 0.4) both;
+}
+.pt-wipe[data-phase='reveal'] .p3-wipe-front:nth-of-type(3) {
+  animation-delay: calc(var(--pt-reveal) * 0.08);
+}
+.pt-wipe[data-phase='reveal'] .p3-wipe-front:nth-of-type(2) {
+  animation-delay: calc(var(--pt-reveal) * 0.17);
+}
+.pt-wipe[data-phase='reveal'] .p3-wipe-front:nth-of-type(1) {
+  animation-delay: calc(var(--pt-reveal) * 0.26);
+}
+@keyframes p3-wipe-out {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translate3d(0, var(--p3-to), 0);
+  }
+}
+.pt-wipe[data-phase='reveal'] .p3-wipe-water {
+  animation: pt-fade-out calc(var(--pt-reveal) * 0.18) linear both;
+}
+
+.p3-wipe-sign {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2rem;
+  text-align: center;
+  animation: p3-wipe-sign 0.3s var(--p3-sink) calc(var(--pt-cover) * 0.56) both;
+}
+@keyframes p3-wipe-sign {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 2.25rem, 0);
+  }
+}
+.pt-wipe[data-phase='reveal'] .p3-wipe-sign {
+  animation: pt-fade-out calc(var(--pt-reveal) * 0.2) linear both;
+}
+.p3-wipe-moon {
+  width: min(26vh, 15rem);
+  height: min(26vh, 15rem);
+  overflow: visible;
+}
+.p3-wipe-sign strong {
+  display: -webkit-box;
+  max-width: min(100%, 76rem);
+  overflow: hidden;
+  margin-top: 0.875rem;
+  font-size: clamp(2.25rem, 6.4vw, 6rem);
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.p3-wipe-sign > span {
+  margin-top: 0.625rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #dff8ff;
+}
+
+/* --- Between the editor's pages --- */
+
+.p3-tab-wipe {
+  position: absolute;
+  inset: 0;
+  animation: p3-tab var(--pt-tab) cubic-bezier(0.4, 0.2, 0.5, 0.9) both;
+}
+@keyframes p3-tab {
+  from {
+    transform: translate3d(0, 34%, 0);
+  }
+  to {
+    transform: translate3d(0, -142%, 0);
+  }
+}
+.p3-tab-wipe svg {
+  position: absolute;
+  top: -20%;
+  left: 0;
+  width: 100%;
+  height: 142%;
+}
+.p3-tab-wipe span {
+  position: absolute;
+  top: 34%;
+  left: 5%;
+  font-family: var(--p3-display);
+  font-size: clamp(5rem, 17vw, 17rem);
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 112%;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  white-space: nowrap;
+  color: #fff;
+  transform: rotate(-7deg);
+}
+
+/* --- Waiting --- */
+
+.p3-loading {
+  --p3-u: min(calc(100vw / 1440), calc(100dvh / 900));
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    linear-gradient(#1238f5, #0a18c8 34%, #020a2b) 0 100% / 100% 31% no-repeat,
+    linear-gradient(#020a2b, #061150 34%, #0a1a9c 60%, #1238f5 69%);
+  font-family: var(--p3-text);
+  color: #fff;
+}
+.p3-loading .p3-moonrise {
+  top: calc(69% - var(--p3-u) * 432);
+  right: auto;
+  left: calc(50% - var(--p3-u) * 252);
+  width: calc(var(--p3-u) * 504);
+  height: calc(var(--p3-u) * 612);
+}
+.p3-loading > span {
+  position: absolute;
+  right: calc(var(--p3-u) * 36);
+  bottom: calc(var(--p3-u) * 30);
+  font-size: max(1rem, calc(var(--p3-u) * 22));
+  font-style: italic;
+  font-weight: 800;
+}
+
+/* --- The poster. Its box is wider than what shows of it, so everything keeps to the middle. --- */
+
+/* --rise moves the whole scene up, --aside and --fit set the words into what a closed panel shows of the poster. */
+.p3-poster {
+  --rise: 0cqh;
+  --aside: 0cqh;
+  --fit: 1;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+  background: linear-gradient(#020a2b, #061150 24%, #0a1a9c 46%, #1238f5 60%);
+  font-family: var(--p3-text);
+  color: #fff;
+}
+.p3-poster:not([data-selected]) {
+  --aside: 0.6cqh;
+  --fit: 0.58;
+}
+.p3-poster-sea,
+.p3-poster .p3-moonrise,
+.p3-poster-text {
+  transform: translate(var(--aside), var(--rise)) scale(var(--fit));
+  transition: transform 0.42s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+.p3-poster-sea,
+.p3-poster .p3-moonrise {
+  --aside: 0cqh;
+  --fit: 1;
+}
+.p3-poster-sea {
+  position: absolute;
+  inset: 60% 0 -25%;
+  overflow: hidden;
+  border-top: 2px solid #7df3ff;
+  background: linear-gradient(#1238f5, #0a18c8 26%, #060c78 62%, #020a2b);
+}
+.p3-poster .p3-moonrise {
+  --m: calc(100cqh / 1130);
+  top: calc(60% - var(--m) * 720);
+  right: auto;
+  left: calc(50% - var(--m) * 390);
+  width: calc(var(--m) * 840);
+  height: calc(var(--m) * 1020);
+}
+/* The words are on the water; the moon's path stops short of them. */
+.p3-poster .p3-moonrise-glitter path:nth-child(n + 5) {
+  display: none;
+}
+.p3-poster-text {
+  position: absolute;
+  top: 67.5%;
+  right: 0;
+  left: 5cqh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  transform-origin: 50% 0;
+}
+.p3-poster-word {
+  font-family: var(--p3-display);
+  font-size: min(10.4cqh, 6.1vw);
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  line-height: 0.78;
+  text-align: left;
+  white-space: nowrap;
+  transform: rotate(-6deg);
+}
+.p3-poster-word span {
+  display: block;
+  color: #8fe6ff;
+}
+.p3-poster-word span + span {
+  margin-left: 0.7em;
+  color: #fff;
+}
+.p3-poster-text strong {
+  position: relative;
+  margin-top: 2.2cqh;
+  font-size: 3.7cqh;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+}
+.p3-poster-text > span:last-child {
+  max-width: 17em;
+  margin-top: 0.7cqh;
+  font-size: max(13px, 1.7cqh);
+  font-weight: 600;
+  line-height: 1.55;
+  /* Chinese breaks after its commas and full stops only. */
+  word-break: keep-all;
+  transition: opacity 0.2s;
+}
+.p3-poster:not([data-selected]) .p3-poster-text > span:last-child {
+  opacity: 0;
+}
+.p3-poster-text em {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 0.75rem);
+  padding: 0.125rem 0.875rem 0.1875rem;
+  background: #fff;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  font-size: 0.8125rem;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: #050b2e;
+  transform: translateY(-50%) scale(calc(1 / var(--fit)));
+  transform-origin: 0 50%;
+  transition: transform 0.42s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+/* Bands instead of columns: less of the height, and all of the width. */
+@media (max-width: 47.99rem) {
+  .p3-poster {
+    --rise: -9cqh;
+  }
+  .p3-poster:not([data-selected]) {
+    --rise: -20.5cqh;
+    --aside: 0cqh;
+    --fit: 1;
+  }
+  .p3-poster-word {
+    font-size: 10.4cqh;
+  }
+}

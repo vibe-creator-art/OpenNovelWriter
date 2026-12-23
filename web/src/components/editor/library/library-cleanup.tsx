@@ -124,7 +124,7 @@ export function LibraryCleanup({ kind, entries, keptCount, onBeforeOpen, onClean
                 type="button"
                 title={t('rowHint', { count: entries.length })}
                 className={cn(
-                    'flex h-7 w-full items-center gap-1 rounded-md px-2 text-left text-xs font-medium text-muted-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50',
+                    'flex h-7 w-full items-center gap-1 rounded-md px-2 text-left text-xs font-medium text-muted-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 max-md:h-10',
                     PANEL_HOVER
                 )}
                 onClick={() => void handleOpen()}
@@ -194,7 +194,7 @@ export function LibraryCleanup({ kind, entries, keptCount, onBeforeOpen, onClean
                         </AlertDialogHeader>
 
                         <div className="min-w-0 overflow-hidden rounded-lg border">
-                            <label className="flex h-9 cursor-pointer items-center gap-2.5 border-b bg-muted/40 px-3 text-xs font-medium">
+                            <label className="flex h-9 cursor-pointer items-center gap-2.5 border-b bg-muted/40 px-3 text-xs font-medium max-md:h-10">
                                 <Checkbox
                                     checked={selected.length === total}
                                     indeterminate={selected.length > 0}
@@ -236,7 +236,7 @@ export function LibraryCleanup({ kind, entries, keptCount, onBeforeOpen, onClean
                                                 <label
                                                     key={entry.id}
                                                     className={cn(
-                                                        'flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors',
+                                                        'flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors max-md:min-h-10',
                                                         PANEL_HOVER
                                                     )}
                                                 >
@@ -248,7 +248,8 @@ export function LibraryCleanup({ kind, entries, keptCount, onBeforeOpen, onClean
                                                     <span className={cn('flex min-w-0 flex-1 items-center gap-2', !checked && 'opacity-55')}>
                                                         <LibraryMark icon={entry.icon} tone={entry.tone} />
                                                         <span className="min-w-0 flex-1">
-                                                            <span className="block truncate text-sm leading-5">{entry.name}</span>
+                                                            {/* What is about to be deleted is named in full. */}
+                                                            <span className="block truncate text-sm leading-5 max-md:whitespace-normal max-md:break-words">{entry.name}</span>
                                                             {entry.detail && (
                                                                 <span className="block truncate text-xs leading-5 text-muted-foreground">
                                                                     {entry.detail}

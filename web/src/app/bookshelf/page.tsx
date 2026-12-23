@@ -214,7 +214,7 @@ export default function BookshelfPage() {
                 await novelApi.update(novel.id, { authorName: imported.authorName })
             }
 
-            await termsApi.saveState(novel.id, imported.termState)
+            await termsApi.saveState(novel.id, imported.termState, null)
             await Promise.all(
                 imported.snippets.map((snippet) =>
                     snippetApi.create(novel.id, {
@@ -299,7 +299,7 @@ export default function BookshelfPage() {
             createdNovel = novel
 
             if (imported.termState.entries.length > 0) {
-                await termsApi.saveState(novel.id, imported.termState)
+                await termsApi.saveState(novel.id, imported.termState, null)
             }
 
             if (imported.snippet) {

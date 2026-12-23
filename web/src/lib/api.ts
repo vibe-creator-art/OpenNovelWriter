@@ -637,19 +637,27 @@ export const outlineApi = {
 }
 
 // Terms API (server-backed term state)
-type NovelTermsStateResponse = {
+export type NovelTermsStateResponse = {
     exists: boolean
-    state: StoredTerms
+    /** Null when it is still the one of `knownUpdatedAt`. */
+    state: StoredTerms | null
+    /** Names the state: two states of a novel never have the same. */
     updatedAt: string | null
 }
 
 export const termsApi = {
-    getState: (novelId: string) => fetchApi<NovelTermsStateResponse>(`/novels/${novelId}/terms`),
+    getState: (novelId: string, knownUpdatedAt?: string | null) =>
+        fetchApi<NovelTermsStateResponse>(`/novels/${novelId}/terms${knownUpdatedAt ? `?knownUpdatedAt=${encodeURIComponent(knownUpdatedAt)}` : ''}`),
 
-    saveState: (novelId: string, state: StoredTerms) =>
+    /**
+     * Saves all terms as one piece. `baseUpdatedAt` is the `updatedAt` of the state they were made
+     * from, null when there was none. When the terms were written since, nothing is saved: the
+     * error has code TERMS_CHANGED, and in its `data` the terms as they are now.
+     */
+    saveState: (novelId: string, state: StoredTerms, baseUpdatedAt: string | null) =>
         fetchApi<NovelTermsStateResponse>(`/novels/${novelId}/terms`, {
             method: 'PUT',
-            body: JSON.stringify(state),
+            body: JSON.stringify({ state, baseUpdatedAt }),
         }),
 
     addGalleryImage: (novelId: string, entryId: string, url: string) =>

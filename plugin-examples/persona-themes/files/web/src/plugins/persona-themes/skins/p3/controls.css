@@ -1,0 +1,313 @@
+/* What every page is made of: buttons, fields, menus and dialogs. */
+
+html[data-persona='p3'][data-persona-paper='dark'],
+html[data-persona='p3'] .pt-panel {
+  /* What something chosen turns into. */
+  --p3-pick: #fff;
+  --p3-pick-ink: #050b2e;
+  --p3-pick-ink-2: #33447c;
+  --p3-pick-accent: #1238f5;
+  --p3-pick-danger: #c4003f;
+  --p3-field: rgb(2 10 43 / 42%);
+  --p3-tint: rgb(72 140 255 / 26%);
+  --p3-tint-2: rgb(72 140 255 / 44%);
+  --p3-on-danger: #050b2e;
+}
+html[data-persona='p3'][data-persona-paper='light'],
+html .p3-front-paper.pt-panel.pt-panel {
+  --p3-pick: #050b2e;
+  --p3-pick-ink: #fff;
+  --p3-pick-ink-2: #b9cdf7;
+  --p3-pick-accent: #7de9ff;
+  --p3-pick-danger: #ff9db5;
+  --p3-field: #e6eefb;
+  --p3-tint: rgb(18 56 245 / 9%);
+  --p3-tint-2: rgb(18 56 245 / 17%);
+  --p3-on-danger: #fff;
+}
+
+/* --- Buttons: slips of paper or glass, cut on the slant. --- */
+/* By variant, not by slot: a button that opens a menu carries the menu's slot name. */
+
+html[data-persona='p3'] :is(button, a):is([data-variant='default'], [data-variant='destructive'], [data-variant='outline'], [data-variant='secondary']) {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font-weight: 700;
+}
+html[data-persona='p3'] :is(button, a):is([data-variant='default'], [data-variant='destructive'], [data-variant='outline'], [data-variant='secondary']):not([data-size^='icon']) {
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+html[data-persona='p3'] :is(button, a)[data-variant='default'] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+html[data-persona='p3'] :is(button, a)[data-variant='default']:hover {
+  background: var(--p3-foam);
+  color: #050b2e;
+}
+html[data-persona='p3'][data-persona-paper='light'] :is(button, a)[data-variant='default']:hover {
+  background: #1238f5;
+  color: #fff;
+}
+html[data-persona='p3'][data-persona-paper='light'] .pt-panel :is(button, a)[data-variant='default']:hover {
+  background: var(--p3-foam);
+  color: #050b2e;
+}
+html[data-persona='p3'] :is(button, a):is([data-variant='outline'], [data-variant='secondary']) {
+  background: var(--p3-tint);
+  color: var(--foreground);
+}
+html[data-persona='p3'] :is(button, a):is([data-variant='outline'], [data-variant='secondary']):is(:hover, [data-state='open']) {
+  background: var(--p3-tint-2);
+  color: var(--foreground);
+}
+html[data-persona='p3'] :is(button, a)[data-variant='destructive'] {
+  background: var(--destructive);
+  color: var(--p3-on-danger);
+}
+html[data-persona='p3'] :is(button, a)[data-variant='destructive']:hover {
+  background: color-mix(in srgb, var(--destructive) 84%, var(--foreground));
+}
+html[data-persona='p3'] :is(button, a)[data-variant='ghost'] {
+  border-radius: 0;
+}
+html[data-persona='p3'] :is(button, a)[data-variant='ghost']:is(:hover, [data-state='open']) {
+  background: var(--p3-tint);
+}
+/* A slanted cut takes an outer ring with it, so the ring goes inside. */
+html[data-persona='p3'] :is(button, a)[data-variant]:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--p3-focus, var(--ring));
+}
+html[data-persona='p3'] :is(button, a):is([data-variant='default'], [data-variant='destructive']):focus-visible {
+  --p3-focus: #1238f5;
+}
+html[data-persona='p3'][data-persona-paper='light'] :is(button, a):is([data-variant='default'], [data-variant='destructive']):focus-visible {
+  --p3-focus: var(--p3-foam);
+}
+html[data-persona='p3'][data-persona-paper='light'] .pt-panel :is(button, a):is([data-variant='default'], [data-variant='destructive']):focus-visible {
+  --p3-focus: #1238f5;
+}
+
+/* One of a few that are all in view: the chosen one is a slip with magenta at its back. */
+html[data-persona='p3'] :is([role='group']:has(> button[aria-pressed]), [data-pt='picker'] [role='group'] > div, .onw-story-state-shell [role='tablist']) {
+  border: 0;
+  border-radius: 0;
+  background: var(--p3-tint);
+}
+html[data-persona='p3'] :is([role='group'] > button[aria-pressed], [data-pt='picker'] [role='group'] button, .onw-story-state-shell [role='tab'], [data-slot='dropdown-menu-content'] .grid-cols-3 > button.rounded-lg) {
+  border-radius: 0;
+}
+html[data-persona='p3'] :is([role='group'] > button[aria-pressed='true'], [data-pt='picker'] [role='group'] button[aria-pressed='true'], .onw-story-state-shell [role='tab'][aria-selected='true'], [data-slot='dropdown-menu-content'] .grid-cols-3 > button.rounded-lg.bg-background) {
+  background: linear-gradient(101deg, var(--p3-pick) calc(100% - 8px), var(--p3-magenta) calc(100% - 7.25px));
+  box-shadow: none;
+  color: var(--p3-pick-ink);
+  font-weight: 700;
+}
+html[data-persona='p3'] :is([role='group'] > button[aria-pressed], [data-pt='picker'] [role='group'] button, .onw-story-state-shell [role='tab'], [data-slot='dropdown-menu-content'] .grid-cols-3 > button.rounded-lg):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+/* --- Fields: a tint of water, and a line to write on. --- */
+
+html[data-persona='p3'] :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger']) {
+  border: 0;
+  border-bottom: 1.5px solid var(--input);
+  border-radius: 0;
+  background: var(--p3-field);
+  box-shadow: none;
+}
+html[data-persona='p3'] :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger']):hover {
+  border-color: var(--pt-ink-3);
+}
+html[data-persona='p3'] :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger']):focus-visible {
+  border-color: var(--ring);
+  box-shadow: inset 0 0 0 1.5px var(--ring);
+}
+html[data-persona='p3'] :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger'])[aria-invalid='true'] {
+  border-color: var(--destructive);
+}
+html[data-persona='p3'] [data-slot='switch'] {
+  border-radius: 0;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+html[data-persona='p3'] [data-slot='switch'][aria-checked='true'] {
+  background: var(--pt-accent);
+}
+html[data-persona='p3'] [data-slot='switch'] > * {
+  border-radius: 0;
+  clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+}
+html[data-persona='p3'] [data-slot='switch']:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--foreground);
+}
+html[data-persona='p3'] [data-slot='checkbox'] {
+  border-radius: 0;
+}
+html[data-persona='p3'] input[type='checkbox'] {
+  display: grid;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1.5px solid var(--pt-ink-3);
+  border-radius: 0;
+  background: var(--p3-field);
+  appearance: none;
+}
+html[data-persona='p3'] input[type='checkbox']:checked {
+  border-color: var(--pt-accent);
+  background: var(--pt-accent);
+}
+html[data-persona='p3'] input[type='checkbox']:checked::before {
+  width: 0.6875rem;
+  height: 0.6875rem;
+  background: var(--pt-accent-ink);
+  clip-path: polygon(0 52%, 16% 36%, 38% 58%, 84% 8%, 100% 24%, 38% 90%);
+  content: '';
+}
+html[data-persona='p3'] input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+html[data-persona='p3'] input[type='checkbox']:disabled {
+  opacity: 0.5;
+}
+
+/* --- What floats over the page. Its left side is a shore, like the strip of sea's. --- */
+
+/* The shore leans --lean over the box's whole height, whatever that is. A gradient "to bottom right" runs along
+   its own box's diagonal; that box is the shore's, eight times as large, with its lower left corner on this one's. */
+html[data-persona='p3'] :is(
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='select-content'],
+  [data-slot='popover-content'],
+  [data-slot='dialog-content'],
+  [data-slot='alert-dialog-content'],
+  .onw-floating-panel
+) {
+  --lean: 8px;
+  --edge: 4px;
+  --fill: var(--popover);
+  border: 0 solid transparent;
+  border-left-width: calc(var(--lean) + var(--edge));
+  border-radius: 0;
+  background:
+    linear-gradient(
+        to bottom right,
+        transparent calc(50% - 0.5px),
+        var(--pt-accent) calc(50% + 0.5px) calc(50% + var(--edge) - 0.5px),
+        var(--fill) calc(50% + var(--edge) + 0.5px)
+      )
+      0 100% / calc(8 * var(--lean)) 800%,
+    linear-gradient(var(--fill) 0 0) 100% 0 / calc(100% - 8 * var(--lean) + 2px) 100%;
+  background-origin: border-box;
+  background-repeat: no-repeat;
+  /* To the right only: on the left it would draw the corner that the shore leaves open. */
+  box-shadow: 14px 18px 36px -8px rgb(2 10 43 / 50%);
+}
+html[data-persona='p3'] :is([data-slot='dialog-content'], [data-slot='alert-dialog-content']) {
+  --lean: 18px;
+  --edge: 6px;
+  --fill: var(--background);
+  box-shadow: 34px 40px 80px -24px rgb(2 8 36 / 60%);
+}
+html[data-persona='p3'] .onw-floating-panel {
+  --lean: 18px;
+  --edge: 5px;
+  --fill: var(--card);
+}
+/* On a phone it is the whole screen. */
+html[data-persona='p3'][data-phone-layout] .onw-floating-panel {
+  --lean: 0px;
+  --edge: 0px;
+}
+@media (max-width: 47.99rem) {
+  html[data-persona='p3'] .onw-floating-panel {
+    --lean: 0px;
+    --edge: 0px;
+  }
+}
+
+html[data-persona='p3'] :is(
+  [data-slot='dropdown-menu-item'],
+  [data-slot='dropdown-menu-checkbox-item'],
+  [data-slot='dropdown-menu-radio-item'],
+  [data-slot='dropdown-menu-sub-trigger'],
+  [data-slot='select-item']
+) {
+  border-radius: 0;
+  font-weight: 500;
+}
+/* Clear of the magenta that the chosen one ends in. */
+html[data-persona='p3'] :is(
+  [data-slot='dropdown-menu-item'],
+  [data-slot='dropdown-menu-checkbox-item'],
+  [data-slot='dropdown-menu-radio-item'],
+  [data-slot='dropdown-menu-sub-trigger']
+) {
+  padding-right: 1.25rem;
+}
+html[data-persona='p3'] [data-slot='select-item-indicator'] {
+  right: 1.125rem;
+}
+html[data-persona='p3'] :is(
+  [data-slot='dropdown-menu-item'],
+  [data-slot='dropdown-menu-checkbox-item'],
+  [data-slot='dropdown-menu-radio-item'],
+  [data-slot='dropdown-menu-sub-trigger'],
+  [data-slot='select-item']
+):is(:focus, [data-highlighted], [data-state='open']) {
+  --foreground: var(--p3-pick-ink);
+  --muted-foreground: var(--p3-pick-ink-2);
+  background: linear-gradient(102deg, transparent 6px, var(--p3-pick) 6.75px calc(100% - 12px), var(--p3-magenta) calc(100% - 11.25px));
+  color: var(--p3-pick-ink);
+}
+@media (pointer: coarse) {
+  html[data-persona='p3'] :is(
+    [data-slot='dropdown-menu-item'],
+    [data-slot='dropdown-menu-checkbox-item'],
+    [data-slot='dropdown-menu-radio-item'],
+    [data-slot='dropdown-menu-sub-trigger'],
+    [data-slot='select-item']
+  ) {
+    min-height: 2.75rem;
+  }
+}
+html[data-persona='p3'] [data-slot='dropdown-menu-item'][data-variant='destructive']:is(:focus, [data-highlighted]) {
+  background: var(--destructive);
+  color: var(--p3-on-danger);
+}
+html[data-persona='p3'] [data-slot='dropdown-menu-item'][data-variant='destructive']:is(:focus, [data-highlighted]) svg {
+  color: inherit !important;
+}
+html[data-persona='p3'] [data-slot='dropdown-menu-label'] {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--pt-accent-text);
+}
+
+html[data-persona='p3'] :is([data-slot='dialog-overlay'], [data-slot='alert-dialog-overlay'], [data-slot='sheet-overlay']) {
+  background: rgb(2 8 36 / 70%);
+}
+html[data-persona='p3'] :is([data-slot='dialog-title'], [data-slot='alert-dialog-title']) {
+  font-style: italic;
+  font-weight: 900;
+}
+html[data-persona='p3'] [data-slot='dialog-close'] {
+  border-radius: 0;
+  opacity: 1;
+}
+
+/* --- Scrollbars --- */
+
+html[data-persona='p3'] .onw-editor-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 0;
+  background: var(--pt-line-2);
+}
+html[data-persona='p3'] .onw-editor-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--pt-ink-3);
+}

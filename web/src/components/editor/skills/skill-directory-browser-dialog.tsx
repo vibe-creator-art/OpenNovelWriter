@@ -109,7 +109,7 @@ export function SkillDirectoryBrowserDialog({ open, onOpenChange, skill }: Skill
                 <div key={node.path}>
                     <button
                         type="button"
-                        className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm hover:bg-muted"
+                        className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm hover:bg-muted max-md:min-h-10"
                         style={{ paddingLeft: 8 + depth * 16 }}
                         onClick={() => setExpanded((current) => {
                             const next = new Set(current)
@@ -132,7 +132,7 @@ export function SkillDirectoryBrowserDialog({ open, onOpenChange, skill }: Skill
                 key={node.path}
                 type="button"
                 className={cn(
-                    'flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm hover:bg-muted',
+                    'flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm hover:bg-muted max-md:min-h-10',
                     selectedPath === node.path && 'bg-muted font-medium',
                     !node.previewable && 'text-muted-foreground'
                 )}
@@ -148,22 +148,23 @@ export function SkillDirectoryBrowserDialog({ open, onOpenChange, skill }: Skill
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent
-                className="flex h-[82vh] flex-col gap-0 overflow-hidden p-0"
+                className="flex h-[82vh] flex-col gap-0 overflow-hidden p-0 max-md:h-auto"
                 style={{ width: 'calc(100vw - 16px)', maxWidth: 1440 }}
             >
                 <DialogHeader className="border-b px-5 py-4">
                     <DialogTitle>{t('title', { name: skill?.name ?? '' })}</DialogTitle>
                     <DialogDescription>{t('description')}</DialogDescription>
                 </DialogHeader>
-                <div className="grid min-h-0 flex-1 grid-cols-[240px_minmax(0,1fr)]">
-                    <div className="min-h-0 border-r bg-muted/20">
+                {/* The files beside the text; on a phone, above it. */}
+                <div className="grid min-h-0 flex-1 grid-cols-[240px_minmax(0,1fr)] max-md:flex max-md:flex-col">
+                    <div className="min-h-0 border-r bg-muted/20 max-md:max-h-[35%] max-md:shrink-0 max-md:overflow-y-auto max-md:border-b max-md:border-r-0">
                         <ScrollArea className="h-full">
                             <div className="p-2">
                                 {loading ? <div className="p-2 text-sm text-muted-foreground">{t('loading')}</div> : renderNodes(files)}
                             </div>
                         </ScrollArea>
                     </div>
-                    <div className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+                    <div className="flex min-h-0 min-w-0 flex-col overflow-hidden max-md:flex-1">
                         <div className="h-10 border-b px-4 py-2 text-sm font-medium text-muted-foreground">
                             {selectedPath ?? t('selectFile')}
                         </div>

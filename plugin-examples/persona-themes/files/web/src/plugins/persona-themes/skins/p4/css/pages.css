@@ -1,0 +1,427 @@
+/* The pages that are not for writing, the settings, and the phone's header. */
+
+/* ---- Outline: the programme guide. Each act is a dark band of screens. ---- */
+
+html[data-persona='p4'] .onw-plan-act > header {
+  border-radius: 0;
+  background: var(--background);
+  backdrop-filter: none;
+}
+/* The station's stripes run from the act's name to what can be done with it. */
+html[data-persona='p4'] .onw-plan-act > header::after {
+  content: '';
+  height: 10px;
+  flex: 1;
+  order: 2;
+  margin: 0 0.75rem 0 0.5rem;
+  border-radius: 999px;
+  background: var(--p4-stripes);
+}
+html[data-persona='p4'] .onw-plan-act > header > div:last-child {
+  order: 3;
+  margin-left: 0;
+}
+html[data-persona='p4'] .onw-plan-act > header .onw-plan-title {
+  font-family: var(--p4-name);
+  font-size: 1.75rem;
+  font-weight: 400;
+  line-height: 1.2;
+}
+html[data-persona='p4'] [data-act-grid] {
+  border-radius: 1.375rem;
+  background: var(--p4-plum);
+}
+html[data-persona-paper='dark'][data-persona='p4'] [data-act-grid] {
+  background: #0f070b;
+}
+html[data-persona='p4'] .onw-plan-slot {
+  border-radius: 0.9375rem;
+}
+html[data-persona='p4'] .onw-plan-card {
+  border-color: transparent;
+  border-radius: 0.9375rem;
+  background: var(--card);
+  box-shadow: none;
+}
+html[data-persona='p4'] .onw-plan-card > div:first-child > span:first-child {
+  align-self: flex-start;
+  margin: -0.8125rem 0 0 -0.9375rem;
+  padding: 0.3125rem 0.75rem 0.375rem;
+  border-radius: 0.9375rem 0 0.75rem;
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+  font-family: var(--p4-digit);
+  font-size: 0.9375rem;
+  line-height: 1;
+}
+html[data-persona='p4'] .onw-plan-slot:hover > .onw-plan-card,
+html[data-persona='p4'] .onw-plan-slot:focus-visible > .onw-plan-card {
+  box-shadow:
+    -3px -2px 0 var(--p4-green),
+    3px 3px 0 var(--p4-pink);
+}
+html[data-persona='p4'] .onw-plan-slot:focus-visible {
+  outline: 3px solid var(--p4-yellow);
+  outline-offset: 5px;
+}
+html[data-persona='p4'] .onw-plan-lifted {
+  background: var(--p4-lemon);
+  color: var(--p4-plum);
+}
+
+/* ---- Prompts, skills, the Agent's settings ---- */
+
+@media (min-width: 48rem) {
+  html[data-persona='p4'] [data-pt='library-list'] {
+    border-right: 3px solid var(--p4-bezel);
+  }
+}
+html[data-persona-paper='light'][data-persona='p4'] [data-pt='library-list'] {
+  --pt-hover: #ffe685;
+  --muted: #fbe8ac;
+  background: #fff4cc;
+}
+html[data-persona-paper='dark'][data-persona='p4'] [data-pt='library-list'] {
+  background: #24151c;
+}
+
+html[data-persona='p4'] [data-pt='library-list'] + section > header :is(h2, input.text-lg, textarea.text-lg) {
+  font-family: var(--p4-name);
+  font-size: 1.375rem;
+  font-weight: 400;
+}
+/* On a phone the way back to the list takes the place of the list's search, with the same line under it. */
+html[data-persona='p4'] [data-pt='library-list'] + section > .sticky {
+  border-bottom: 2px dashed var(--pt-line-2);
+}
+
+/* ---- Nothing to show: a small set with only the test card on ---- */
+
+html[data-persona='p4'] :is([data-pt='empty'] > div:first-child:has(> svg), [data-pt='agent-empty'] .agent-halo),
+html[data-persona='p4'] [data-pt='empty']:not(:has(> div > svg))::before {
+  content: '';
+  --case: var(--p4-yellow);
+  position: relative;
+  width: 4.75rem;
+  height: 3.625rem;
+  margin: 0.5rem 0 0.75rem;
+  border: 3px solid var(--p4-plum);
+  border-radius: 1rem / 0.875rem;
+  background: linear-gradient(
+    to right,
+    var(--p4-cream) 0 16.6%,
+    var(--p4-lemon) 0 33.3%,
+    var(--p4-sky) 0 50%,
+    var(--p4-green) 0 66.6%,
+    var(--p4-orange) 0 83.3%,
+    var(--p4-pink) 0
+  );
+  box-shadow:
+    0 0 0 5px var(--case),
+    0 0 0 8px var(--p4-plum);
+  color: var(--p4-yellow);
+}
+html[data-persona-paper='dark'][data-persona='p4']
+  :is([data-pt='empty'] > div:first-child:has(> svg), [data-pt='agent-empty'] .agent-halo),
+html[data-persona-paper='dark'][data-persona='p4'] [data-pt='empty']:not(:has(> div > svg))::before {
+  --case: #6b3b53;
+}
+/* One line that says why, on a small set. */
+html[data-persona='p4'] [data-pt='empty']:not(:has(> div > svg))::before {
+  width: 3.25rem;
+  height: 2.5rem;
+}
+html[data-persona='p4'] [data-pt='empty'] {
+  text-wrap: balance;
+}
+html[data-persona='p4'] :is([data-pt='empty'] > div:first-child:has(> svg), [data-pt='agent-empty'] .agent-halo)::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2.375rem;
+  height: 2.375rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--p4-plum);
+  opacity: 1;
+  transform: translate(-50%, -50%);
+  /* The Agent's own mark pulses there. */
+  animation: none;
+}
+html[data-persona='p4'] :is([data-pt='empty'] > div:first-child, [data-pt='agent-empty'] .agent-halo) > svg {
+  position: relative;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+html[data-persona='p4'] [data-pt='agent-empty'] .agent-halo::after {
+  content: none;
+}
+html[data-persona='p4'] [data-pt='agent-empty'] .agent-enter {
+  border: 1.5px solid var(--foreground);
+  background: var(--card);
+  box-shadow: inset 0 -2.5px 0 var(--border);
+  color: var(--foreground);
+  font-weight: 600;
+}
+html[data-persona='p4'] [data-pt='agent-empty'] .agent-enter:hover {
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+}
+
+/* ---- Review: numbers read out like a weather board ---- */
+
+html[data-persona='p4'] [data-pt='review-title'] {
+  font-family: var(--p4-name);
+  font-size: 1.375rem;
+  font-weight: 400;
+}
+html[data-persona='p4'] [data-pt='review-title'] > span:first-child {
+  width: 1.75rem;
+  height: 10px;
+  background: var(--p4-stripes);
+}
+html[data-persona='p4'] :is([data-pt='review-card'], [data-pt='stat-tile']) {
+  border: 2px solid var(--p4-bezel);
+  border-radius: 1.25rem;
+  background: var(--card);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--p4-bezel) 22%, transparent);
+}
+html[data-persona-paper='dark'][data-persona='p4'] :is([data-pt='review-card'], [data-pt='stat-tile']) {
+  border-color: #4a2d3b;
+}
+html[data-persona='p4'] [data-pt='review-card-head'] {
+  margin: 0 1.25rem;
+  padding: 0.75rem 0;
+  border-bottom: 2px dashed var(--pt-line-2);
+}
+/* The numbers are wide: where the small chart leaves too little room, it goes below. */
+html[data-persona='p4'] [data-pt='stat-tile'] > div:nth-child(2) {
+  flex-wrap: wrap;
+}
+html[data-persona='p4'] [data-pt='stat-tile'] > div:nth-child(2) > div:first-child > div:first-child {
+  font-family: var(--p4-digit);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+html[data-persona='p4'] [data-pt='stat-tile'] > div:nth-child(2) > div:first-child > div:first-child > span {
+  font-family: var(--p4-ui);
+}
+
+/* ---- Story State: the weather map ---- */
+
+html[data-persona='p4'] .onw-story-state-shell {
+  --ss-accent: var(--pt-ink);
+}
+/* The number of moments is set smaller than small and thinned on top of it. */
+html[data-persona='p4'] .onw-story-state-shell .opacity-70 {
+  opacity: 1;
+}
+html[data-persona='p4'] .onw-story-state-shell > header {
+  border-bottom: 2px dashed var(--pt-line-2);
+}
+html[data-persona='p4'] .onw-story-state-shell > header h1 {
+  font-family: var(--p4-name);
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1.3;
+}
+html[data-persona='p4'] .onw-story-state-shell > header [role='tablist'] {
+  border-radius: 999px;
+}
+html[data-persona='p4'] .onw-story-state-shell > header [role='tab'] {
+  border-radius: 999px;
+}
+html[data-persona='p4'] .onw-story-state-shell > header [role='tab'][aria-selected='true'] {
+  background: var(--p4-yellow);
+  box-shadow:
+    -2px -1.5px 0 var(--p4-green),
+    2px 1.5px 0 var(--p4-pink);
+  color: var(--p4-plum);
+}
+html[data-persona='p4'] .onw-ss-switch {
+  border-radius: 999px;
+}
+html[data-persona='p4'] .onw-ss-switch.is-on {
+  border-color: transparent;
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+}
+html[data-persona='p4'] .onw-ss-switch.is-on .onw-ss-switch-track {
+  background: var(--p4-plum);
+}
+html[data-persona='p4'] .onw-ss-switch.is-on .onw-ss-switch-knob {
+  background: var(--p4-yellow);
+}
+/* The button that plays the story. */
+html[data-persona='p4'] .onw-story-state-shell .rounded-full.bg-ss-accent[data-size='icon'] {
+  background: var(--p4-yellow);
+  box-shadow:
+    -2px -1.5px 0 var(--p4-green),
+    2px 1.5px 0 var(--p4-pink);
+  color: var(--p4-plum);
+}
+/* Nothing recorded yet: the test card. */
+html[data-persona='p4'] .onw-story-state-shell .max-w-lg:has(> svg:first-child) {
+  position: relative;
+  overflow: hidden;
+  padding-top: 7.25rem;
+  border: 3px solid var(--p4-bezel);
+  border-radius: 1.625rem;
+}
+html[data-persona='p4'] .onw-story-state-shell .max-w-lg:has(> svg:first-child)::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 6.25rem;
+  border-bottom: 3px solid var(--p4-bezel);
+  background: linear-gradient(
+    to right,
+    var(--p4-cream) 0 14.3%,
+    var(--p4-yellow) 0 28.6%,
+    var(--p4-sky) 0 42.9%,
+    var(--p4-green) 0 57.1%,
+    var(--p4-orange) 0 71.4%,
+    var(--p4-pink) 0 85.7%,
+    var(--p4-plum-2) 0
+  );
+}
+html[data-persona='p4'] .onw-story-state-shell .max-w-lg > svg:first-child {
+  position: absolute;
+  top: 1.25rem;
+  left: 50%;
+  width: 3.75rem;
+  height: 3.75rem;
+  padding: 0.875rem;
+  border-radius: 50%;
+  margin-left: -1.875rem;
+  background: var(--p4-plum);
+  color: var(--p4-yellow);
+}
+html[data-persona='p4'] .onw-story-state-shell .max-w-lg > h2 {
+  font-family: var(--p4-name);
+  font-size: 1.375rem;
+  font-weight: 400;
+}
+
+/* ---- Settings ---- */
+
+html[data-persona='p4'] [data-pt='dialog-tabs'] {
+  border-bottom: 2px dashed var(--pt-line-2);
+}
+html[data-persona='p4'] [data-pt='dialog-tabs'] [role='tablist'] {
+  gap: 0.25rem;
+  padding: 0.25rem 0.125rem 0.625rem;
+}
+html[data-persona='p4'] [data-pt='dialog-tabs'] [role='tab'] {
+  height: 2.25rem;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: 999px;
+}
+html[data-persona='p4'] [data-pt='dialog-tabs'] [role='tab']:hover {
+  background: var(--pt-hover);
+  color: var(--foreground);
+}
+html[data-persona='p4'] [data-pt='dialog-tabs'] [role='tab'][aria-selected='true'] {
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+  box-shadow:
+    -2px -1.5px 0 var(--p4-green),
+    2px 1.5px 0 var(--p4-pink);
+}
+html[data-persona='p4'] [data-pt='dialog-tabs'] [role='tab']:focus-visible {
+  outline: 3px solid var(--pt-accent);
+  outline-offset: 2px;
+}
+html[data-persona='p4'] [data-pt='setting-group'] {
+  border-width: 1.5px;
+  border-radius: 1rem;
+  background: var(--card);
+}
+
+/* ---- Phone: the case on top, one screen at a time below, and keys a thumb can hit ---- */
+
+html[data-persona='p4'] [data-pt='mobile-header'] {
+  border-bottom: 3px solid var(--p4-bezel);
+  background: var(--p4-body);
+  color: var(--p4-body-ink);
+}
+html[data-persona='p4'] [data-pt='mobile-header'] > div:first-child {
+  height: 3.5rem;
+}
+/* The switch for the three screens. */
+html[data-persona='p4'] [data-pt='mobile-header'] div:has(> [aria-pressed]) {
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--p4-body-ink) 12%, transparent);
+}
+html[data-persona='p4'] [data-pt='mobile-header'] [aria-pressed] {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+html[data-persona='p4'] [data-pt='mobile-header'] [aria-pressed='true'],
+html[data-persona='p4'] [data-pt='mobile-header'] [aria-pressed='true']:hover {
+  background: var(--p4-plum);
+  color: var(--p4-yellow);
+}
+html[data-persona-paper='dark'][data-persona='p4'] [data-pt='mobile-header'] [aria-pressed='true'],
+html[data-persona-paper='dark'][data-persona='p4'] [data-pt='mobile-header'] [aria-pressed='true']:hover {
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+}
+
+@media (max-width: 47.99rem) {
+  /* The act's name gets the row, its numbers go below. */
+  html[data-persona='p4'] .onw-plan-act > header {
+    flex-wrap: wrap;
+  }
+  html[data-persona='p4'] .onw-plan-act > header::after {
+    display: none;
+  }
+  html[data-persona='p4'] .onw-plan-act > header > button:nth-of-type(2) {
+    flex: 1;
+  }
+  html[data-persona='p4'] .onw-plan-act > header > span {
+    order: 4;
+    flex-basis: 100%;
+    padding-left: 2.75rem;
+  }
+  html[data-persona='p4'] [data-pt='mobile-header'] > div:nth-child(2) [data-slot] {
+    height: 2.75rem;
+  }
+  html[data-persona='p4'] :is([data-pt='left'], [data-pt='right']) [data-pt='panel-tabs'] [data-slot='button'] {
+    height: 2.875rem;
+  }
+  html[data-persona='p4']
+    :is([data-pt='left'], [data-pt='right'])
+    [data-pt='panel-tabs']
+    [data-slot='button'][data-size='icon-sm'] {
+    flex-basis: 2.75rem;
+    width: 2.75rem;
+  }
+  /* A button that opens a menu carries the menu's data-slot, so go by the size. */
+  html[data-persona='p4'] :is([data-pt='toolbar'], [data-pt='agent-head'], [data-pt='composer']) button[data-size],
+  html[data-persona='p4'] [data-pt='search'] [data-slot='input'] {
+    height: 2.75rem;
+  }
+  html[data-persona='p4']
+    :is([data-pt='toolbar'], [data-pt='agent-head'], [data-pt='composer'])
+    button[data-size^='icon'],
+  html[data-persona='p4'] [data-pt='composer'] .bg-popover.bottom-full button {
+    min-height: 2.75rem;
+  }
+  html[data-persona='p4'] [data-pt='composer'] .agent-send {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  html[data-persona='p4'] [data-pt='composer'] .pr-10 {
+    padding-right: 3rem;
+  }
+  html[data-persona='p4'] :is(.pt-row, .pt-section) {
+    min-height: 2.75rem;
+  }
+}

@@ -1,0 +1,586 @@
+/* The Agent, and the full pages: outline, libraries, review, story state, settings. */
+
+/* Text that asks for no colour of its own takes the panel's, not the page's. */
+html[data-persona='p3'] .pt-panel {
+  color: var(--pt-ink);
+}
+
+/* Ink that steps back, without the see-through shades that are too weak on these colours. */
+html[data-persona='p3'] :is(.text-muted-foreground\/50, .text-muted-foreground\/60, .text-muted-foreground\/70, .text-muted-foreground\/80) {
+  color: var(--pt-ink-3);
+}
+html[data-persona='p3'] ::placeholder {
+  color: var(--pt-ink-3);
+}
+html[data-persona='p3'] .pt-panel .pt-row[data-selected] :is(.text-muted-foreground\/50, .text-muted-foreground\/60, .text-muted-foreground\/70, .text-muted-foreground\/80) {
+  color: var(--muted-foreground);
+}
+
+/* An empty place: a new moon, with the picture in it. */
+html[data-persona='p3'] [data-pt='empty'] > div:first-child:has(> svg) {
+  border: 1.5px solid var(--pt-accent-text);
+  background: none;
+  color: var(--pt-accent-text);
+}
+html[data-persona='p3'] [data-pt='empty'] .font-medium {
+  font-weight: 800;
+}
+/* A whole page with nothing open: the moon, half under. */
+html[data-persona='p3'] :is(.justify-center > [data-pt='empty'], .onw-story-state-shell .max-w-lg.rounded-2xl) {
+  position: relative;
+  z-index: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+html[data-persona='p3'] :is(.justify-center > [data-pt='empty'], .onw-story-state-shell .max-w-lg.rounded-2xl)::before {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: 50%;
+  width: 52rem;
+  height: 26rem;
+  background:
+    linear-gradient(176.8deg, transparent 20.3rem, var(--pt-accent) 20.35rem 20.55rem, var(--p3-shallow) 20.6rem, transparent 25.75rem),
+    radial-gradient(circle 12rem at 50% 50%, var(--p3-ghost) calc(100% - 1px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 24% 62%, transparent);
+  content: '';
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+/* The moon is wider than what a narrow window leaves the page: it ends at the list, it does not rise over it.
+   Sideways only: on a phone this is what scrolls. */
+html[data-persona='p3'] [data-pt='library-list'] + section {
+  overflow-x: clip;
+}
+html[data-persona='p3'] .onw-story-state-shell .max-w-lg.rounded-2xl > svg {
+  color: var(--pt-accent-text);
+}
+html[data-persona='p3'] .onw-story-state-shell .max-w-lg.rounded-2xl > h2 {
+  font-weight: 800;
+}
+
+/* The colours a writer gives to entries and labels are Tailwind shades that suit white paper. In the water they
+   come lighter; on paper, and on a chosen row, which is paper too, dark enough to read. */
+html[data-persona='p3'][data-persona-paper='dark'],
+html[data-persona='p3'] .pt-panel {
+  --color-slate-600: #a9b9d8;
+  --color-amber-600: #ffc067;
+  --color-amber-700: #f2b565;
+  --color-orange-600: #ff9e62;
+  --color-yellow-600: #ffdc5e;
+  --color-emerald-600: #52e0a4;
+  --color-blue-600: #86b6ff;
+  --color-purple-600: #cda4ff;
+  --color-pink-600: #ff96c8;
+  --color-red-600: #ff8b93;
+}
+html[data-persona='p3'][data-persona-paper='light'],
+html[data-persona='p3'] .pt-panel .pt-row[data-selected] {
+  --color-slate-600: #475569;
+  --color-amber-600: #a14a07;
+  --color-amber-700: #a14a07;
+  --color-orange-600: #c2410c;
+  --color-yellow-600: #854d0e;
+  --color-emerald-600: #047857;
+  --color-blue-600: #2050e6;
+  --color-purple-600: #8b2be0;
+  --color-pink-600: #be185d;
+  --color-red-600: #c81e1e;
+}
+/* A row in a panel still answers to dark: classes when it is chosen. */
+html[data-persona='p3'] .pt-panel .pt-row[data-selected] {
+  --color-slate-300: #475569;
+  --color-amber-400: #92400e;
+  --color-orange-300: #c2410c;
+  --color-yellow-300: #854d0e;
+  --color-emerald-300: #047857;
+  --color-blue-300: #1d4ed8;
+  --color-violet-300: #6d28d9;
+  --color-purple-300: #7e22ce;
+  --color-pink-300: #be185d;
+  --color-red-300: #b91c1c;
+}
+
+/* --- What a row of the left panel opens beside it --- */
+
+html[data-persona='p3'] .onw-floating-panel .text-vermilion.uppercase {
+  font-size: 0.8125rem;
+  font-style: italic;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+html[data-persona='p3'] .onw-floating-panel .rounded-full:is(.border, :has(> .truncate)) {
+  border: 0;
+  border-radius: 0;
+  background: var(--p3-tint);
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  padding-inline: 0.75rem;
+}
+html[data-persona='p3'] .onw-floating-panel .rounded-full.border-dashed {
+  background: var(--p3-field);
+}
+
+/* --- The Agent --- */
+
+html[data-persona='p3'] [data-pt='agent'] {
+  --color-amber-400: var(--pt-second);
+  --color-amber-500: var(--pt-second);
+  --color-amber-600: var(--pt-second);
+  --color-amber-700: var(--pt-second);
+  --color-orange-400: var(--pt-second);
+  --color-orange-500: var(--pt-second);
+  --color-orange-600: var(--pt-second);
+  background: none;
+}
+html[data-persona='p3'] [data-pt='right'] > aside {
+  background: var(--p3-panel);
+}
+html[data-persona='p3'] [data-pt='agent-head'] {
+  border-bottom: 0;
+  background: linear-gradient(90deg, var(--p3-foam), transparent 78%) 0 100% / 100% 1px no-repeat;
+}
+html[data-persona='p3'] [data-pt='agent-head'] .font-medium {
+  font-weight: 800;
+}
+/* Before the first word there is only the moon. */
+html[data-persona='p3'] [data-pt='agent-empty'] > div:first-child:has(> svg:only-child) {
+  width: 6rem;
+  height: 6rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--p3-moon);
+  clip-path: none;
+  color: #020a2b;
+}
+html[data-persona='p3'] [data-pt='agent-empty'] > .agent-halo::before {
+  inset: -0.625rem;
+  border-color: var(--p3-moon);
+  opacity: 0.45;
+  animation: none;
+}
+html[data-persona='p3'] [data-pt='agent-empty'] > .agent-halo::after {
+  content: none;
+}
+html[data-persona='p3'] [data-pt='agent-empty'] > div:first-child > svg {
+  width: 2rem;
+  height: 2rem;
+}
+html[data-persona='p3'] [data-pt='agent-empty'] .font-medium {
+  font-weight: 800;
+}
+/* What the author said: a slip of lit glass with a cut corner. What came back lies flat on the water. */
+html[data-persona='p3'] .pt-bubble {
+  border-radius: 0;
+  background:
+    linear-gradient(315deg, var(--p3-foam) 9px, transparent 9.75px),
+    linear-gradient(100deg, rgb(84 156 255 / 30%), rgb(84 156 255 / 54%));
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%);
+  color: #fff;
+}
+html[data-persona='p3'] [data-pt='timeline'] .rounded-full.border {
+  border: 0;
+  border-radius: 0;
+  background: var(--p3-tint);
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+html[data-persona='p3'] [data-agent-send-blocked] {
+  border: 0;
+  border-left: 4px solid var(--pt-second);
+  background: rgb(2 10 43 / 45%);
+}
+
+/* The box to write in. Its menus open past its edges, so the slant is a layer of its own. */
+html[data-persona='p3'] [data-pt='composer'] {
+  z-index: 1;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding-inline: 1.125rem 0.875rem;
+}
+html[data-persona='p3'] [data-pt='composer']::before,
+html[data-persona='p3'] [data-pt='composer']::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--p3-foam);
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  content: '';
+  pointer-events: none;
+}
+html[data-persona='p3'] [data-pt='composer']::after {
+  inset: 1.5px 2px;
+  background: #061046;
+}
+html[data-persona='p3'] [data-pt='composer']:has(textarea:focus) {
+  box-shadow: none;
+}
+html[data-persona='p3'] [data-pt='composer']:has(textarea:focus)::before {
+  background: #fff;
+}
+html[data-persona='p3'] [data-pt='composer']:has(textarea:focus)::after {
+  inset: 2.5px 3px;
+}
+html[data-persona='p3'] [data-pt='composer'] [data-slot='textarea'] {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+html[data-persona='p3'] :is(.agent-send, .agent-stop) {
+  border-radius: 0;
+}
+html[data-persona='p3'] .agent-send {
+  --agent-send-ink: #020a2b;
+  width: 40px;
+  background: rgb(125 243 255 / 16%);
+  clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+}
+html[data-persona='p3'] .agent-send::before {
+  background: var(--p3-foam);
+  box-shadow: none;
+}
+html[data-persona='p3'] .agent-send:enabled:hover::before {
+  background: #fff;
+  box-shadow: none;
+}
+html[data-persona='p3'] .agent-send:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2.5px #1238f5;
+}
+/* While a turn runs, its stop button is the moon. */
+html[data-persona='p3'] .agent-stop:not([data-quiet='true']) {
+  border-radius: 50%;
+  background: var(--p3-moon);
+  box-shadow: none;
+  color: #020a2b;
+}
+html[data-persona='p3'] .agent-stop-mark {
+  border-radius: 0;
+}
+
+/* --- Rows and heads of lists that lie on the page --- */
+
+html[data-persona='p3'] [data-pt='library-list'] {
+  border-right: 0;
+}
+html[data-persona='p3'][data-persona-paper='dark'] [data-pt='library-list'] {
+  background: linear-gradient(180deg, #0d2170, #0a1a55 46%, #081440);
+}
+html[data-persona='p3'][data-persona-paper='light'] [data-pt='library-list'] {
+  background: linear-gradient(180deg, #dcebff, #e9f2ff 46%, #eef5ff);
+}
+html[data-persona='p3'] [data-pt='library-list'] .pt-section {
+  background: linear-gradient(90deg, var(--p3-tint-2), transparent 88%);
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  font-weight: 700;
+  color: var(--foreground);
+}
+html[data-persona='p3'] [data-pt='library-list'] .pt-row {
+  padding-right: 1.125rem;
+  padding-left: 0.875rem;
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+html[data-persona='p3'] [data-pt='library-list'] .pt-row:hover {
+  background: var(--p3-tint);
+}
+html[data-persona='p3'] [data-pt='library-list'] :is(.pt-row, .pt-section):focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+html[data-persona='p3'] [data-pt='library-list'] .pt-row[data-selected] {
+  --ring: var(--p3-pick-accent);
+  --destructive: var(--p3-pick-danger);
+  --foreground: var(--p3-pick-ink);
+  --muted-foreground: var(--p3-pick-ink-2);
+  --ss-accent: var(--p3-pick-accent);
+  background: linear-gradient(98deg, var(--p3-pick) calc(100% - 15px), var(--p3-magenta) calc(100% - 14px));
+  color: var(--p3-pick-ink);
+  font-weight: 700;
+}
+/* Its shape says it is the open one; the bar at its edge is not needed. */
+html[data-persona='p3'] [data-pt='library-list'] .pt-row[data-selected]::before {
+  content: none;
+}
+html[data-persona='p3'] [data-pt='library-list'] .pt-row[data-selected] [class*='text-muted-foreground'] {
+  color: var(--p3-pick-ink-2);
+}
+html[data-persona='p3'] [data-pt='library-list'] .pt-row[data-selected] [data-slot='switch'] {
+  background: var(--p3-pick-ink-2);
+}
+html[data-persona='p3'] [data-pt='library-list'] .pt-row[data-selected] [data-slot='switch'][aria-checked='true'] {
+  background: var(--p3-pick-accent);
+}
+html[data-persona='p3'] [data-pt='library-list'] .pt-row[data-selected] [data-slot='switch'] > * {
+  background: var(--p3-pick);
+}
+/* A phone has the name in a field of several lines. */
+html[data-persona='p3'] [data-pt='library-list'] ~ section > header :is(h2, input.text-lg, textarea.text-lg) {
+  font-size: 1.375rem;
+  font-weight: 800;
+}
+html[data-persona='p3'] [data-pt='library-list'] ~ section [role='tablist'] {
+  gap: 0.125rem;
+  margin-inline: -0.875rem;
+}
+html[data-persona='p3'] [data-pt='library-list'] ~ section [role='tab'] {
+  padding: 0.5rem 0.875rem;
+}
+
+/* --- Outline --- */
+
+html[data-persona='p3'] [data-pt='paper']:has(.onw-plan-act) {
+  counter-reset: p3-act;
+}
+html[data-persona='p3'] .onw-plan-act {
+  counter-increment: p3-act;
+}
+html[data-persona='p3'] .onw-plan-act > header {
+  background: linear-gradient(90deg, var(--pt-accent), transparent 62%) 0 100% / 100% 3px no-repeat var(--pt-bg);
+  backdrop-filter: none;
+}
+html[data-persona='p3'] .onw-plan-act > header > button[aria-expanded]::before {
+  margin-right: 0.25rem;
+  font-family: var(--p3-display);
+  font-size: 1.875rem;
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 112%;
+  letter-spacing: -0.06em;
+  line-height: 1.75rem;
+  color: var(--pt-accent-text);
+  content: counter(p3-act, decimal-leading-zero) / '';
+}
+html[data-persona='p3'] [data-act-grid] {
+  margin-top: 0.75rem;
+  background: none;
+  padding: 0;
+}
+html[data-persona='p3'] .onw-plan-card {
+  border: 0;
+  background: linear-gradient(315deg, var(--p3-corner, transparent) 15px, var(--p3-card, var(--pt-surface)) 15.75px);
+  box-shadow: none;
+}
+html[data-persona='p3'] .onw-plan-card:hover {
+  --p3-corner: var(--p3-magenta);
+  --p3-card: var(--pt-fill);
+}
+html[data-persona='p3'][data-persona-paper='light'] .onw-plan-card {
+  --p3-card: #e4eefc;
+}
+html[data-persona='p3'][data-persona-paper='light'] .onw-plan-card:hover {
+  --p3-card: #d3e3fb;
+}
+html[data-persona='p3'] .onw-plan-card > div:first-child > span:first-child {
+  font-family: var(--p3-display);
+  font-size: 1.375rem;
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  color: var(--pt-accent-text);
+}
+html[data-persona='p3'] .onw-plan-card .rounded-full:not([class*='dot']) {
+  border-radius: 0;
+}
+html[data-persona='p3'] .onw-plan-slot[data-dragging] > .onw-plan-card,
+html[data-persona='p3'] .onw-plan-slot.onw-plan-settling > .onw-plan-card {
+  border: 1.5px dashed var(--pt-line-2);
+  background: none;
+}
+html[data-persona='p3'] .onw-plan-lifted {
+  --p3-corner: var(--p3-magenta);
+  --p3-card: var(--pt-hover);
+  box-shadow: 0 22px 44px -14px rgb(2 10 43 / 70%);
+}
+
+/* --- Review: the page that gives results, so it may speak up --- */
+
+html[data-persona='p3'] [data-pt='review-title'] {
+  gap: 0.625rem;
+  font-size: 1.0625rem;
+  font-style: italic;
+  font-weight: 900;
+  color: var(--pt-ink);
+}
+html[data-persona='p3'] [data-pt='review-title'] > span {
+  width: 0.875rem;
+  height: 1rem;
+  border-radius: 0;
+  background: var(--pt-accent);
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+html[data-persona='p3'] [data-pt='review-title'] + div {
+  background: linear-gradient(90deg, var(--pt-accent), transparent);
+}
+html[data-persona='p3'] :is([data-pt='review-card'], [data-pt='stat-tile']) {
+  border: 0;
+  background: linear-gradient(225deg, transparent 15px, var(--p3-tile, var(--pt-surface)) 15.75px);
+  box-shadow: none;
+}
+html[data-persona='p3'][data-persona-paper='light'] :is([data-pt='review-card'], [data-pt='stat-tile']) {
+  --p3-tile: #fff;
+  filter: drop-shadow(0 1px 0 rgb(18 56 245 / 14%));
+}
+html[data-persona='p3'] :is([data-pt='review-card-head'], [data-pt='stat-tile']) span:has(> svg:only-child) {
+  border-radius: 0;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+html[data-persona='p3'] [data-pt='review-card-head'] span:has(> svg:only-child) {
+  background: var(--pt-accent);
+  color: var(--pt-accent-ink);
+}
+html[data-persona='p3'] [data-pt='review-card-head'] h3 {
+  font-weight: 800;
+}
+html[data-persona='p3'] [data-pt='review-card'] .opacity-60.tabular-nums {
+  opacity: 0.9;
+}
+html[data-persona='p3'] [data-pt='stat-tile'] {
+  --color-emerald-400: var(--pt-accent-text);
+  --color-emerald-600: var(--pt-accent-text);
+}
+html[data-persona='p3'] [data-pt='stat-tile'] .tabular-nums {
+  overflow: visible;
+  font-family: var(--p3-display);
+  font-size: 2.25rem;
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: -0.05em;
+  line-height: 2.375rem;
+}
+html[data-persona='p3'] [data-pt='stat-tile'] .tabular-nums > span {
+  font-family: var(--p3-text);
+  font-style: normal;
+  letter-spacing: 0;
+}
+/* The one number that leads: a piece of the sea. */
+html[data-persona='p3'] [data-pt='stat-tile'].bg-gradient-to-br {
+  --muted-foreground: #dcefff;
+  --review-accent: #fff;
+  --p3-tile: transparent;
+  background: linear-gradient(112deg, #1238f5, #0a18c8 62%, #0b2cd6);
+  clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%);
+  filter: none;
+  color: #fff;
+}
+html[data-persona='p3'] [data-pt='stat-tile'].bg-gradient-to-br span:has(> svg:only-child) {
+  background: #fff;
+  color: #0a18c8;
+}
+
+@media (max-width: 47.99rem) {
+  html[data-persona='p3'] [data-pt='stat-tile'] svg[aria-hidden='true'].h-8 {
+    width: 3.25rem;
+  }
+}
+
+/* --- Settings --- */
+
+html[data-persona='p3'] :is([data-pt='dialog-tabs'], .onw-floating-panel [role='tablist']) {
+  border-bottom: 0;
+  background: linear-gradient(90deg, var(--pt-accent), transparent 82%) 0 100% / 100% 2px no-repeat;
+}
+html[data-persona='p3'] :is([data-pt='dialog-tabs'], .onw-floating-panel, [data-pt='library-list'] ~ section) [role='tab'] {
+  position: relative;
+  z-index: 0;
+  border-bottom: 0;
+}
+html[data-persona='p3'] :is([data-pt='dialog-tabs'], .onw-floating-panel, [data-pt='library-list'] ~ section) [role='tab']:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -1px;
+}
+html[data-persona='p3'] .onw-floating-panel [role='tablist'] {
+  gap: 0;
+  padding: 0 0.75rem;
+}
+html[data-persona='p3'] .onw-floating-panel [role='tab'] {
+  padding: 0.75rem;
+}
+html[data-persona='p3'] .onw-floating-panel [role='tablist'] > span {
+  display: none;
+}
+html[data-persona='p3'] :is([data-pt='dialog-tabs'], .onw-floating-panel, [data-pt='library-list'] ~ section) [role='tab'][aria-selected='true'] {
+  --muted-foreground: var(--p3-pick-ink-2);
+  color: var(--p3-pick-ink);
+  font-weight: 800;
+}
+html[data-persona='p3'] :is([data-pt='dialog-tabs'], .onw-floating-panel, [data-pt='library-list'] ~ section) [role='tab'][aria-selected='true']::before,
+html[data-persona='p3'] :is([data-pt='dialog-tabs'], .onw-floating-panel, [data-pt='library-list'] ~ section) [role='tab'][aria-selected='true']::after {
+  position: absolute;
+  z-index: -1;
+  inset: 5px 0;
+  background: var(--p3-pick);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  content: '';
+}
+html[data-persona='p3'] :is([data-pt='dialog-tabs'], .onw-floating-panel, [data-pt='library-list'] ~ section) [role='tab'][aria-selected='true']::before {
+  z-index: -2;
+  background: var(--p3-magenta);
+  transform: translate(4px, 3px);
+}
+html[data-persona='p3'] [data-pt='setting-group'] {
+  border: 0;
+  border-left: 3px solid var(--pt-accent);
+  border-radius: 0;
+  background: var(--p3-tint);
+}
+html[data-persona='p3'] [data-slot='card'] {
+  border: 0;
+  background: linear-gradient(225deg, transparent 15px, var(--card) 15.75px);
+  box-shadow: none;
+}
+html[data-persona='p3'][data-persona-paper='light'] [data-slot='card'] {
+  background: linear-gradient(225deg, transparent 15px, var(--pt-fill) 15.75px);
+}
+html[data-persona='p3'] [data-slot='card-title'] {
+  font-weight: 800;
+}
+html[data-persona='p3'] [data-slot='badge'] {
+  border: 0;
+  border-radius: 0;
+  background: var(--p3-tint);
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+/* The settings windows wear their word large, cut by the window's edge. */
+html[data-persona='p3'] [data-slot='dialog-content']:has(> [data-pt='dialog-tabs'])::before {
+  position: absolute;
+  z-index: -1;
+  top: -1.125rem;
+  right: 3rem;
+  font-family: var(--p3-display);
+  font-size: 6.5rem;
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 118%;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  color: var(--p3-ghost);
+  content: 'CONFIG' / '';
+  pointer-events: none;
+}
+
+/* --- Story state --- */
+
+html[data-persona='p3'],
+html[data-persona='p3'] :is(.pt-panel, .onw-story-state-shell) {
+  --ss-accent-soft: var(--p3-tint);
+}
+/* Dark enough for a word on a tint of itself. */
+html[data-persona='p3'][data-persona-paper='light'],
+html[data-persona='p3'][data-persona-paper='light'] .onw-story-state-shell {
+  --ss-starts: #04714f;
+}
+html[data-persona='p3'] .onw-story-state-shell h1 {
+  font-size: 1.0625rem;
+  font-style: italic;
+  font-weight: 900;
+}
+html[data-persona='p3'] :is(.onw-ss-controls, .onw-ss-minimap, .onw-ss-switch-track, .onw-ss-switch-knob) {
+  border-radius: 0;
+}
+html[data-persona='p3'] .onw-story-state-shell .text-\[11px\] > .opacity-70 {
+  opacity: 1;
+}
+html[data-persona='p3'] .onw-ss-legend-chip:hover .text-ss-text-faint {
+  color: var(--ss-text-muted);
+}

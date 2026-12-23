@@ -18,7 +18,8 @@ export function SortableMessageCard({
     onCopy,
     onDelete,
     t,
-    insertRequest,
+    insertText,
+    onInserted,
     onEditorFocus,
 }: {
     message: PromptMessage
@@ -28,7 +29,8 @@ export function SortableMessageCard({
     onCopy: () => void
     onDelete: () => void
     t: (key: string) => string
-    insertRequest?: { id: number; text: string } | null
+    insertText?: string | null
+    onInserted?: () => void
     onEditorFocus?: () => void
 }) {
     const {
@@ -60,7 +62,7 @@ export function SortableMessageCard({
                 <div className="flex items-center gap-1.5">
                     <button
                         type="button"
-                        className="flex h-7 w-6 cursor-grab items-center justify-center rounded text-muted-foreground/70 outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing"
+                        className="flex h-7 w-6 cursor-grab touch-none items-center justify-center rounded text-muted-foreground/70 outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing max-md:size-10"
                         {...attributes}
                         {...listeners}
                         aria-label={t('actions.reorder')}
@@ -108,7 +110,8 @@ export function SortableMessageCard({
                 onChange={onContentChange}
                 className="h-[270px] rounded-none border-0"
                 placeholder={t('editor.instructionsPlaceholder')}
-                insertRequest={insertRequest}
+                insertText={insertText}
+                onInserted={onInserted}
                 onEditorFocus={onEditorFocus}
             />
         </div>

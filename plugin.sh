@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes plugins: new, dev, save, check. See PLUGINS.md. Starting ONW with plugins is `launcher.sh plugins`.
+# Makes plugins: new, dev, save, check. See PLUGINS.md. Starting ONW with plugins is launcher-plugins.sh.
 set -u
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"

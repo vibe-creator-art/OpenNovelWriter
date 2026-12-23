@@ -1,0 +1,621 @@
+/* The editor as a television: the tuner on top, three screens set into the case. */
+
+@media (min-width: 48rem) {
+  html[data-persona='p4'] [data-pt='editor'] {
+    position: relative;
+    background: var(--p4-body);
+    isolation: isolate;
+  }
+  /* The lights go down while the author types. */
+  html[data-persona='p4'] [data-pt='editor']::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--p4-body-dim);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.5s ease;
+  }
+  html[data-persona='p4'][data-pt-hush] [data-pt='editor']::before {
+    opacity: 1;
+    transition-duration: 1.4s;
+  }
+
+  html[data-persona='p4'] [data-pt='body'] {
+    gap: 10px;
+    padding: 0 12px 12px;
+  }
+  html[data-persona='p4'] [data-pt-page='focus'] [data-pt='body'] {
+    padding: 12px;
+  }
+
+  /* A screen: a dark bezel sunk into the case, with a lip that catches the light below. */
+  html[data-persona='p4'] [data-pt='center'],
+  html[data-persona='p4'] [data-pt='left'],
+  html[data-persona='p4'] [data-pt='right'] {
+    border: 3px solid var(--p4-bezel);
+    border-radius: 22px / 19px;
+    box-shadow:
+      0 0 0 2px var(--p4-body-line),
+      0 3px 0 2px var(--p4-body-shine);
+  }
+  html[data-persona='p4'] [data-pt='center'] {
+    background: var(--background);
+  }
+  html[data-persona='p4'] [data-pt='left'],
+  html[data-persona='p4'] [data-pt='right'] {
+    position: relative;
+    min-height: 0;
+    background: var(--background);
+    color: var(--foreground);
+  }
+  html[data-persona='p4'] .pt-panel > aside {
+    border-width: 0;
+    border-radius: 18px / 15px;
+  }
+  /* The frames take room the app does not count: in a narrow window the right screen gives it to the page. */
+  html[data-persona='p4'] :is([data-pt='right'], [data-pt='right'] > aside) {
+    min-width: 0;
+    flex-shrink: 1;
+  }
+  html[data-persona='p4'] [data-pt='center'] {
+    min-width: min(20rem, 26vw);
+  }
+}
+html[data-persona='p4'] .pt-panel > aside {
+  background: var(--background);
+}
+
+/* ---- The top of the set ---- */
+
+.p4-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  height: 62px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px 0 12px;
+  color: var(--p4-body-ink);
+}
+.p4-top button {
+  outline: none;
+}
+.p4-top button:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--p4-body),
+    0 0 0 4px var(--p4-body-ink);
+}
+.p4-top-dial {
+  display: flex;
+  height: 50px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding-right: 10px;
+  border-radius: 25px 12px 12px 25px;
+  text-align: left;
+}
+.p4-top-dial .p4-dial {
+  width: 50px;
+  height: 50px;
+}
+.p4-top-dial span {
+  display: grid;
+  gap: 2px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.p4-top-dial em {
+  font-family: var(--p4-word);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.p4-top-dial:hover .p4-dial-knob {
+  /* A nudge: the knob asks to be turned. */
+  rotate: 14deg;
+}
+.p4-top-title {
+  display: flex;
+  min-width: 0;
+  max-width: 11rem;
+  height: 46px;
+  flex: 0 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 0.5rem 0 0.25rem;
+  border-radius: 10px;
+  text-align: left;
+}
+.p4-top-title span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+}
+.p4-top-title svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  stroke-width: 2.6;
+}
+.p4-top-title strong {
+  overflow: hidden;
+  font-family: var(--p4-name);
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.p4-top-dial, .p4-top-title):hover {
+  background: rgb(255 255 255 / 34%);
+}
+html[data-persona-paper='dark'] :is(.p4-top-dial, .p4-top-title):hover {
+  background: rgb(255 228 92 / 14%);
+}
+
+/* The tuner: a strip of dark glass. Behind the channel that is on, the lamp is lit and the needle stands. */
+.p4-tuner {
+  container: p4-tuner / inline-size;
+  position: relative;
+  display: grid;
+  width: calc(var(--count) * 88px);
+  min-width: calc(var(--count) * 54px);
+  height: 46px;
+  flex-shrink: 1;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  border-radius: 14px;
+  background: var(--p4-plum);
+  box-shadow:
+    0 0 0 2px var(--p4-body-line),
+    0 3px 0 1px var(--p4-body-shine),
+    inset 0 3px 0 rgb(0 0 0 / 35%);
+}
+html[data-persona-paper='dark'] .p4-tuner {
+  background: #160a10;
+}
+.p4-tuner-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(100% / var(--count));
+  pointer-events: none;
+  transform: translateX(calc(var(--at) * 100%));
+  transition: transform 0.26s var(--p4-pop);
+}
+.p4-tuner-mark::before {
+  content: '';
+  position: absolute;
+  inset: 4px 3px;
+  border-radius: 10px;
+  background: var(--p4-yellow);
+  box-shadow:
+    -2px -1.5px 0 var(--p4-green),
+    2px 1.5px 0 var(--p4-pink);
+}
+.p4-tuner-mark::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 16px;
+  height: 15px;
+  background: var(--p4-pink);
+  clip-path: polygon(0 0, 100% 0, 58% 78%, 58% 100%, 42% 100%, 42% 78%);
+  transform: translateX(-50%);
+}
+.p4-channel {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1px;
+  padding-bottom: 6px;
+  border-radius: 12px;
+  color: var(--p4-cream);
+}
+/* The scale's ticks. */
+.p4-channel::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  left: 8px;
+  height: 4px;
+  background: repeating-linear-gradient(to right, var(--p4-yellow) 0 1.5px, transparent 1.5px calc(20% - 0.3px));
+  opacity: 0.55;
+}
+.p4-channel em {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  font-family: var(--p4-word);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+.p4-channel em i {
+  color: var(--p4-yellow);
+  font-family: var(--p4-digit);
+  font-size: 0.6875rem;
+  font-style: normal;
+  font-weight: 400;
+}
+@container p4-tuner (max-width: 33.5rem) {
+  .p4-channel em i {
+    display: none;
+  }
+}
+.p4-channel > span {
+  overflow: hidden;
+  max-width: 100%;
+  padding: 0 4px;
+  font-size: 0.6875rem;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.p4-channel:hover {
+  color: var(--p4-yellow);
+}
+.p4-channel[aria-current],
+.p4-channel[aria-current] em i {
+  color: var(--p4-plum);
+}
+.p4-channel[aria-current] > span {
+  font-weight: 700;
+}
+.p4-channel[aria-current]::before {
+  opacity: 0;
+}
+.p4-top .p4-channel:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--p4-cream);
+}
+.p4-top .p4-channel[aria-current]:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--p4-plum);
+}
+
+.p4-top-grille {
+  min-width: 0;
+  height: 26px;
+  flex: 1;
+  background: repeating-linear-gradient(to right, var(--p4-body-line) 0 3px, transparent 3px 10px);
+  border-radius: 6px;
+}
+.p4-top-tools {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  color: var(--p4-body-ink);
+}
+.p4-top-date {
+  flex-shrink: 0;
+}
+.p4-top-buttons {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+.p4-top-buttons button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--p4-plum);
+  color: var(--p4-yellow);
+}
+.p4-top-buttons button:hover {
+  background: var(--p4-orange);
+  color: var(--p4-plum);
+}
+.p4-top-buttons svg {
+  width: 1.0625rem;
+  height: 1.0625rem;
+  stroke-width: 2.3;
+}
+
+@media (max-width: 87.5rem) {
+  .p4-tuner {
+    width: calc(var(--count) * 78px);
+  }
+  .p4-top-date span:not(.p4-date-icon),
+  .p4-top-date i {
+    display: none;
+  }
+}
+@media (max-width: 75rem) {
+  .p4-top {
+    gap: 8px;
+  }
+  .p4-top-dial {
+    padding-right: 0;
+  }
+  .p4-top-dial span {
+    display: none;
+  }
+  .p4-top-title {
+    max-width: 8rem;
+  }
+  .p4-tuner {
+    width: calc(var(--count) * 62px);
+  }
+  .p4-channel em {
+    font-size: 0.9375rem;
+  }
+  .p4-channel em i,
+  .p4-top-date {
+    display: none;
+  }
+}
+@media (max-width: 61rem) {
+  .p4-top-title {
+    display: none;
+  }
+}
+
+/* ---- Side panels ---- */
+
+/* The tabs are the set's preset keys. The one that is in has its lamp on. */
+html[data-persona='p4'] [data-pt='panel-tabs'] {
+  border-bottom: 0;
+}
+html[data-persona='p4'] [data-pt='panel-tabs'] > div {
+  gap: 4px;
+  padding: 7px 7px 5px;
+}
+html[data-persona='p4'] [data-pt='left'] [data-pt='panel-tabs'] > div {
+  display: flex;
+  gap: 3px;
+}
+html[data-persona='p4'] [data-pt='left'] [data-pt='panel-tabs'] > div > div {
+  display: none;
+}
+html[data-persona='p4'] [data-pt='panel-tabs'] [data-slot='button'] {
+  position: relative;
+  min-width: 0;
+  height: 38px;
+  flex: 1 1 0;
+  border: 0;
+  border-radius: 11px;
+  background: var(--card);
+  box-shadow:
+    inset 0 0 0 1.5px var(--pt-line-2),
+    inset 0 -4px 0 var(--pt-line);
+}
+html[data-persona='p4'] [data-pt='left'] [data-pt='panel-tabs'] [data-slot='button'] {
+  width: auto;
+  height: 46px;
+  /* Five names, in English long ones: a longer one takes room from a shorter one. */
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0;
+  font-size: 0.6875rem;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+html[data-persona='p4'] [data-pt='left'] [data-pt='panel-tabs'] [data-slot='button'] span {
+  max-width: 100%;
+}
+html[data-persona='p4'] [data-pt='panel-tabs'] [data-slot='button'][data-size='icon-sm'] {
+  flex: 0 0 28px;
+  width: 28px;
+  background: transparent;
+  box-shadow: none;
+}
+html[data-persona='p4'] [data-pt='right'] [data-pt='panel-tabs'] [data-slot='button'][data-size='icon-sm'] {
+  width: 100%;
+}
+html[data-persona='p4'] [data-pt='panel-tabs'] [data-slot='button']:hover {
+  background: var(--pt-hover);
+  color: var(--foreground);
+}
+html[data-persona='p4'] [data-pt='panel-tabs'] [data-slot='button'][data-active] {
+  background: var(--p4-plum);
+  color: var(--p4-yellow);
+  box-shadow: inset 0 3px 0 rgb(0 0 0 / 45%);
+}
+html[data-persona-paper='dark'][data-persona='p4'] [data-pt='panel-tabs'] [data-slot='button'][data-active] {
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+  box-shadow: inset 0 3px 0 rgb(34 16 26 / 26%);
+}
+html[data-persona='p4'] [data-pt='panel-tabs'] [data-slot='button'][data-active]::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--p4-pink);
+}
+html[data-persona='p4'] [data-pt='panel-tabs'] [data-slot='button']:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--pt-accent);
+}
+
+html[data-persona='p4'] [data-pt='toolbar'] {
+  border-bottom: 2px dashed var(--pt-line-2);
+}
+html[data-persona='p4'] [data-pt='search'] [data-slot='input'] {
+  border-radius: 999px;
+}
+
+html[data-persona='p4'] .pt-section {
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+html[data-persona='p4'] .pt-section svg {
+  color: var(--pt-accent-text);
+  stroke-width: 3;
+}
+
+/* A row is a capsule that comes out of the panel's left edge. */
+html[data-persona='p4'] .pt-row {
+  margin-left: -0.5rem;
+  padding-left: 1rem;
+  border-radius: 0 1rem 1rem 0;
+  transition: none;
+}
+html[data-persona='p4'] .pt-row:hover {
+  background: var(--pt-hover);
+}
+html[data-persona='p4'] [data-row-number] {
+  font-family: var(--p4-digit);
+  font-size: 0.75rem;
+}
+html[data-persona='p4'] :is(.pt-row[data-selected='true'], .pt-section.pt-selected) {
+  --foreground: #22101a;
+  --muted-foreground: #5a3324;
+  --accent: rgb(34 16 26 / 14%);
+  --accent-foreground: #22101a;
+  background: var(--p4-yellow);
+  color: #22101a;
+  box-shadow:
+    -2px -2px 0 var(--p4-green),
+    2px 2px 0 var(--p4-pink);
+  font-weight: 700;
+}
+html[data-persona='p4'] .pt-row[data-selected='true'] :is(.truncate, .break-words) {
+  color: inherit;
+}
+html[data-persona='p4'] .pt-row[data-selected='true'] .onw-title-serif {
+  background: var(--p4-plum);
+  color: var(--p4-yellow);
+}
+/* An entry no chapter mentions is told by its faded mark and its lighter weight; its name stays readable. */
+html[data-persona='p4'] .pt-row span.opacity-60 {
+  opacity: 1;
+}
+html[data-persona='p4'] :is(.pt-row, .pt-section):focus-visible,
+html[data-persona='p4'] .pt-section button:focus-visible {
+  outline: 2.5px solid var(--pt-accent);
+  outline-offset: -2.5px;
+  box-shadow: none;
+}
+
+/* What a row opens beside the panel is a set of its own, standing in front of the page. */
+@media (min-width: 48rem) {
+  html[data-persona='p4'] .onw-floating-panel {
+    width: calc(100% - 20px);
+    height: calc(100% - 16px);
+    margin: 8px 8px 8px 12px;
+    border: 3px solid var(--p4-plum);
+    border-radius: 1.25rem;
+    box-shadow:
+      0 0 0 5px var(--p4-yellow),
+      0 0 0 8px var(--p4-plum),
+      7px 11px 0 6px rgb(34 16 26 / 26%);
+  }
+}
+
+/* ---- The page: a caption along the top of the screen, then nothing but paper ---- */
+
+html[data-persona='p4'] [data-pt='context-bar'] {
+  border-bottom: 0;
+  background: var(--p4-plum);
+  color: var(--p4-cream);
+}
+html[data-persona='p4'] [data-pt='progress'] {
+  height: 5px;
+  background: rgb(255 248 220 / 14%);
+}
+html[data-persona='p4'] [data-pt='progress'] > div {
+  background: var(--p4-stripes);
+}
+html[data-persona='p4'] [data-pt='head-number'] {
+  display: inline-flex;
+  align-items: center;
+  height: 1.625rem;
+  padding: 0 0.75rem;
+  border-radius: 999px;
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+  font-family: var(--p4-digit);
+  font-size: 0.875rem;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+html[data-persona='p4'] [data-pt='chapter-head'] [data-pt='head-number'] {
+  margin-bottom: 0.25rem;
+}
+html[data-persona='p4'] [data-pt='act-head'] [data-pt='head-number'] {
+  gap: 0.625rem;
+  height: 2rem;
+  padding: 0 0.875rem;
+  background: var(--p4-plum);
+  color: var(--p4-yellow);
+  font-size: 1rem;
+}
+html[data-persona-paper='dark'][data-persona='p4'] [data-pt='act-head'] [data-pt='head-number'] {
+  background: #45273a;
+}
+html[data-persona='p4'] [data-pt='act-head'] [data-pt='head-number']::before,
+html[data-persona='p4'] [data-pt='act-head'] [data-pt='head-number']::after {
+  content: '';
+  width: 0.75rem;
+  height: 0.75rem;
+  background: var(--p4-orange);
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+html[data-persona='p4'] :is([data-pt='act-head'], [data-pt='chapter-head']) button[data-state='open'] {
+  border-radius: 999px;
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+}
+html[data-persona='p4'] [data-pt='head-rule'] {
+  width: 3.25rem;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--p4-stripes);
+}
+
+/* ---- The Agent: a phone-in ---- */
+
+html[data-persona='p4'] [data-pt='agent'] {
+  background: var(--background);
+}
+html[data-persona='p4'] [data-pt='agent-head'] {
+  border-bottom: 2px dashed var(--pt-line-2);
+}
+html[data-persona='p4'] .pt-bubble {
+  /* What the author mentions is written in the bubble's own ink. */
+  --ss-accent: var(--p4-plum);
+  --ss-accent-text: var(--p4-plum);
+  border-radius: 1.125rem 1.125rem 0.25rem 1.125rem;
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+}
+html[data-persona-paper='dark'][data-persona='p4'] .pt-bubble {
+  --ss-accent: var(--p4-yellow);
+  --ss-accent-text: var(--p4-lemon);
+  background: #4b2a3b;
+  color: #fff3d6;
+  box-shadow: inset 0 0 0 1.5px rgb(255 217 26 / 60%);
+}
+html[data-persona='p4'] [data-pt='composer'] {
+  border: 3px solid transparent;
+  border-radius: 1.375rem;
+  background:
+    linear-gradient(#2b141f, #2b141f) padding-box,
+    linear-gradient(100deg, var(--p4-yellow), var(--p4-orange)) border-box;
+  box-shadow: none;
+}
+html[data-persona='p4'] [data-pt='composer']:has(textarea:focus) {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--p4-orange) 45%, transparent);
+}

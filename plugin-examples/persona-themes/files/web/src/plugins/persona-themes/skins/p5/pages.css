@@ -1,0 +1,530 @@
+/* The pages that are not for writing. Sheets here are drawn by a card's own ::before and ::after, not cut out of
+   the card itself: menus, tips and dragged copies have to be able to leave it. */
+
+/* ---------- Outline: a black bar for each act, its chapters pinned on the line that comes down from it ---------- */
+html[data-persona='p5'] .onw-plan-act {
+  margin-bottom: 1.5rem;
+}
+html[data-persona='p5'] .onw-plan-act > header {
+  --foreground: var(--pt-bg);
+  --muted-foreground: color-mix(in srgb, var(--pt-bg) 80%, var(--p5-edge));
+  --muted: color-mix(in srgb, var(--pt-bg) 20%, var(--p5-edge));
+  isolation: isolate;
+  padding: 0.5rem 1.5rem 0.5rem 0.5rem;
+  background: none;
+  backdrop-filter: none;
+  color: var(--pt-bg);
+  font-family: var(--p5-label);
+}
+html[data-persona='p5'] .onw-plan-act > header::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--p5-edge);
+  clip-path: polygon(0 0, 100% 4%, calc(100% - 13px) 96%, 0 100%);
+}
+html[data-persona='p5'] .onw-plan-act > header::after {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  inset: 8px -6px -5px 62%;
+  background: var(--p5-red);
+  clip-path: polygon(0 100%, 4% 40%, 100% 0, calc(100% - 13px) 96%);
+}
+html[data-persona='p5'] .onw-plan-act > header .onw-plan-title {
+  font-family: var(--p5-label);
+  font-size: 1.25rem;
+  font-weight: 900;
+}
+html[data-persona='p5'] .onw-plan-act > header > [aria-expanded] > svg {
+  color: var(--p5-red);
+  stroke-width: 5;
+}
+html[data-persona='p5'] .onw-plan-act > header button:hover {
+  background: var(--p5-red);
+  color: #fff;
+}
+html[data-persona='p5'] .onw-plan-act > header > [aria-expanded]:hover > svg {
+  color: #fff;
+}
+html[data-persona='p5'] .onw-plan-act > header button:hover .onw-plan-title {
+  color: #fff;
+}
+html[data-persona='p5'] [data-act-grid] {
+  position: relative;
+  gap: 1.375rem 1.25rem;
+  margin-top: 0;
+  padding: 1.5rem 0.5rem 0.75rem 2rem;
+  background: none;
+  animation: none;
+}
+html[data-persona='p5'] [data-act-grid]::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 1.25rem;
+  left: 0.375rem;
+  width: 6px;
+  background: var(--p5-edge);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), 0 100%);
+}
+html[data-persona='p5'] .onw-plan-card {
+  position: relative;
+  isolation: isolate;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  transition: none;
+}
+html[data-persona='p5'] .onw-plan-card::before,
+html[data-persona='p5'] .onw-plan-card::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--pt-surface);
+  clip-path: polygon(0 1.5%, 100% 0, 98.8% 100%, 1% 98.4%);
+}
+html[data-persona='p5'] .onw-plan-card::after {
+  z-index: -2;
+  inset: -3px -8px -8px -3px;
+  background: var(--p5-edge);
+  clip-path: polygon(0 1.2%, 99% 0, 100% 99%, 36% 100%, 35% 98.8%, 0.6% 98%);
+}
+html[data-persona='p5'] .onw-plan-slot:nth-child(3n + 2) .onw-plan-card::before {
+  clip-path: polygon(1% 0, 99% 1.4%, 100% 98.6%, 0 100%);
+}
+html[data-persona='p5'] .onw-plan-slot:nth-child(3n) .onw-plan-card::before {
+  clip-path: polygon(0 0, 98.8% 0.6%, 100% 100%, 0.8% 99%);
+}
+html[data-persona='p5'] .onw-plan-slot:is(:hover, :focus-visible) .onw-plan-card::after,
+html[data-persona='p5'] .onw-plan-lifted::after {
+  background: var(--p5-red);
+}
+html[data-persona='p5'] .onw-plan-slot:focus-visible {
+  box-shadow: none;
+}
+/* Picked up: its place on the board stays as a pale patch. */
+html[data-persona='p5'] :is(.onw-plan-slot[data-dragging], .onw-plan-slot.onw-plan-settling) > .onw-plan-card::before {
+  background: none;
+}
+html[data-persona='p5'] :is(.onw-plan-slot[data-dragging], .onw-plan-slot.onw-plan-settling) > .onw-plan-card::after {
+  background: var(--pt-hover);
+}
+/* The chapter's number is a label glued over the corner. */
+html[data-persona='p5'] .onw-plan-card > div:first-child {
+  padding-left: 1.75rem;
+}
+html[data-persona='p5'] .onw-plan-card > div:first-child > span:first-child {
+  position: absolute;
+  top: -0.5rem;
+  left: -0.625rem;
+  padding: 0.25rem 0.625rem 0.1875rem 0.5rem;
+  background: var(--p5-edge);
+  clip-path: polygon(4% 9%, 100% 0, 91% 94%, 0 100%);
+  color: var(--pt-bg);
+  font-family: 'Anton', sans-serif;
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+  transform: rotate(-3deg);
+}
+html[data-persona='p5'] .onw-plan-card .onw-plan-title {
+  font-family: 'Noto Serif SC Variable', ui-serif, Georgia, 'Songti SC', serif;
+  font-size: 1.0625rem;
+  font-weight: 900;
+}
+html[data-persona='p5'] .onw-plan-act ~ button {
+  border: 3px solid var(--p5-edge);
+  color: var(--pt-ink);
+  font-weight: 800;
+}
+html[data-persona='p5'] .onw-plan-act ~ button:is(:hover, :focus-visible) {
+  background: var(--p5-edge);
+  color: var(--pt-bg);
+  outline: none;
+}
+
+/* ---------- Libraries: prompts, skills, agents ---------- */
+/* The list is a black panel like those beside the manuscript, whatever the paper. */
+html[data-persona='p5'] [data-pt='library-list'] {
+  --background: var(--pt-bg);
+  --foreground: var(--pt-ink);
+  --card: var(--pt-bg);
+  --card-foreground: var(--pt-ink);
+  --primary: var(--pt-key);
+  --primary-foreground: var(--pt-key-ink);
+  --secondary: var(--pt-fill);
+  --secondary-foreground: var(--pt-ink);
+  --muted: var(--pt-fill);
+  --muted-foreground: var(--pt-ink-2);
+  --accent: var(--pt-hover);
+  --accent-foreground: var(--pt-ink);
+  --destructive: var(--pt-danger);
+  --border: var(--pt-line);
+  --input: var(--pt-line-2);
+  --ring: #fff;
+  --ss-episodes: var(--pt-accent-text);
+  --ss-episodes-text: var(--pt-accent-text);
+  position: relative;
+  isolation: isolate;
+  border: 0;
+}
+/* The page leaves room for the torn edge above it. Over the list that room is black as well. */
+html[data-persona='p5'] [data-pt='center']:has([data-pt='library-list']) {
+  background: linear-gradient(#0a0a0a 0 0) 0 0 / 320px 18px no-repeat var(--pt-bg);
+}
+@media (max-width: 47.99rem) {
+  /* A phone shows either the list or the open item. The app's own class says which of them is away. */
+  html[data-persona='p5'] [data-pt='center']:has([class*='section:last-child]:hidden'] > [data-pt='library-list']) {
+    background-size: 100% 18px;
+  }
+  html[data-persona='p5'] [data-pt='center']:has([class*='section:first-child]:hidden'] > [data-pt='library-list']) {
+    background-size: 0 0;
+  }
+  html[data-persona='p5'] [data-pt='library-list'] .pt-section {
+    height: 2.5rem;
+  }
+}
+html[data-persona='p5'] [data-pt='library-list']::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: 28px;
+  background: var(--p5-red);
+  mask: var(--p5-dots) 0 0 / 28px 6px repeat-y;
+  transform: scaleX(-1);
+  pointer-events: none;
+}
+html[data-persona='p5'] [data-pt='library-list'] > :is([data-pt='toolbar'], .border-t) {
+  padding-right: 1.875rem;
+}
+html[data-persona='p5'] [data-pt='library-list'] > .border-t {
+  border-color: rgb(255 255 255 / 46%);
+}
+/* A group folds by cutting its rows off. While it stands open only what lies below them is cut, and the open row
+   runs out over the printed edge as it does in the other lists. */
+html[data-persona='p5'] [data-pt='library-list'] [class~='grid-rows-[1fr]'] > .overflow-hidden {
+  min-width: 0;
+  overflow: visible;
+  clip-path: inset(0 -2rem -2px 0);
+}
+/* The kind's mark is a white scrap: the label beside it already says which kind. */
+html[data-persona='p5'] [data-pt='library-list'] :is(.pt-section, .pt-section > button) > span > span > :first-child {
+  background: #fff;
+  clip-path: polygon(6% 0, 100% 10%, 94% 100%, 0 90%);
+  color: #0a0a0a;
+}
+html[data-persona='p5'] [data-pt='library-list'] + section header :is(h2, input.text-lg, textarea.text-lg) {
+  font-size: 1.5rem;
+  font-weight: 900;
+}
+
+/* Tabs along the top of a page or a dialog: the open one is cut out of ink. */
+html[data-persona='p5'] [data-pt='dialog-tabs'],
+html[data-persona='p5'] [data-pt='library-list'] + section header {
+  box-shadow: inset 0 -3px 0 var(--p5-edge);
+}
+html[data-persona='p5'] [data-pt='dialog-tabs'] {
+  border: 0;
+}
+html[data-persona='p5'] :is([data-pt='dialog-tabs'], [data-pt='library-list'] + section header) [role='tab'] {
+  position: relative;
+  z-index: 0;
+  border-color: transparent;
+  color: var(--pt-ink);
+  font-family: var(--p5-label);
+  font-weight: 700;
+  transition: none;
+}
+html[data-persona='p5'] [data-pt='library-list'] + section header [role='tab'] {
+  padding-inline: 0.75rem;
+}
+html[data-persona='p5'] :is([data-pt='dialog-tabs'], [data-pt='library-list'] + section header) [role='tab']::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0.25rem 0 -2px;
+  clip-path: polygon(6px 8%, calc(100% - 4px) 0, 100% 100%, 0 100%);
+}
+html[data-persona='p5'] :is([data-pt='dialog-tabs'], [data-pt='library-list'] + section header) [role='tab']:is(:hover, :focus-visible)::before {
+  background: var(--pt-hover);
+}
+html[data-persona='p5'] :is([data-pt='dialog-tabs'], [data-pt='library-list'] + section header) [role='tab'][aria-selected='true'] {
+  color: var(--pt-bg);
+  font-weight: 800;
+}
+html[data-persona='p5'] :is([data-pt='dialog-tabs'], [data-pt='library-list'] + section header) [role='tab'][aria-selected='true']::before {
+  background: var(--p5-edge);
+}
+html[data-persona='p5'] :is([data-pt='dialog-tabs'], [data-pt='library-list'] + section header) [role='tab'][aria-selected='true']:focus-visible {
+  color: #fff;
+}
+html[data-persona='p5'] :is([data-pt='dialog-tabs'], [data-pt='library-list'] + section header) [role='tab'][aria-selected='true']:focus-visible::before {
+  background: var(--p5-red);
+}
+
+/* These sit low in their box: the ink starts above the box, clear of the letters. A phone's tabs are taller. */
+@media (min-width: 48rem) {
+  html[data-persona='p5'] [data-pt='library-list'] + section header [role='tab']::before {
+    top: -0.1875rem;
+  }
+}
+
+/* Nothing here yet: the icon on a burst. */
+html[data-persona='p5'] [data-pt='empty'] > .rounded-full {
+  width: 4.5rem;
+  height: 4.5rem;
+  background: var(--pt-ink);
+  clip-path: polygon(50% 3.9%, 58.9% 17.5%, 71.5% 16.5%, 75% 27.1%, 89.6% 31.9%, 82.6% 45.4%, 91.8% 56%, 80.3% 64.2%, 82.7% 78.3%, 67.7% 79%, 61.6% 89.6%, 50.9% 81.5%, 36.9% 94.5%, 31.1% 78.1%, 18.6% 77.2%, 20.8% 64.1%, 6.6% 56.2%, 18% 45.1%, 7.6% 30.6%, 26.3% 29.4%, 28.5% 16.6%, 39.9% 18.6%);
+  color: var(--pt-bg);
+}
+html[data-persona='p5'] [data-pt='library-list'] [data-pt='empty'] > .rounded-full {
+  background: #fff;
+  color: #0a0a0a;
+}
+html[data-persona='p5'] [data-pt='empty'] > .rounded-full + div {
+  font-weight: 800;
+}
+
+/* ---------- Any other card: a line of ink around it ---------- */
+html[data-persona='p5'] :where([data-slot='card'], .bg-card.border.rounded-lg, .bg-card.border.rounded-xl, [data-slot='dialog-content'] div.border.rounded-lg) {
+  border: 2px solid var(--p5-edge);
+  box-shadow: none;
+}
+
+/* ---------- A few to choose from, side by side ---------- */
+html[data-persona='p5'] :is([role='group'], [role='group'] > div) > button[aria-pressed] {
+  font-weight: 700;
+  transition: none;
+}
+html[data-persona='p5'] :is([role='group'], [role='group'] > div) > button[aria-pressed='true'] {
+  background: var(--foreground);
+  box-shadow: none;
+  color: var(--background);
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+
+/* ---------- Review ---------- */
+html[data-persona='p5'] [data-pt='review-title'] {
+  position: relative;
+  z-index: 0;
+  padding: 0.25rem 1.25rem 0.25rem 0.875rem;
+  color: var(--pt-bg);
+  font-family: var(--p5-label);
+  font-size: 1rem;
+  font-weight: 900;
+}
+html[data-persona='p5'] [data-pt='review-title']::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--p5-edge);
+  clip-path: polygon(0 6%, 100% 0, calc(100% - 9px) 100%, 4px 94%);
+}
+html[data-persona='p5'] [data-pt='review-title'] > span {
+  width: 0.625rem;
+  border-radius: 0;
+  background: var(--p5-red);
+  clip-path: polygon(34% 0, 100% 0, 66% 100%, 0 100%);
+}
+html[data-persona='p5'] [data-pt='review-title'] + div {
+  height: 4px;
+  background: var(--p5-edge);
+  clip-path: polygon(0 0, 100% 40%, 100% 60%, 0 100%);
+}
+html[data-persona='p5'] :is([data-pt='review-card'], [data-pt='stat-tile']) {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+html[data-persona='p5'] :is([data-pt='review-card'], [data-pt='stat-tile'])::before,
+html[data-persona='p5'] :is([data-pt='review-card'], [data-pt='stat-tile'])::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--pt-surface);
+  clip-path: polygon(0 3px, 100% 0, calc(100% - 3px) 100%, 2px calc(100% - 4px));
+}
+html[data-persona='p5'] :is([data-pt='review-card'], [data-pt='stat-tile'])::after {
+  z-index: -2;
+  inset: -2px -6px -7px -2px;
+  background: var(--p5-edge);
+  clip-path: polygon(0 4px, calc(100% - 4px) 0, 100% calc(100% - 3px), 42% 100%, 41.4% calc(100% - 5px), 2px calc(100% - 6px));
+}
+html[data-persona='p5'] [data-pt='review-card-head'] > div:first-child > span {
+  background: var(--p5-red);
+  clip-path: polygon(6% 0, 100% 8%, 92% 100%, 0 92%);
+  color: #fff;
+}
+html[data-persona='p5'] [data-pt='review-card-head'] h3 {
+  font-family: var(--p5-label);
+  font-size: 1.0625rem;
+  font-weight: 900;
+}
+html[data-persona='p5'] [data-pt='stat-tile'] > div:first-child {
+  color: var(--pt-ink);
+  font-family: var(--p5-label);
+  font-weight: 800;
+}
+html[data-persona='p5'] [data-pt='stat-tile'] > div:first-child > span:first-child {
+  background: var(--p5-edge);
+  clip-path: polygon(6% 0, 100% 8%, 92% 100%, 0 92%);
+  color: var(--pt-bg);
+}
+html[data-persona='p5'] [data-pt='stat-tile'] > div:last-child > div:first-child > div:first-child {
+  /* A gain is ink like any other figure; only a loss is marked. */
+  --color-emerald-600: var(--pt-ink);
+  --color-emerald-400: var(--pt-ink);
+  font-family: 'Anton', sans-serif;
+  font-size: 2.375rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 2.75rem;
+}
+/* Side by side on a phone there is room for the figure only; the chart below draws the same days. */
+@media (max-width: 40rem) {
+  html[data-persona='p5'] [data-pt='stat-tile'] > div:last-child > div + div {
+    display: none;
+  }
+}
+/* The first tile is the total: it is printed the other way round. */
+html[data-persona='p5'] [data-pt='stat-tile'].border-orange-200\/80 {
+  --review-accent: #fff;
+  --muted-foreground: #fff;
+  color: #fff;
+}
+html[data-persona='p5'] [data-pt='stat-tile'].border-orange-200\/80::before {
+  background: var(--p5-red);
+}
+html[data-persona='p5'] [data-pt='stat-tile'].border-orange-200\/80 > div:first-child {
+  color: #fff;
+}
+
+/* ---------- Settings ---------- */
+html[data-persona='p5'] [data-pt='setting-group'] {
+  border: 2px solid var(--p5-edge);
+  background: var(--pt-surface);
+}
+html[data-persona='p5'] [role='tabpanel'] section > div:first-child h3 {
+  font-family: var(--p5-label);
+  font-size: 1rem;
+  font-weight: 900;
+}
+
+/* ---------- Story State ---------- */
+html[data-persona='p5'] .onw-story-state-shell > header {
+  border-color: var(--p5-edge);
+  border-bottom-width: 3px;
+}
+html[data-persona='p5'] .onw-story-state-shell .opacity-70 {
+  opacity: 1;
+}
+html[data-persona='p5'] .onw-ss-legend-chip .text-ss-text-faint {
+  color: var(--pt-ink-2);
+}
+html[data-persona='p5'] .onw-story-state-shell > header h1 {
+  width: max-content;
+  padding: 0.125rem 1rem 0.125rem 0.625rem;
+  background: var(--p5-edge);
+  clip-path: polygon(0 6%, 100% 0, calc(100% - 8px) 100%, 4px 94%);
+  color: var(--pt-bg);
+  font-family: var(--p5-label);
+  font-weight: 900;
+}
+html[data-persona='p5'] .onw-story-state-shell [role='tablist'] {
+  border: 2px solid var(--p5-edge);
+  padding: 0;
+  background: none;
+}
+html[data-persona='p5'] .onw-story-state-shell [role='tab'] {
+  color: var(--pt-ink);
+}
+html[data-persona='p5'] .onw-story-state-shell [role='tab'][aria-selected='true'] {
+  background: var(--p5-edge);
+  box-shadow: none;
+  color: var(--pt-bg);
+}
+html[data-persona='p5'] .onw-story-state-shell > div > .rounded-2xl {
+  border: 3px solid var(--p5-edge);
+  box-shadow: 10px 10px 0 var(--p5-red);
+}
+html[data-persona='p5'] .onw-story-state-shell h2 {
+  font-family: var(--p5-label);
+  font-weight: 900;
+}
+html[data-persona='p5'] .onw-story-state-shell :is(.onw-ss-controls, .onw-ss-minimap) {
+  border: 2px solid var(--p5-edge) !important;
+  border-radius: 0;
+}
+html[data-persona='p5'] .onw-ss-node-name {
+  font-family: var(--p5-label);
+  font-weight: 800;
+}
+html[data-persona='p5'] .onw-ss-switch,
+html[data-persona='p5'] .onw-ss-switch :is(.onw-ss-switch-track, .onw-ss-switch-knob) {
+  border-radius: 0;
+}
+html[data-persona='p5'] .onw-ss-switch.is-on {
+  border-color: var(--p5-edge);
+  background: var(--p5-edge);
+  color: var(--pt-bg);
+}
+html[data-persona='p5'] .onw-ss-switch.is-on .onw-ss-switch-track {
+  background: var(--p5-red);
+}
+html[data-persona='p5'] .onw-ss-switch.is-on .onw-ss-switch-knob {
+  background: #fff;
+}
+
+/* ---------- What opens beside the left panel: an entry, a snippet, a chapter's outline ---------- */
+html[data-persona='p5'] .onw-floating-panel {
+  border: 3px solid var(--p5-edge);
+  box-shadow: 10px 10px 0 var(--p5-red);
+  animation: p5-unfold 0.14s var(--p5-slam);
+}
+/* Clear of the header's torn edge above, and of its own shadow below. */
+@media (min-width: 48rem) {
+  html[data-persona='p5'] .onw-floating-panel {
+    height: calc(100% - 38px);
+    margin-top: 22px;
+  }
+}
+/* A person's face is cut out of a photograph, not framed in a circle. */
+html[data-persona='p5'] :is(.onw-floating-panel, [data-term-floating-panel], .pt-panel .pt-row) .rounded-full:has(> :is(img, span, div)):where(.shrink-0) {
+  border-radius: 0;
+  clip-path: polygon(8% 0, 100% 6%, 92% 100%, 0 94%);
+}
+/* Its tabs share one bar that slides: here that bar is the ink behind the open one. */
+html[data-persona='p5'] .onw-floating-panel [role='tablist'] {
+  isolation: isolate;
+  gap: 1.25rem;
+  border-bottom: 3px solid var(--p5-edge);
+  font-family: var(--p5-label);
+}
+html[data-persona='p5'] .onw-floating-panel [role='tablist'] > span {
+  z-index: -1;
+  height: calc(100% - 0.375rem);
+  border-radius: 0;
+  background: var(--p5-edge);
+  box-shadow: -0.625rem 0 0 var(--p5-edge), 0.625rem 0 0 var(--p5-edge);
+}
+html[data-persona='p5'] .onw-floating-panel [role='tab'] {
+  color: var(--pt-ink);
+  font-weight: 700;
+}
+html[data-persona='p5'] .onw-floating-panel [role='tab'][aria-selected='true'] {
+  --muted-foreground: var(--pt-bg);
+  color: var(--pt-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-persona='p5'] .onw-floating-panel {
+    animation: none;
+  }
+}

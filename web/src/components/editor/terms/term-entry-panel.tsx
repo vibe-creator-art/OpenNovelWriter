@@ -32,6 +32,7 @@ import { recordRevisionHistory } from '@/lib/revision-history'
 import { TermEntryHistoryDialog } from '@/components/editor/terms/term-entry-history-dialog'
 import { TermAvatar } from '@/components/editor/terms/term-avatar'
 import { TermEntryChips } from '@/components/editor/terms/term-entry-chips'
+import { useCommitOnUnmount } from '@/components/editor/terms/use-commit-on-unmount'
 import { TermEntryMentionStrip } from '@/components/editor/terms/term-entry-mention-strip'
 import { TermEntryMentionsTab } from '@/components/editor/terms/term-entry-mentions-tab'
 import { TermEntryRelationsTab } from '@/components/editor/terms/term-entry-relations-tab'
@@ -265,6 +266,7 @@ export function TermEntryPanel({
         setTitleState({ entryId: entry.id, savedTitle: entry.title, draft: nextTitle, error: null })
         onUpdate({ title: nextTitle })
     }, [entry.id, entry.title, hasDuplicateTitle, onUpdate, t, titleDraft])
+    useCommitOnUnmount(commitTitleDraft)
 
     const chapterIndexById = useMemo(() => {
         const map = new Map<string, number>()
@@ -664,6 +666,7 @@ export function TermEntryPanel({
                     className="min-h-0 flex-1 overflow-hidden"
                     contentClassName="min-h-0 flex-1 overflow-auto"
                     value={entry.description ?? ''}
+                    sameNote
                     placeholder={t('terms.panel.fields.descriptionPlaceholder')}
                     termMentionMatcher={termMentionMatcher}
                     onTermMentionClick={handleTermMentionClick}

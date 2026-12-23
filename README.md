@@ -83,7 +83,7 @@ Agent 会话需要创建符号链接，Windows 默认不允许。打开「设置
 
 ## 插件
 
-把插件放进 `plugins/`，运行 `bash launcher.sh plugins`（Windows：`launcher.bat plugins`），在打开的页面里选好再启动。自带三个示例插件：写作背景、NovelAI 生图（还在试验，需要 NovelAI 订阅），和星光预设（经原作者授权改编自 ST-PresetAssistant v1.8.0，含提示词、直写/模型写作双 Skill 与悬浮控制窗）。
+运行 `bash launcher-plugins.sh`（Windows：双击 `launcher-plugins.bat`），在打开的页面里选好插件再启动。别人做的插件先放进 `plugins/`，没有这个文件夹就新建一个。自带四个示例插件，不用另外安装：写作背景、P 系主题（三套《女神异闻录》3、4、5 风格的界面）、NovelAI 生图（还在试验，需要 NovelAI 订阅），和星光预设（经原作者授权改编自 ST-PresetAssistant v1.8.0，含提示词、直写/模型写作双 Skill 与悬浮控制窗）。
 
 插件没有沙箱，能读写你的小说和 API key。用别人的插件之前，先看一遍代码，或者让你的 AI 看一遍。使用和制作方法见 [PLUGINS.md](PLUGINS.md)。
 
@@ -103,6 +103,7 @@ npm run dev
 - [@ZeroRin](https://github.com/ZeroRin) 提出并实现了最初的 OpenCode Go 支持（[#1](https://github.com/vibe-creator-art/OpenNovelWriter/pull/1)）。
 - 界面和交互参考了 Novelcrafter、Codex 和 [MaliangAINovalWriter](https://github.com/Deng-m1/MaliangAINovalWriter)。
 - 早期版本使用了 [Cherry Studio](https://github.com/CherryHQ/cherry-studio) 的模型识别代码，并参考了 [CC Switch](https://github.com/farion1231/cc-switch) 的连接切换和 DeepSeek 模型配置。
+- P 系主题插件参考了《女神异闻录》3、4、5 的界面设计，没有使用游戏素材。字体来自 [Fontsource](https://fontsource.org) 的开源字体包（OFL 1.1 和 Apache 2.0）。
 - NovelAI 插件的提示词手册改编自 [dsh-novelai](https://github.com/ysiguu/dsh-novelai)。
 - 星光预设示例插件经原作者 [NoahFoya](https://github.com/NoahFoya/ST-PresetAssistant) 授权改编自 [ST-PresetAssistant](https://github.com/NoahFoya/ST-PresetAssistant) v1.8.0（原始预设内容遵循 `CC BY-NC-ND 4.0` 协议）。
 
@@ -195,7 +196,7 @@ Settings are in `web/.env`, which the first start creates. Restart after changin
 
 ## Plugins
 
-Put plugins into `plugins/`, run `bash launcher.sh plugins` (Windows: `launcher.bat plugins`), and choose them on the page that opens before the app starts. Three bundled examples come with the app: a writing background, NovelAI images (experimental, needs a NovelAI subscription), and Starlight Preset (adapted with authorization from ST-PresetAssistant v1.8.0, with prompt, direct/model writing skills, and a floating control panel).
+Run `bash launcher-plugins.sh` (Windows: double-click `launcher-plugins.bat`) and choose your plugins on the page that opens before the app starts. Plugins from other people go into `plugins/` first; create that folder if it is not there. Four bundled examples come with the app and need no installation: a writing background, P-style themes (three looks in the style of Persona 3, 4 and 5), NovelAI images (experimental, needs a NovelAI subscription), and Starlight Preset (adapted with authorization from ST-PresetAssistant v1.8.0, with prompt, direct/model writing skills, and a floating control panel).
 
 Plugins have no sandbox and can read and change your novels and API keys. Read the code of other people's plugins first, or have your AI read it. [PLUGINS.md](PLUGINS.md) explains how to use and make them.
 
@@ -215,6 +216,7 @@ Built with Next.js, Prisma and SQLite. The Agent runs on [Pi](https://github.com
 - [@ZeroRin](https://github.com/ZeroRin) proposed OpenCode Go support and contributed the first implementation ([#1](https://github.com/vibe-creator-art/OpenNovelWriter/pull/1)).
 - The interface and interaction take ideas from Novelcrafter, Codex and [MaliangAINovalWriter](https://github.com/Deng-m1/MaliangAINovalWriter).
 - Earlier versions used model detection code from [Cherry Studio](https://github.com/CherryHQ/cherry-studio), and drew on [CC Switch](https://github.com/farion1231/cc-switch) for switching connections and configuring DeepSeek models.
+- The P-style themes plugin takes ideas from the interfaces of Persona 3, 4 and 5 and uses no assets from the games. Its fonts are open-source packages from [Fontsource](https://fontsource.org) (OFL 1.1 and Apache 2.0).
 - The prompt guide of the NovelAI plugin is adapted from [dsh-novelai](https://github.com/ysiguu/dsh-novelai).
 - The Starlight Preset example plugin is adapted with authorization from [ST-PresetAssistant](https://github.com/NoahFoya/ST-PresetAssistant) v1.8.0 by NoahFoya (original preset assets remain under `CC BY-NC-ND 4.0`).
 

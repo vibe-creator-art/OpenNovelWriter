@@ -31,6 +31,7 @@ import { NO_PROMPT_LIBRARY_ISSUES } from '@/lib/prompt-validation'
 import { cn } from '@/lib/utils'
 import {
     LIBRARY_CATEGORY_TONE,
+    LIBRARY_MENU,
     LibraryBody,
     LibraryDetail,
     LibraryHeader,
@@ -40,7 +41,10 @@ import {
     LibrarySkeleton,
     LibraryTitle,
 } from '@/components/editor/library/library-frame'
+import { closingSave } from '@/components/editor/library/draft-saver'
 import { LibraryCleanup, type LibraryCleanupEntry } from '@/components/editor/library/library-cleanup'
+import { useItemKey } from '@/components/editor/library/use-item-key'
+import { useLibraryItemOpen } from '@/components/editor/library/use-library-item-open'
 import { PromptClipboardDialogs } from '@/components/editor/prompts/prompt-clipboard-dialogs'
 import { PromptEditorPanel } from '@/components/editor/prompts/prompt-editor-panel'
 import { PromptLibrarySidebar } from '@/components/editor/prompts/prompt-library-sidebar'
@@ -125,6 +129,8 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
         setEditorTab,
         toggleCategory,
     } = usePromptViewState(novelId)
+    const [itemOpen, setItemOpen] = useLibraryItemOpen('prompts', novelId)
+    const { itemKey, expectCopy, showItem } = useItemKey()
 
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -135,6 +141,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
         setLoading(true)
         setError(null)
         try {
+            await closingSave()
             const { prompts: list } = await promptApi.list()
             setPrompts(list)
             setSelectedPromptId((prevSelected) => {
@@ -276,6 +283,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
 
     const {
         draft,
+        draftSaver,
         saveState,
         isComponent,
         systemMessage,
@@ -310,10 +318,19 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
         setError,
         setActiveCategory,
         setEditorTab,
+        showItem,
         onPromptChanged: dispatchPromptsChangedEvent,
         readOnly: editorReadOnly,
         t,
     })
+
+    /** Opens a prompt once the one that is open has saved. If that fails, the open one stays. */
+    const openPrompt = useCallback(async (promptId: string) => {
+        if (promptId !== selectedPromptId && !(await draftSaver.flush())) return false
+        setSelectedPromptId(promptId)
+        setItemOpen(true)
+        return true
+    }, [draftSaver, selectedPromptId, setItemOpen, setSelectedPromptId])
 
     const selectedPrompt = useMemo(
         () => prompts.find((prompt) => prompt.id === selectedPromptId) ?? null,
@@ -452,7 +469,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
         setError,
         setActiveCategory,
         setExpandedCategories,
-        setSelectedPromptId,
+        openPrompt,
         componentContentByNameKey,
         componentPromptByNameKey,
         onPromptChanged: dispatchPromptsChangedEvent,
@@ -461,6 +478,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
 
     const handleCreate = useCallback(async (category?: PromptCategory) => {
         const nextCategory = category ?? activeCategory ?? 'chapter_continuation'
+        if (!(await draftSaver.flush())) return
         try {
             setError(null)
             const { prompt } = await promptApi.create({
@@ -469,37 +487,40 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
             })
             setPrompts((prev) => [prompt, ...prev])
             setExpandedCategories((prev) => ({ ...prev, [nextCategory]: true }))
-            setSelectedPromptId(prompt.id)
+            await openPrompt(prompt.id)
             dispatchPromptsChangedEvent()
         } catch (err) {
             console.error(err)
             const detail = err instanceof Error ? err.message : ''
             setError(detail ? `${t('errors.createFailed')}: ${detail}` : t('errors.createFailed'))
         }
-    }, [activeCategory, setExpandedCategories, setSelectedPromptId, t])
+    }, [activeCategory, draftSaver, openPrompt, setExpandedCategories, t])
 
     const handleClone = useCallback(async () => {
         if (!selectedPrompt) return
+        if (!(await draftSaver.flush())) return
         try {
             setError(null)
             const { prompt } = await promptApi.clone(selectedPrompt.id)
+            expectCopy(prompt.id)
             const clonedCategory = prompt.category as PromptCategory
             setPrompts((prev) => [prompt, ...prev])
             if (clonedCategory) {
                 setExpandedCategories((prev) => ({ ...prev, [clonedCategory]: true }))
                 setActiveCategory(clonedCategory)
             }
-            setSelectedPromptId(prompt.id)
+            await openPrompt(prompt.id)
             dispatchPromptsChangedEvent()
         } catch (err) {
             console.error(err)
             const detail = err instanceof Error ? err.message : ''
             setError(detail ? `${t('errors.cloneFailed')}: ${detail}` : t('errors.cloneFailed'))
         }
-    }, [selectedPrompt, setActiveCategory, setExpandedCategories, setSelectedPromptId, t])
+    }, [draftSaver, expectCopy, openPrompt, selectedPrompt, setActiveCategory, setExpandedCategories, t])
 
     const handleDeletePrompt = useCallback(async () => {
         if (!selectedPrompt) return
+        draftSaver.cancel()
         try {
             setError(null)
             await promptApi.delete(selectedPrompt.id)
@@ -509,15 +530,17 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
                 const remaining = prompts.filter((prompt) => prompt.id !== selectedPrompt.id)
                 return remaining[0]?.id ?? null
             })
+            setItemOpen(false)
             dispatchPromptsChangedEvent()
         } catch (err) {
             console.error(err)
             const detail = err instanceof Error ? err.message : ''
             setError(detail ? `${t('errors.deleteFailed')}: ${detail}` : t('errors.deleteFailed'))
         }
-    }, [prompts, selectedPrompt, setSelectedPromptId, t])
+    }, [draftSaver, prompts, selectedPrompt, setItemOpen, setSelectedPromptId, t])
 
     const handleClonePreset = useCallback(async (presetId: string, overwriteExisting = false) => {
+        if (!(await draftSaver.flush())) return
         setCloningPresetId(presetId)
         setBuiltinPresetsError(null)
         try {
@@ -535,7 +558,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
                     setExpandedCategories((prev) => ({ ...prev, [category]: true }))
                     setActiveCategory(category)
                 }
-                setSelectedPromptId(entryPrompt.id)
+                await openPrompt(entryPrompt.id)
             }
 
             setCloneOverwriteConfirmOpen(false)
@@ -562,7 +585,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
         } finally {
             setCloningPresetId((prev) => (prev === presetId ? null : prev))
         }
-    }, [builtinPresets, setActiveCategory, setExpandedCategories, setSelectedPromptId, t])
+    }, [builtinPresets, draftSaver, openPrompt, setActiveCategory, setExpandedCategories, t])
 
     const handleConfirmCloneOverwrite = useCallback(async () => {
         if (!cloneOverwritePresetId) return
@@ -783,7 +806,13 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
 
     return (
         <>
-            <LibraryLayout>
+            <LibraryLayout
+                itemOpen={itemOpen && (activeCategory === 'default' || selectedPrompt !== null)}
+                backLabel={t('library.backToList')}
+                onBack={() => setItemOpen(false)}
+                error={error}
+                itemKey={itemKey}
+            >
                 <PromptLibrarySidebar
                     t={t}
                     error={error}
@@ -796,9 +825,13 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
                     selectedPromptId={selectedPromptId}
                     includeCallCountsByComponentName={includeCallCountsByComponentName}
                     templateIssuesByPromptId={templateIssuesByPromptId}
-                    onSetActiveCategory={setActiveCategory}
+                    onSetActiveCategory={(category) => {
+                        // Every row of the list comes here: a prompt's, and the one of the default prompts.
+                        setActiveCategory(category)
+                        setItemOpen(true)
+                    }}
                     onToggleCategory={toggleCategory}
-                    onSelectPrompt={setSelectedPromptId}
+                    onSelectPrompt={openPrompt}
                     onCreatePrompt={(category) => void handleCreate(category)}
                     onOpenClipboardImport={() => void handleOpenClipboardImport()}
                     onOpenJsonImport={handleOpenJsonImport}
@@ -845,7 +878,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
                                         const isSaving = defaultSelectionsSaving === row.id
 
                                         return (
-                                            <div key={row.id} className="flex items-center gap-3 py-2.5 pl-3 pr-2">
+                                            <div key={row.id} className="flex items-center gap-3 py-2.5 pl-3 pr-2 max-md:flex-wrap max-md:gap-y-2">
                                                 <LibraryMark icon={row.Icon} tone={LIBRARY_CATEGORY_TONE[row.id]} size="md" />
                                                 <div className="min-w-0 flex-1 truncate text-sm font-medium">{row.label}</div>
 
@@ -855,7 +888,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
                                                             type="button"
                                                             disabled={defaultSelectionsLoading || isSaving}
                                                             aria-label={row.label}
-                                                            className="flex h-8 w-[min(320px,50%)] shrink-0 items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30"
+                                                            className="flex h-8 w-[min(320px,50%)] shrink-0 items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 max-md:order-last max-md:h-10 max-md:w-full dark:bg-input/30"
                                                         >
                                                             <span className={cn('min-w-0 flex-1 truncate text-left', !selectedPrompt && 'text-muted-foreground')}>
                                                                 {selectedPrompt?.name ?? t('defaults.none')}
@@ -864,7 +897,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
                                                         </button>
                                                     </DropdownMenuTrigger>
 
-                                                    <DropdownMenuContent align="end" className="min-w-[280px]">
+                                                    <DropdownMenuContent align="end" className={cn('min-w-[280px]', LIBRARY_MENU)}>
                                                         <DropdownMenuItem onSelect={() => void handleSetDefaultSelection(row.id, null)}>
                                                             <span className="min-w-0 flex-1 truncate">{t('defaults.none')}</span>
                                                             {!selectedPrompt && <Check className="h-4 w-4 shrink-0 text-ss-accent" />}
@@ -930,7 +963,7 @@ export function MiddlePanelPrompts({ novelId }: MiddlePanelPromptsProps) {
                         historyCurrentValue={historyCurrentValue}
                         includeCallCopied={includeCallCopied}
                         sensors={sensors}
-                        onSelectPrompt={setSelectedPromptId}
+                        onSelectPrompt={openPrompt}
                         onEditorTabChange={setEditorTab}
                         onClone={() => void handleClone()}
                         onDeletePrompt={() => void handleDeletePrompt()}

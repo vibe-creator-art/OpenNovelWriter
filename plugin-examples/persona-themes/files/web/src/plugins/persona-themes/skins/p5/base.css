@@ -1,0 +1,275 @@
+/* ---------- Palette ---------- */
+html[data-persona='p5'] {
+  /* The app's largest corner is --radius + 16px; every corner here is cut, not rounded. */
+  --radius: -16px;
+  --pt-stage: #e60012;
+}
+html[data-persona='p5'][data-persona-paper='light'] {
+  --pt-bg: #f7f5f0;
+  --pt-surface: #fff;
+  --pt-fill: #ebe8e0;
+  --pt-hover: #e2ded4;
+  --pt-ink: #141212;
+  --pt-ink-2: #57524f;
+  --pt-ink-3: #6f6965;
+  --pt-line: rgb(20 18 18 / 18%);
+  --pt-line-2: rgb(20 18 18 / 62%);
+  --pt-key: #0a0a0a;
+  --pt-key-ink: #fff;
+  --pt-accent: #e60012;
+  --pt-accent-ink: #fff;
+  --pt-accent-text: #c8000f;
+  --pt-danger: #c8000f;
+  --pt-selection: rgb(230 0 18 / 24%);
+  /* The outline of a card. */
+  --p5-edge: #0a0a0a;
+}
+html[data-persona='p5'][data-persona-paper='dark'] {
+  --pt-bg: #111;
+  --pt-surface: #1b1a1a;
+  --pt-fill: #262424;
+  --pt-hover: #322f2f;
+  --pt-ink: #f3f0ea;
+  --pt-ink-2: #bcb6b0;
+  --pt-ink-3: #96908b;
+  --pt-line: rgb(255 255 255 / 17%);
+  --pt-line-2: rgb(255 255 255 / 46%);
+  --pt-key: #fff;
+  --pt-key-ink: #0a0a0a;
+  --pt-accent: #e60012;
+  --pt-accent-ink: #fff;
+  --pt-accent-text: #ff5a64;
+  --pt-danger: #ff5a64;
+  --pt-selection: rgb(230 0 18 / 46%);
+  --p5-edge: #f3f0ea;
+}
+/* The side panels, and the lists of prompts, skills and agents, stay black on either paper. */
+html[data-persona='p5'] :is(.pt-panel, [data-pt='library-list']) {
+  --pt-bg: #0a0a0a;
+  --pt-surface: #181717;
+  --pt-fill: #242222;
+  --pt-hover: #2e2b2b;
+  --pt-ink: #fff;
+  --pt-ink-2: #c6c0bb;
+  --pt-ink-3: #9a948f;
+  --pt-line: rgb(255 255 255 / 17%);
+  --pt-line-2: rgb(255 255 255 / 46%);
+  --pt-key: #fff;
+  --pt-key-ink: #0a0a0a;
+  --pt-accent: #e60012;
+  --pt-accent-ink: #fff;
+  --pt-accent-text: #ff5a64;
+  --pt-danger: #ff5a64;
+  --pt-selection: rgb(230 0 18 / 60%);
+  --p5-edge: #fff;
+  color: var(--pt-ink);
+}
+
+.pt-scope-p5,
+html[data-persona='p5'] {
+  --pt-swatch: #e60012;
+  --p5-red: #e60012;
+  --p5-red-deep: #b8000e;
+  /* Labels: heavy and narrow. */
+  --p5-label: 'Archivo Variable', 'Noto Sans SC Variable', 'PingFang SC', sans-serif;
+  /* One hard stop: nothing in this theme eases in. */
+  --p5-slam: cubic-bezier(0.12, 0.95, 0.18, 1);
+  /* Printer's dots in 17 columns, thinning out to the right; used as a mask, 120px wide. */
+  --p5-dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='14'%3E%3Ccircle cx='0' cy='3.5' r='4.9'/%3E%3Ccircle cx='7' cy='10.5' r='4.7'/%3E%3Ccircle cx='14' cy='3.5' r='4.4'/%3E%3Ccircle cx='21' cy='10.5' r='4.1'/%3E%3Ccircle cx='28' cy='3.5' r='3.8'/%3E%3Ccircle cx='35' cy='10.5' r='3.5'/%3E%3Ccircle cx='42' cy='3.5' r='3.2'/%3E%3Ccircle cx='49' cy='10.5' r='2.9'/%3E%3Ccircle cx='56' cy='3.5' r='2.6'/%3E%3Ccircle cx='63' cy='10.5' r='2.3'/%3E%3Ccircle cx='70' cy='3.5' r='2'/%3E%3Ccircle cx='77' cy='10.5' r='1.7'/%3E%3Ccircle cx='84' cy='3.5' r='1.4'/%3E%3Ccircle cx='91' cy='10.5' r='1.15'/%3E%3Ccircle cx='98' cy='3.5' r='0.9'/%3E%3Ccircle cx='105' cy='10.5' r='0.7'/%3E%3Ccircle cx='112' cy='3.5' r='0.5'/%3E%3C/svg%3E");
+}
+
+.p5-dots {
+  position: absolute;
+  background: currentColor;
+  pointer-events: none;
+  mask: var(--p5-dots) 0 0 / 120px 14px repeat-y;
+}
+
+/* Hints that the app prints in a thinned grey: here the lightest ink that can still be read. */
+html[data-persona='p5'] :is([class^='text-muted-foreground/'], [class*=' text-muted-foreground/']),
+html[data-persona='p5'] ::placeholder,
+html[data-persona='p5'] .onw-note-editor p.is-editor-empty:first-child::before {
+  color: var(--pt-ink-3);
+}
+html[data-persona='p5'] ::placeholder,
+html[data-persona='p5'] .onw-note-editor p.is-editor-empty:first-child::before {
+  opacity: 1;
+}
+/* Switched off, but still there to be read: grey, not faded. */
+html[data-persona='p5'] :is(label, [data-pt='setting-group'] div).opacity-50 {
+  --foreground: var(--pt-ink-3);
+  --muted-foreground: var(--pt-ink-3);
+  color: var(--pt-ink-3);
+  opacity: 1;
+}
+
+/* ---------- Ransom letters ---------- */
+.p5-ransom {
+  display: inline-block;
+  line-height: 1;
+}
+.p5-ransom-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* Room for the scraps' tilted corners when the word takes several lines. */
+  row-gap: 0.12em;
+}
+.p5-word {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.p5-word-long + .p5-word-long {
+  margin-left: 0.24em;
+}
+.p5-letter {
+  position: relative;
+  z-index: 0;
+  display: inline-grid;
+  height: 1.16em;
+  min-width: 0.5em;
+  place-items: center;
+  margin: 0 -0.015em;
+  padding: 0 0.12em;
+  transform: translateY(var(--rise)) rotate(var(--tilt)) scale(var(--grow));
+  font-weight: 400;
+  line-height: 1;
+}
+/* Each scrap lies on the one before it; a sliver of the ground shows between the two, as if cut with a knife. */
+.p5-letter::before,
+.p5-letter::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--from);
+}
+.p5-letter::after {
+  z-index: -2;
+  inset: -0.02em 0 -0.02em -0.05em;
+  background: var(--glued-on);
+}
+.p5-on-black {
+  --glued-on: #0a0a0a;
+}
+.p5-on-white {
+  --glued-on: #fff;
+}
+.p5-on-red {
+  --glued-on: #e60012;
+}
+.p5-cut-0::before,
+.p5-cut-0::after {
+  clip-path: polygon(4% 7%, 97% 0, 100% 91%, 0 100%);
+}
+.p5-cut-1::before,
+.p5-cut-1::after {
+  clip-path: polygon(0 0, 93% 5%, 100% 100%, 7% 95%);
+}
+.p5-cut-2::before,
+.p5-cut-2::after {
+  clip-path: polygon(7% 0, 100% 9%, 92% 100%, 0 92%);
+}
+.p5-cut-3::before,
+.p5-cut-3::after {
+  clip-path: polygon(0 9%, 52% 4%, 100% 0, 95% 94%, 3% 100%);
+}
+.p5-cut-4::before,
+.p5-cut-4::after {
+  clip-path: polygon(3% 2%, 88% 0, 100% 96%, 44% 100%, 0 89%);
+}
+.p5-cut-5::before,
+.p5-cut-5::after {
+  clip-path: polygon(0 4%, 100% 6%, 97% 88%, 60% 96%, 6% 100%);
+}
+
+.p5-from-ink {
+  --from: #0a0a0a;
+  color: #fff;
+}
+.p5-from-paper {
+  --from: #fff;
+  color: #0a0a0a;
+}
+.p5-from-red {
+  --from: #e60012;
+  color: #fff;
+}
+.p5-from-bare-ink {
+  color: #0a0a0a;
+}
+.p5-from-bare-paper {
+  color: #fff;
+}
+.p5-from-bare-ink::before,
+.p5-from-bare-paper::before,
+.p5-from-bare-ink::after,
+.p5-from-bare-paper::after {
+  content: none;
+}
+
+/* A title as wide as its column: --columns characters to a line. */
+.p5-title {
+  display: block;
+  font-size: clamp(1.375rem, calc(100cqw / (var(--columns) * 1.17)), var(--largest, 5rem));
+}
+.p5-headline {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: 'Noto Serif SC Variable', 'Abril Fatface', 'Songti SC', serif;
+  font-size: clamp(1.125rem, 9.5cqw, 1.75rem);
+  font-weight: 900;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.p5-face-anton {
+  font-family: 'Anton', sans-serif;
+  font-size: 1em;
+}
+.p5-face-slab {
+  font-family: 'Alfa Slab One', serif;
+  font-size: 0.84em;
+}
+.p5-face-wide {
+  font-family: 'Archivo Variable', sans-serif;
+  font-size: 0.92em;
+  font-stretch: 118%;
+  font-weight: 900;
+}
+.p5-face-narrow {
+  font-family: 'Archivo Variable', sans-serif;
+  font-size: 1.12em;
+  font-stretch: 62%;
+  font-weight: 850;
+}
+.p5-face-didone {
+  font-family: 'Abril Fatface', serif;
+  font-size: 1em;
+}
+.p5-face-type {
+  font-family: 'Special Elite', monospace;
+  font-size: 1.04em;
+}
+.p5-face-caslon {
+  font-family: 'Libre Caslon Condensed Variable', serif;
+  font-size: 1.14em;
+  font-weight: 700;
+}
+.p5-face-qingke {
+  font-family: 'ZCOOL QingKe HuangYou', 'Noto Sans SC Variable', sans-serif;
+  font-size: 1.02em;
+}
+.p5-face-heavy {
+  font-family: 'Noto Sans SC Variable', 'PingFang SC', sans-serif;
+  font-size: 0.86em;
+  font-weight: 900;
+}
+.p5-face-song {
+  font-family: 'Noto Serif SC Variable', 'Songti SC', serif;
+  font-size: 0.9em;
+  font-weight: 900;
+}
