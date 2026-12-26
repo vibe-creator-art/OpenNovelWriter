@@ -109,6 +109,8 @@ export interface ShelfBookModel {
     entry: EntryProps
     onOpen: () => void
     onEdit: () => void
+    /** Its external workspace. */
+    onWorkspace: () => void
     onDelete: () => void
 }
 
@@ -147,6 +149,7 @@ export interface ShelfModel {
         logout: string
         open: string
         edit: string
+        workspace: string
         delete: string
         more: string
         empty: string

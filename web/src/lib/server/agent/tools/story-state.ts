@@ -33,7 +33,7 @@ import {
 import {
     MAX_RESULT_CHARS,
     type JsonSchemaObject,
-    type OnwToolContext,
+    type OnwToolScope,
     type OnwToolSpec,
     type ToolArgs,
 } from './context'
@@ -281,7 +281,7 @@ function slimMoment(moment: { id: string; label: string; storyOrder: number; sou
  * writing goes through query_story_state (story-state-query.ts). Every write refreshes novel/story-state/ and asks
  * for the changed rows to be embedded in the background.
  */
-export function createStoryStateTools(context: OnwToolContext): OnwToolSpec[] {
+export function createStoryStateTools(context: OnwToolScope): OnwToolSpec[] {
     const { ownerId, novelId } = context
     const scope = { ownerId, novelId }
 

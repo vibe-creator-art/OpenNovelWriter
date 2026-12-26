@@ -14,6 +14,7 @@ import type { SkillPresetAssetV1 } from './skill-preset'
 import type { AgentPresetAssetV1 } from './agent-preset'
 import type { LibraryKind } from './library-cleanup'
 import type { AgentResponseAnnotation } from './agent-response-annotations'
+import type { ExternalWorkspaceState, WorkspaceLocation } from './external-workspace'
 import type { StoryStateFact, StoryStateSnapshot } from './story-state-model'
 import type {
     AgentBuiltinConnectionType,
@@ -155,6 +156,31 @@ export interface Novel {
     createdAt: string
     updatedAt: string
     _count?: { chapters: number }
+}
+
+/** The calls that change something answer with the workspace as it is then. */
+export const externalWorkspaceApi = {
+    get: (novelId: string) => fetchApi<ExternalWorkspaceState>(`/novels/${novelId}/external-workspace`),
+
+    /** What is in a folder of the machine ONW runs on, and where the workspace would be if it went there. */
+    locate: (novelId: string, at?: string) =>
+        fetchApi<WorkspaceLocation>(`/novels/${novelId}/external-workspace/location${at === undefined ? '' : `?at=${encodeURIComponent(at)}`}`),
+
+    /** Makes it, in this folder, or makes the files of the one there is again. */
+    make: (novelId: string, parent?: string) =>
+        fetchApi<ExternalWorkspaceState>(`/novels/${novelId}/external-workspace`, { method: 'POST', body: JSON.stringify({ parent }) }),
+
+    /** Moves it into this folder. */
+    move: (novelId: string, parent: string) =>
+        fetchApi<ExternalWorkspaceState>(`/novels/${novelId}/external-workspace`, { method: 'PATCH', body: JSON.stringify({ parent }) }),
+
+    deleteDrafts: (novelId: string, names: string[]) =>
+        fetchApi<ExternalWorkspaceState>(`/novels/${novelId}/external-workspace`, { method: 'PATCH', body: JSON.stringify({ deleteDrafts: names }) }),
+
+    remove: (novelId: string) => fetchApi<ExternalWorkspaceState>(`/novels/${novelId}/external-workspace`, { method: 'DELETE' }),
+
+    /** How often an agent has changed the novel through it, null without one. */
+    countWrites: (novelId: string) => fetchApi<number | null>(`/novels/${novelId}/external-workspace/writes`),
 }
 
 export const novelApi = {
@@ -529,7 +555,7 @@ export type ManuscriptEditStatus = 'pending' | 'accepted' | 'rejected' | 'merged
 export interface ManuscriptEdit {
     id: string
     chapterId: string
-    /** The Agent session that made the change; null once that session is gone. */
+    /** The Agent session that made the change; null once that session is gone, or when an agent outside ONW made it. */
     sessionId: string | null
     /** Plain text of the paragraphs the edit replaced, and of what it put there. Either may be empty. */
     beforeText: string

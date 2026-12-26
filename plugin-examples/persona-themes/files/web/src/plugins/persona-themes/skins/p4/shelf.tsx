@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { ChevronDown, Home, Import, Loader2, LogOut, Palette, Pencil, Plus, Settings, Trash2, Tv } from 'lucide-react'
+import { ChevronDown, Home, Import, Loader2, LogOut, Palette, Pencil, Plus, Settings, SquareTerminal, Trash2, Tv } from 'lucide-react'
 import { NovelCover } from '@/components/novel-cover'
 import {
     DropdownMenu,
@@ -146,11 +146,14 @@ export function Shelf({
                             </button>
                             <button type="button" className="p4-key" onClick={selected.onEdit}>
                                 <Pencil aria-hidden />
-                                {text.edit}
+                                <span className="max-md:sr-only">{text.edit}</span>
+                            </button>
+                            <button type="button" className="p4-key" aria-label={text.workspace} title={text.workspace} onClick={selected.onWorkspace}>
+                                <SquareTerminal aria-hidden />
                             </button>
                             <button type="button" className="p4-key" onClick={selected.onDelete}>
                                 <Trash2 aria-hidden />
-                                {text.delete}
+                                <span className="max-md:sr-only">{text.delete}</span>
                             </button>
                         </>
                     ) : (

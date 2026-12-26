@@ -23,7 +23,7 @@ import {
     requireString,
     resolveLlmReplySource,
     resolveTextOrSource,
-    type OnwToolContext,
+    type OnwToolScope,
     type OnwToolSpec,
     type ToolArgs,
     withToolDisplay,
@@ -39,7 +39,7 @@ const { applyHunk, splitBlocks } = cjsRequire('../../manuscript-edit.cjs') as {
 
 const ACT_NUMBER_PROPERTY = { type: 'integer', description: 'The 1-based act/volume number shown in novel/chapters.md.' } as const
 
-export function createManuscriptTools(context: OnwToolContext): OnwToolSpec[] {
+export function createManuscriptTools(context: OnwToolScope): OnwToolSpec[] {
     const { ownerId, novelId } = context
 
     const syncOutline = () => syncNovelWorkspaceOutline(ownerId, novelId)
@@ -212,7 +212,8 @@ export function createManuscriptTools(context: OnwToolContext): OnwToolSpec[] {
             name: 'edit_chapter_content',
             description: [
                 'Edit the prose body (Content/正文) of one chapter with search/replace hunks; not for summaries, titles or workspace files. Read the chapter in novel/chapters/<chapter_id>.md first; to append, what get_writing_context shows is enough.',
-                '- Each hunk replaces `old_text` with `new_text`. Copy `old_text` exactly from the chapter\'s Content section, punctuation and **bold** / *italic* markers included, and make it unique within the chapter by adding context. An empty `old_text` appends to the end of the chapter, which is also how to write into an empty chapter. An empty `new_text` deletes the match. Separate paragraphs with a blank line; **bold** and *italic* are the only formatting.',
+                '- Each hunk replaces `old_text` with `new_text`. Copy `old_text` exactly from the chapter\'s Content section, punctuation and **bold** / *italic* markers included, and make it unique within the chapter by adding context. An empty `old_text` appends to the end of the chapter, which is also how to write into an empty chapter. An empty `new_text` deletes the match. Separate paragraphs with a blank line. The only formatting is **bold**, *italic* and colored text.',
+                '- Colored text stands between `<span style="color:#cc0000">` and `</span>` (any CSS color; it may run over several paragraphs). The tags are part of the chapter\'s text for `old_text`, and text you rewrite keeps its color only when `new_text` has them too. Add a color only when the author asks for one or the chapter already marks such text that way.',
                 '- A line `* * *` in the chapter is a section break: a divider between two parts of the chapter, which counts no words. To add one, put `* * *` on a line of its own, with a blank line before and after it; to remove one, include it in `old_text` and leave it out of `new_text`.',
                 '- Put every change to a chapter into one call. Keep each hunk small and unrelated changes in separate hunks, so `old_text` stays unique and one failure does not take the others with it. Hunks apply in order: a later `old_text` must match the text as the earlier hunks left it.',
                 '- To insert a long model-written passage (such as a continuation), use an empty `old_text` plus `source`, so the prose comes straight from the run_llm artifact instead of being retyped.',
@@ -377,7 +378,7 @@ export function createManuscriptTools(context: OnwToolContext): OnwToolSpec[] {
     ]
 }
 
-async function editChapterContent(context: OnwToolContext, args: ToolArgs) {
+async function editChapterContent(context: OnwToolScope, args: ToolArgs) {
     const { novelId } = context
     const chapterId = requireString(args.chapterId, 'chapterId')
     const edits = args.edits
@@ -585,7 +586,7 @@ async function syncDefaultChapterTitles(novelId: string, language: string | null
     return changedIds
 }
 
-async function createChapter(context: OnwToolContext, args: ToolArgs) {
+async function createChapter(context: OnwToolScope, args: ToolArgs) {
     const { novelId } = context
     const actNumber = requirePositiveInteger(args.actNumber, 'actNumber')
     const novel = await requireSessionNovel(context)

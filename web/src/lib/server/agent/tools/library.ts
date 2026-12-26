@@ -6,7 +6,7 @@ import { applySkillChanges, exportSkillLibrary, validateSkillChanges } from '@/l
 
 import {
     artifactPathDescription,
-    type OnwToolContext,
+    type OnwToolScope,
     type OnwToolSpec,
     requireNonEmptyString,
     requireOneOf,
@@ -17,7 +17,7 @@ import {
 const PROMPT_CHANGE_SET_MAX_BYTES = 10 * 1024 * 1024
 const SKILL_CHANGE_SET_MAX_BYTES = 2 * 1024 * 1024
 
-export function createLibraryTools(context: OnwToolContext): OnwToolSpec[] {
+export function createLibraryTools(context: OnwToolScope): OnwToolSpec[] {
     const relative = (target: string) => path.relative(context.cwd, target)
 
     async function readChangeSet(rawPath: unknown, maxBytes: number, label: string) {

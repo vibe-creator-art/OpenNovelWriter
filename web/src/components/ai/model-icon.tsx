@@ -1,6 +1,5 @@
-import type { CSSProperties } from 'react'
-import type { StaticImageData } from 'next/image'
 import type { AgentConnectionType } from '@/lib/agent-models'
+import { iconStyle, type IconAsset } from '@/lib/icon-style'
 import { getModelBrand, type ModelBrandIcon } from '@/lib/model-brands'
 import { cn } from '@/lib/utils'
 
@@ -95,9 +94,6 @@ import fireworksColor from '@lobehub/icons-static-svg/icons/fireworks-color.svg'
 import openrouter from '@lobehub/icons-static-svg/icons/openrouter.svg'
 import opencode from '@lobehub/icons-static-svg/icons/opencode.svg'
 
-/** Turbopack hands an SVG from node_modules over as its URL; webpack hands over `{ src, width, height }`. */
-type IconAsset = string | StaticImageData
-
 const ICONS: Record<ModelBrandIcon, IconAsset> = {
     openai,
     'dalle-color': dalleColor,
@@ -187,15 +183,6 @@ const ICONS: Record<ModelBrandIcon, IconAsset> = {
     'fireworks-color': fireworksColor,
     openrouter,
     opencode,
-}
-
-function iconStyle(asset: IconAsset, color: boolean): CSSProperties {
-    const url = `url("${typeof asset === 'string' ? asset : asset.src}")`
-    if (color) return { backgroundImage: url, backgroundSize: 'contain', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' }
-    // A mono icon is a mask over the text colour, so it follows the theme and muted or disabled
-    // text like a lucide icon does. Inline, with the -webkit- copy for older Chromium.
-    const mask = `${url} center / contain no-repeat`
-    return { backgroundColor: 'currentColor', WebkitMask: mask, mask }
 }
 
 type ModelIconProps = {

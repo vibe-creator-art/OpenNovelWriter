@@ -19,8 +19,11 @@ function unauthorizedResponse() {
     })
 }
 
+/** Agents outside ONW send their workspace's own token as `Authorization: Bearer`, where the site's password would go. The route checks it. */
+const MCP_PATH = '/api/mcp'
+
 export function proxy(request: NextRequest) {
-    if (!isSiteProtectionEnabled()) {
+    if (!isSiteProtectionEnabled() || request.nextUrl.pathname === MCP_PATH) {
         return NextResponse.next()
     }
 

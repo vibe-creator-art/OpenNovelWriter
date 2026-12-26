@@ -13,7 +13,7 @@ import {
     requireSessionNovel,
     requireString,
     resolveArtifactFile,
-    type OnwToolContext,
+    type OnwToolScope,
     type OnwToolSpec,
 } from './context'
 
@@ -22,7 +22,7 @@ const SNIPPET_SELECT = { id: true, title: true, pinned: true, createdAt: true, u
 
 type SnippetRecord = { id: string; title: string; pinned: boolean; createdAt: Date; updatedAt: Date }
 
-export function createSnippetTools(context: OnwToolContext): OnwToolSpec[] {
+export function createSnippetTools(context: OnwToolScope): OnwToolSpec[] {
     const { ownerId, novelId } = context
 
     async function requireOwnedSnippet(snippetId: string) {

@@ -59,6 +59,13 @@ test('a save counts the chapter\'s own content, and the day and the novel total 
     assert.deepEqual(retrievalIndexes, [{ chapterId: 'chapter-1', searchText: '林羽推开门。\n屋里没有人。' }])
 })
 
+test('a name that is half bold or colored is one word, and is found by it', async () => {
+    const { chapter, retrievalIndexes, prisma } = createDb('')
+    await updateChapterContentWithStats(prisma, chapter.id, '<p>洛<span style="color: rgb(204, 0, 0);">海</span>瑶 met Lu<strong>na</strong></p>')
+    assert.equal(chapter.wordCount, 5)
+    assert.equal(retrievalIndexes[0].searchText, '洛海瑶 met Luna')
+})
+
 test('a save without stats leaves the writing days alone', async () => {
     const { chapter, writingDays, prisma } = createDb(p('旧'))
     const result = await updateChapterContentWithStats(prisma, chapter.id, p('新的一段'), { recordStats: false })

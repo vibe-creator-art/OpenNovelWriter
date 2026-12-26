@@ -1,0 +1,132 @@
+/* A novel's external workspace: the folder is a set of its own, the clients are its channels. */
+
+html[data-persona='p4'] [data-pt='workspace'] [data-slot='dialog-header'] > .w-10 {
+  border: 2px solid var(--p4-plum);
+  box-shadow:
+    -2.5px -2px 0 var(--p4-green),
+    2.5px 2px 0 var(--p4-pink);
+}
+
+html[data-persona='p4'] :is([data-pt='workspace-folder'], [data-pt='workspace-map']) {
+  --muted-foreground: color-mix(in srgb, var(--p4-body-ink) 82%, var(--p4-body));
+  --foreground: var(--p4-body-ink);
+  position: relative;
+  border: 2.5px solid var(--p4-plum);
+  border-radius: 1.25rem;
+  background:
+    var(--p4-stripes) 0 100% / 100% 8px no-repeat,
+    repeating-linear-gradient(to bottom, rgb(34 16 26 / 5%) 0 1px, transparent 1px 4px),
+    linear-gradient(170deg, var(--p4-body-shine), var(--p4-body) 34%);
+  color: var(--p4-body-ink);
+}
+html[data-persona='p4'] [data-pt='workspace-folder'] {
+  padding-bottom: 1.375rem;
+}
+html[data-persona='p4'] [data-pt='workspace-folder'] > .size-10 {
+  border: 0;
+  border-radius: 0.875rem;
+  background: var(--p4-plum);
+  color: var(--p4-yellow);
+}
+html[data-persona='p4'] [data-pt='workspace-folder'] [data-variant='outline'][data-size]:not(:hover) {
+  --foreground: var(--p4-plum);
+  background: var(--p4-cream);
+  color: var(--p4-plum);
+}
+
+/* Three small sets, and the station's stripes running from one to the next. */
+html[data-persona='p4'] [data-pt='workspace-map'] {
+  padding-block: 1.5rem 1.875rem;
+}
+html[data-persona='p4'] [data-pt='workspace-map'] .size-16 {
+  border: 3px solid var(--p4-plum);
+  border-radius: 1.125rem;
+  background: var(--p4-cream);
+  box-shadow: 3px 4px 0 rgb(34 16 26 / 28%);
+  color: var(--p4-plum);
+}
+html[data-persona='p4'] [data-pt='workspace-map'] > :nth-child(3) .size-16 {
+  background: var(--p4-sky);
+}
+html[data-persona='p4'] [data-pt='workspace-map'] > :nth-child(5) .size-16 {
+  background: var(--p4-orange);
+}
+html[data-persona='p4'] [data-pt='workspace-map'] > .flex-1 {
+  height: 10px;
+  margin-top: 1.6875rem;
+  border: 0;
+  background: var(--p4-stripes);
+}
+
+html[data-persona='p4'] [data-pt='workspace-clients'] {
+  border-radius: 1.25rem;
+  background: var(--pt-fill);
+}
+html[data-persona='p4'] [data-pt='workspace-clients'] [role='tab'] {
+  border-radius: 1rem;
+  font-weight: 600;
+}
+html[data-persona='p4'] [data-pt='workspace-clients'] [role='tab'][aria-selected='true'] {
+  background: var(--p4-yellow);
+  box-shadow:
+    -2.5px -2px 0 var(--p4-green),
+    2.5px 2px 0 var(--p4-pink);
+  color: var(--p4-plum);
+  font-weight: 700;
+}
+html[data-persona='p4'] [data-pt='workspace-clients'] [role='tab']:focus-visible {
+  outline: 3px solid var(--pt-accent);
+  outline-offset: 2px;
+}
+
+html[data-persona='p4'] [data-pt='workspace-step'] {
+  border: 0;
+  background: var(--p4-plum);
+  font-family: var(--p4-digit);
+  color: var(--p4-yellow);
+}
+html[data-persona='p4'][data-persona-paper='dark'] [data-pt='workspace-step'] {
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+}
+html[data-persona='p4'] [data-pt='workspace'] [role='tabpanel'] > li > .absolute {
+  width: 0;
+  border-left: 2px dashed var(--pt-line-2);
+  background: none;
+}
+html[data-persona='p4'] [data-pt='workspace'] [role='tabpanel'] .font-medium.text-sm {
+  font-weight: 700;
+}
+
+html[data-persona='p4'] [data-pt='workspace'] details li {
+  border-radius: 999px;
+  padding-inline: 0.625rem;
+}
+
+html[data-persona='p4'] [data-pt='workspace-browser'] {
+  border: 2.5px solid var(--p4-plum);
+  border-radius: 1.25rem;
+  background: var(--card);
+}
+html[data-persona='p4'][data-persona-paper='dark'] [data-pt='workspace-browser'] {
+  border-color: var(--pt-line-2);
+}
+html[data-persona='p4'] [data-pt='workspace-browser'] > .border-b {
+  --foreground: var(--p4-body-ink);
+  --muted-foreground: color-mix(in srgb, var(--p4-body-ink) 82%, var(--p4-body));
+  border-bottom: 2.5px solid var(--p4-plum);
+  background: var(--p4-body);
+  color: var(--p4-body-ink);
+}
+html[data-persona='p4'] [data-pt='workspace-browser'] > .border-b [data-variant='ghost'][data-size]:hover {
+  background: var(--p4-plum);
+  color: var(--p4-yellow);
+}
+html[data-persona='p4'] [data-pt='workspace-browser'] li > button {
+  border-radius: 999px;
+}
+html[data-persona='p4'] [data-pt='workspace-browser'] li > button:is(:hover, :focus-visible) {
+  --muted-foreground: var(--p4-plum);
+  background: var(--p4-yellow);
+  color: var(--p4-plum);
+}

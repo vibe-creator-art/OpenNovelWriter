@@ -2,6 +2,7 @@ import fs from 'fs/promises'
 import path from 'path'
 
 import { getOpenNovelWriterDataDir } from '@/lib/server/data-dir'
+import { followLibraryChange } from '@/lib/server/external-workspace/follow-library'
 import { pickSkillDirectoryName, sanitizeSkillDirectoryName } from '@/lib/server/skill-document.cjs'
 import { readFrontmatterField, setFrontmatterField, splitFrontmatter, writeField } from '@/lib/skill-frontmatter.cjs'
 import {
@@ -54,7 +55,7 @@ type SkillRecord = {
 }
 
 const SKILL_FILE_NAME = 'SKILL.md'
-const ONW_METADATA_FILE_NAME = 'onw.json'
+export const ONW_METADATA_FILE_NAME = 'onw.json'
 const SKILL_DIRECTORY_NAMES = ['scripts', 'references', 'assets'] as const
 const DISABLED_SKILLS_FILE_NAME = '.disabled-skills.json'
 const PRESET_ORIGINS_FILE_NAME = '.preset-origins.json'
@@ -175,6 +176,7 @@ export async function createSkill(input: {
         writeSkillOnwMetadata(directory, { category: input.category }),
     ])
 
+    followLibraryChange(input.ownerId)
     return readSkill(input.ownerId, directoryName)
 }
 
@@ -212,6 +214,7 @@ export async function createSkillFromDirectory(input: { ownerId: string; sourceD
     const directory = path.join(root, directoryName)
     await copySkillDirectory(input.sourceDirectory, directory)
 
+    followLibraryChange(input.ownerId)
     return readSkill(input.ownerId, directoryName)
 }
 
@@ -249,7 +252,9 @@ export async function replaceSkillFromDirectory(input: {
     }
     await fs.rm(backup, { recursive: true, force: true })
 
-    return readSkill(input.ownerId, await moveSkillDirectoryToName(input.ownerId, directoryName, source.name))
+    const nextDirectoryName = await moveSkillDirectoryToName(input.ownerId, directoryName, source.name)
+    followLibraryChange(input.ownerId)
+    return readSkill(input.ownerId, nextDirectoryName)
 }
 
 /**
@@ -280,6 +285,7 @@ export async function cloneSkill(input: { ownerId: string; skillId: string }) {
     await copySkillDirectory(getSkillDirectory(input.ownerId, source.id), directory)
     const content = setFrontmatterField(source.content, 'name', cloneName)
     await fs.writeFile(path.join(directory, SKILL_FILE_NAME), normalizeDocumentContent(content), 'utf8')
+    followLibraryChange(input.ownerId)
     return readSkill(input.ownerId, directoryName)
 }
 
@@ -307,6 +313,7 @@ export async function updateSkill(input: {
         writeSkillOnwMetadata(directory, { category: input.category }),
     ])
     // A new name moves the folder, so the record comes back under a new id: callers go on with that one.
+    followLibraryChange(input.ownerId)
     return readSkill(input.ownerId, await moveSkillDirectoryToName(input.ownerId, directoryName, parsed.name))
 }
 
@@ -359,6 +366,7 @@ export async function deleteSkill(ownerId: string, skillId: string) {
     }
     // Drop any preset-origin entry for the removed skill.
     await setSkillPresetOrigin(ownerId, directoryName, null)
+    followLibraryChange(ownerId)
 }
 
 function getDisabledSkillsFilePath(ownerId: string) {
@@ -431,6 +439,7 @@ export async function setSkillEnabled(ownerId: string, skillId: string, enabled:
         changed = true
     }
     if (changed) await writeDisabledSkillIds(ownerId, disabled)
+    followLibraryChange(ownerId)
     return readSkill(ownerId, directoryName)
 }
 

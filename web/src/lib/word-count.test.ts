@@ -41,6 +41,8 @@ test('the count from plain text agrees with the stored count, for a paragraph ty
         '<p>他说<br>* * *<br>然后</p>',
         '<p>他说 * * * 然后</p>',
         '<p>***</p>',
+        '<p>half a wo<em>rd</em>, <span style="color: rgb(204, 0, 0);">林</span>羽 said.</p>',
+        '<blockquote>one<hr>two</blockquote>',
     ]
     for (const html of chapters) {
         const stored = calculateManuscriptWordCount(html)

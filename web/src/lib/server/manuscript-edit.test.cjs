@@ -160,6 +160,60 @@ test('unbalanced Markdown markers stay literal', () => {
     assert.equal(manuscriptMarkdownToHtml('这不是 *完整格式'), '<p>这不是 *完整格式</p>')
 })
 
+const RED = '<span style="color: rgb(204, 0, 0);">'
+
+test('colored text round-trips between TipTap HTML and manuscript Markdown', () => {
+    const html = `<p>他说：${RED}危险</span>，<strong>快${RED}走</span></strong>。</p>`
+    const markdown = '他说：<span style="color:#cc0000">危险</span>，**快<span style="color:#cc0000">走</span>**。'
+    assert.equal(htmlToManuscriptMarkdown(html), markdown)
+    assert.equal(manuscriptMarkdownToHtml(markdown), html)
+    assert.equal(htmlToText(html), '他说：危险，快走。')
+})
+
+test('editing a paragraph with a color keeps it, and Agent can add and remove one', () => {
+    const html = `<p>他说：${RED}危险</span>，快走。</p>`
+    assert.equal(applyHunk(html, '快走', '快跑').newHtml, `<p>他说：${RED}危险</span>，快跑。</p>`)
+    assert.equal(applyHunk(html, '危险', '小心').newHtml, `<p>他说：${RED}小心</span>，快走。</p>`)
+    assert.equal(applyHunk(html, '<span style="color:#cc0000">危险</span>', '危险').newHtml, '<p>他说：危险，快走。</p>')
+    assert.equal(applyHunk('<p>他说：危险。</p>', '危险', '<span style="color:#C00">危险</span>').newHtml, `<p>他说：${RED}危险</span>。</p>`)
+})
+
+test('a color Agent sets over several paragraphs is set on each, and not on the section break between them', () => {
+    assert.equal(
+        manuscriptMarkdownToHtml('<span style="color:#c00">\n【系统】\n\n* * *\n\n第二段\n第三行</span>\n\n后文'),
+        `<p>${RED}【系统】</span></p><hr><p>${RED}第二段<br>第三行</span></p><p>后文</p>`
+    )
+})
+
+test('a color tag that stands in a chapter as text stays text through an edit beside it', () => {
+    const html = '<p>旧：&lt;span style="color:red"&gt;字&lt;/span&gt;，走。</p>'
+    assert.equal(htmlToManuscriptMarkdown(html), '旧：\\<span style="color:red">字\\</span>，走。')
+    assert.equal(applyHunk(html, '，走', '，跑').newHtml, html.replace('走', '跑'))
+    // One that is not closed is text as well.
+    assert.equal(manuscriptMarkdownToHtml('<span style="color:red">字'), '<p>&lt;span style="color:red"&gt;字</p>')
+})
+
+test('a paragraph reads the same however its marks are nested, so its records are found again after a save', () => {
+    const same = [
+        [`<p><strong>${RED}危险</span></strong></p>`, `<p>${RED}<strong>危险</strong></span></p>`],
+        [`<p>${RED}甲<strong>乙</strong></span></p>`, `<p>${RED}甲</span><strong>${RED}乙</span></strong></p>`],
+        ['<p><em>甲<strong>乙</strong>丙</em></p>', '<p><em>甲</em><strong><em>乙</em></strong><em>丙</em></p>'],
+        [`<p>${RED}甲<br>乙</span></p>`, `<p>${RED}甲</span><br>${RED}乙</span></p>`],
+    ]
+    for (const [written, saved] of same) {
+        const markdown = htmlToManuscriptMarkdown(written)
+        assert.equal(htmlToManuscriptMarkdown(saved), markdown)
+        // And what is written back from it reads that way again.
+        assert.equal(htmlToManuscriptMarkdown(manuscriptMarkdownToHtml(markdown)), markdown)
+    }
+})
+
+test('a change of color alone is a change to review', () => {
+    const before = '<p>他说：危险。</p>'
+    const after = `<p>他说：${RED}危险</span>。</p>`
+    assert.deepEqual(diffManuscriptEdits(before, after).map((edit) => [edit.beforeHtml, edit.afterHtml]), [[before, after]])
+})
+
 test('text appended to a chapter follows its last paragraph with text, never an empty one', () => {
     // The editor stores a chapter emptied by hand as one empty paragraph.
     assert.deepEqual(applyHunk('<p></p>', '', '第一段\n\n第二段'), { ok: true, newHtml: '<p>第一段</p><p>第二段</p>' })

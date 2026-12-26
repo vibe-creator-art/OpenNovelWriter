@@ -1,0 +1,159 @@
+/* A novel's external workspace: the folder is a slab of sea, the clients are slips, the steps go down like the shelf. */
+
+/* A word cut by the window's edge, as in the settings. */
+html[data-persona='p3'] [data-pt='workspace']:has(> [data-slot='dialog-header'] > .w-10)::before {
+  position: absolute;
+  z-index: -1;
+  top: -1.125rem;
+  right: 3rem;
+  font-family: var(--p3-display);
+  font-size: 6.5rem;
+  font-style: italic;
+  font-weight: 900;
+  font-stretch: 118%;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  color: var(--p3-ghost);
+  content: 'LINK' / '';
+  pointer-events: none;
+}
+/* The cover, dealt onto the page. */
+html[data-persona='p3'] [data-pt='workspace'] [data-slot='dialog-header'] > .w-10 {
+  overflow: visible;
+  box-shadow: 4px 4px 0 var(--p3-magenta);
+  transform: rotate(-3deg);
+}
+
+html[data-persona='p3'] :is([data-pt='workspace-folder'], [data-pt='workspace-map']) {
+  border: 0;
+  background: var(--p3-panel, linear-gradient(180deg, #0c2796, #091c6c 46%, #061250));
+  clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+  color: var(--foreground);
+}
+html[data-persona='p3'] [data-pt='workspace-folder'] {
+  padding-right: 1.5rem;
+  box-shadow: inset 5px 0 0 var(--pt-accent);
+}
+html[data-persona='p3'] [data-pt='workspace-folder'] > .size-10 {
+  border: 0;
+  background: var(--pt-accent);
+  color: var(--pt-accent-ink);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+/* What is joined, and the line through it. */
+html[data-persona='p3'] [data-pt='workspace-map'] {
+  --muted-foreground: #b4caf2;
+}
+html[data-persona='p3'] [data-pt='workspace-map'] .size-16 {
+  border: 0;
+  background: #fff;
+  box-shadow: none;
+  color: #050b2e;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+html[data-persona='p3'] [data-pt='workspace-map'] > .flex-1 {
+  height: 3px;
+  border: 0;
+  background: #34e0ff;
+}
+
+html[data-persona='p3'] [data-pt='workspace-clients'] {
+  gap: 0;
+  padding: 0;
+  border-radius: 0;
+  background: linear-gradient(90deg, var(--pt-accent), transparent 92%) 0 100% / 100% 2px no-repeat;
+}
+html[data-persona='p3'] [data-pt='workspace-clients'] [role='tab'] {
+  position: relative;
+  z-index: 0;
+  background: none;
+  box-shadow: none;
+}
+html[data-persona='p3'] [data-pt='workspace-clients'] [role='tab']:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -1px;
+}
+html[data-persona='p3'] [data-pt='workspace-clients'] [role='tab'][aria-selected='true'] {
+  color: var(--p3-pick-ink);
+  font-weight: 800;
+}
+html[data-persona='p3'] [data-pt='workspace-clients'] [role='tab'][aria-selected='true']::before,
+html[data-persona='p3'] [data-pt='workspace-clients'] [role='tab'][aria-selected='true']::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--p3-pick);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  content: '';
+}
+html[data-persona='p3'] [data-pt='workspace-clients'] [role='tab'][aria-selected='true']::before {
+  z-index: -2;
+  background: var(--p3-magenta);
+  transform: translate(4px, 3px);
+}
+
+/* 01, 02, 03, each a little further in. */
+html[data-persona='p3'] [data-pt='workspace'] [role='tabpanel'] > li {
+  gap: 0.625rem;
+}
+html[data-persona='p3'] [data-pt='workspace'] [role='tabpanel'] > li:nth-child(2) {
+  padding-left: 0.5rem;
+}
+html[data-persona='p3'] [data-pt='workspace'] [role='tabpanel'] > li:nth-child(3) {
+  padding-left: 1rem;
+}
+html[data-persona='p3'] [data-pt='workspace'] [role='tabpanel'] > li > .absolute {
+  display: none;
+}
+html[data-persona='p3'] [data-pt='workspace-step'] {
+  width: 2.75rem;
+  border: 0;
+  background: none;
+  font-family: var(--p3-display);
+  font-size: 1.75rem;
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--pt-accent-text);
+}
+html[data-persona='p3'] [data-pt='workspace-step']::before {
+  content: '0';
+}
+
+html[data-persona='p3'] [data-pt='workspace'] details li {
+  padding-inline: 0.75rem;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+html[data-persona='p3'] [data-pt='workspace'] details li.border {
+  border: 0;
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+
+html[data-persona='p3'] [data-pt='workspace-browser'] {
+  border: 0;
+  border-left: 3px solid var(--pt-accent);
+  background: var(--p3-field);
+}
+html[data-persona='p3'] [data-pt='workspace-browser'] > .border-b {
+  border: 0;
+  background: var(--p3-tint);
+}
+html[data-persona='p3'] [data-pt='workspace-browser'] li > button:is(:hover, :focus-visible) {
+  --muted-foreground: var(--p3-pick-ink-2);
+  background: linear-gradient(102deg, transparent 6px, var(--p3-pick) 6.75px calc(100% - 12px), var(--p3-magenta) calc(100% - 11.25px));
+  color: var(--p3-pick-ink);
+}
+
+@media (max-width: 47.99rem) {
+  html[data-persona='p3'] [data-pt='workspace']:has(> [data-slot='dialog-header'] > .w-10)::before {
+    font-size: 5rem;
+  }
+  html[data-persona='p3'] [data-pt='workspace-map'] {
+    clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  }
+  html[data-persona='p3'] [data-pt='workspace-clients'] [role='tab'] {
+    letter-spacing: -0.03em;
+  }
+}

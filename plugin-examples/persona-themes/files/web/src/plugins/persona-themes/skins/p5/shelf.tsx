@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode, type RefObject, type WheelEvent } from 'react'
-import { Home, Import, LogOut, Palette, Plus, Settings, Trash2 } from 'lucide-react'
+import { Home, Import, LogOut, Palette, Plus, Settings, SquareTerminal, Trash2 } from 'lucide-react'
 import { NovelCover } from '@/components/novel-cover'
 import {
     DropdownMenu,
@@ -66,6 +66,9 @@ function OpenBook({ book, text }: { book: ShelfBookModel; text: ShelfModel['text
                         </button>
                         <button type="button" onClick={book.onEdit}>
                             {text.edit}
+                        </button>
+                        <button type="button" aria-label={`${text.workspace} ${novel.title}`} title={text.workspace} onClick={book.onWorkspace}>
+                            <SquareTerminal aria-hidden />
                         </button>
                         <button type="button" aria-label={`${text.delete} ${novel.title}`} title={text.delete} onClick={book.onDelete}>
                             <Trash2 aria-hidden />

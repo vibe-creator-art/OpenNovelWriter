@@ -10,7 +10,7 @@ import {
     requireSessionNovel,
     requirePositiveInteger,
     requireString,
-    type OnwToolContext,
+    type OnwToolScope,
     type OnwToolSpec,
     type ToolArgs,
 } from './context'
@@ -23,7 +23,7 @@ const ACT_NUMBER = { type: 'integer', description: 'Target act/volume number for
 // A 细纲 is always bound to an existing chapter (chapterId) or act (actNumber) and has no handle of
 // its own, so every tool locates it by that target. Content arrives as literal Markdown or an
 // artifacts/*.md file and is stored as that Markdown.
-export function createOutlineTools(context: OnwToolContext): OnwToolSpec[] {
+export function createOutlineTools(context: OnwToolScope): OnwToolSpec[] {
     const { novelId } = context
     const sync = () => syncNovelWorkspaceDetailedOutlines(context.ownerId, novelId)
 

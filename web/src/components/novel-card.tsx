@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Novel } from '@/lib/api'
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
@@ -12,7 +12,8 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { MoreVertical, Edit, Trash2 } from 'lucide-react'
+import { MoreVertical, Edit, SquareTerminal, Trash2 } from 'lucide-react'
+import { ExternalWorkspaceDialog } from '@/components/external-workspace-dialog'
 import { NovelCover } from '@/components/novel-cover'
 import { measureCover, useNovelBookStore, type CoverPlace } from '@/lib/novel-book'
 import { cn } from '@/lib/utils'
@@ -39,38 +40,46 @@ function NovelCardMenu({
     overlay?: boolean
 }) {
     const t = useTranslations('novelCard')
+    const [workspaceOpen, setWorkspaceOpen] = useState(false)
 
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    className={
-                        overlay
-                            ? 'h-10 w-10 bg-black/45 text-white hover:bg-black/60 hover:text-white'
-                            : 'h-8 w-8 -mr-2'
-                    }
-                    onClick={(event) => event.stopPropagation()}
-                >
-                    <MoreVertical className="h-4 w-4" />
-                    <span className="sr-only">{t('menu')}</span>
-                </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-                <DropdownMenuItem className="min-h-11 md:min-h-0" onClick={() => onEdit(novel)}>
-                    <Edit className="mr-2 h-4 w-4" />
-                    {t('edit')}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                    onClick={() => onDelete(novel)}
-                    className="min-h-11 text-red-600 focus:text-red-600 md:min-h-0"
-                >
-                    <Trash2 className="mr-2 h-4 w-4" />
-                    {t('delete')}
-                </DropdownMenuItem>
-            </DropdownMenuContent>
-        </DropdownMenu>
+        <>
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className={
+                            overlay
+                                ? 'h-10 w-10 bg-black/45 text-white hover:bg-black/60 hover:text-white'
+                                : 'h-8 w-8 -mr-2'
+                        }
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <MoreVertical className="h-4 w-4" />
+                        <span className="sr-only">{t('menu')}</span>
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                    <DropdownMenuItem className="min-h-11 md:min-h-0" onClick={() => onEdit(novel)}>
+                        <Edit className="mr-2 h-4 w-4" />
+                        {t('edit')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem className="min-h-11 md:min-h-0" onClick={() => setWorkspaceOpen(true)}>
+                        <SquareTerminal className="mr-2 h-4 w-4" />
+                        {t('externalWorkspace')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                        onClick={() => onDelete(novel)}
+                        className="min-h-11 text-red-600 focus:text-red-600 md:min-h-0"
+                    >
+                        <Trash2 className="mr-2 h-4 w-4" />
+                        {t('delete')}
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+            <ExternalWorkspaceDialog novel={novel} open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
+        </>
     )
 }
 

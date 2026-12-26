@@ -1,4 +1,5 @@
 import { htmlToText } from '@/lib/html-to-text'
+import { findColorTags } from '@/lib/text-color.cjs'
 import {
     defaultActTitle,
     defaultChapterTitle,
@@ -10,6 +11,7 @@ import type {
     ExportAct,
     ExportChapter,
     ManuscriptBlock,
+    ManuscriptLine,
 } from './types'
 
 export function splitParagraphs(text: string) {
@@ -24,6 +26,42 @@ export function proseText(content: string) {
     return htmlToText(content ?? '', { paragraphSeparator: '\n\n' }).trim()
 }
 
+// Where a color begins and ends while the prose is plain text. These code points are set aside as no
+// characters at all, so no text has them.
+const COLOR_START = '\uFDD0'
+const COLOR_END = '\uFDD1'
+const COLOR_EDGE_RE = new RegExp(`${COLOR_START}(#[0-9a-f]{6})|${COLOR_END}`, 'g')
+
+function markColors(content: string) {
+    let marked = ''
+    let at = 0
+    for (const tag of findColorTags(content)) {
+        marked += content.slice(at, tag.start) + (tag.color ? COLOR_START + tag.color : COLOR_END)
+        at = tag.end
+    }
+    return marked + content.slice(at)
+}
+
+/** The paragraphs of a section. A color can run over two of them, where line breaks inside it divide the text. */
+function coloredLines(content: string): ManuscriptLine[] {
+    const colors: string[] = []
+    return splitParagraphs(proseText(markColors(content))).map((paragraph) => {
+        const line: ManuscriptLine = []
+        let at = 0
+        const take = (end: number) => {
+            if (end > at) line.push({ text: paragraph.slice(at, end), color: colors.at(-1) ?? null })
+        }
+        for (const edge of paragraph.matchAll(COLOR_EDGE_RE)) {
+            take(edge.index)
+            at = edge.index + edge[0].length
+            if (edge[1]) colors.push(edge[1])
+            else colors.pop()
+        }
+        take(paragraph.length)
+        return line
+    }).filter((line) => line.length > 0)
+}
+
 const SECTION_BREAK_RE = /<hr\b[^>]*>/i
 
 /**
@@ -33,7 +71,7 @@ const SECTION_BREAK_RE = /<hr\b[^>]*>/i
 function proseBlocks(content: string): ManuscriptBlock[] {
     const blocks: ManuscriptBlock[] = []
     for (const section of (content ?? '').split(SECTION_BREAK_RE)) {
-        const lines = splitParagraphs(proseText(section))
+        const lines = coloredLines(section)
         if (lines.length === 0) continue
         if (blocks.length > 0) blocks.push({ type: 'section-break' })
         blocks.push({ type: 'paragraphs', lines })

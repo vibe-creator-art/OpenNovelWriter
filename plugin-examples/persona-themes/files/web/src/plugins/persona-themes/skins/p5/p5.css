@@ -8,6 +8,7 @@
  * page.css      the manuscript
  * pages.css     the pages that are not for writing: outline, libraries, review, Story State; settings
  * floats.css    buttons, fields, menus, dialogs
+ * workspace.css a novel's external workspace
  * agent.css     the conversation
  * choice.css    a list to choose from: the command menu's and the title's
  * menu.css      the command menu, and the rays every full-window scene stands on
@@ -21,6 +22,7 @@
 @import './panels.css';
 @import './page.css';
 @import './pages.css';
+@import './workspace.css';
 @import './floats.css';
 @import './agent.css';
 @import './choice.css';

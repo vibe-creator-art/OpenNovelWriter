@@ -185,8 +185,122 @@
     },
     "novelCard": {
         "edit": "Edit",
+        "externalWorkspace": "External workspace",
         "delete": "Delete",
         "menu": "More"
+    },
+    "externalWorkspace": {
+        "title": "External workspace of “{novel}”",
+        "description": "Write this novel with the AI client you like.",
+        "intro": {
+            "clients": "Your client",
+            "folder": "Workspace folder",
+            "novel": "The novel in ONW",
+            "text": "ONW makes a folder. Open it in any of the clients above to look things up in the novel and change it.",
+            "machine": "The client has to be on the same machine as ONW, and ONW has to be running while you write."
+        },
+        "creating": "Creating…",
+        "copy": "Copy path",
+        "copied": "Copied",
+        "copyFailed": "The browser did not allow copying. Select the text and copy it by hand.",
+        "missing": "The folder is gone. “Choose location” makes a new one. If you moved it, find where it is now to use it again.",
+        "rulesTooLong": "The rules and the Agent you have turned on are longer than 24,000 bytes together. Antigravity cuts off the rest.",
+        "blocked": "“{path}” was not made by ONW, so it was left as it is. Move it away and try again.",
+        "failed": "That did not work: {message}",
+        "folder": {
+            "location": "Where it goes",
+            "choose": "Choose location",
+            "moving": "Moving…",
+            "more": "More"
+        },
+        "clients": {
+            "label": "How to open it in a client",
+            "after": "Once connected, it does not ask before each change. Changes to the prose still wait for you in the editor; everything else takes effect at once.",
+            "claude": {
+                "open": "Open this folder",
+                "openHint": "Desktop: choose it under Code. Terminal: go into it, then run claude.",
+                "agree": "Trust it when asked",
+                "agreeHint": "It asks only the first time. The terminal starts on “No, exit”, so change it to “Yes”.",
+                "say": "Say what you want",
+                "sayHint": "For example, “Continue chapter 13”."
+            },
+            "chatgpt": {
+                "open": "Open this folder",
+                "openHint": "Desktop: open it under Codex in the sidebar. Terminal: go into it, then run codex.",
+                "agree": "Trust it when asked",
+                "agreeHint": "It asks only the first time. The desktop app may not ask at all.",
+                "say": "Say what you want",
+                "sayHint": "For example, “Continue chapter 13”."
+            },
+            "grok": {
+                "open": "Open this folder",
+                "openHint": "Grok Build used to be Cursor. Terminal: go into it, then run grok.",
+                "agree": "Turn on its MCP switch",
+                "agreeHint": "The desktop app does not ask: click “+” in the message box, then “MCP”, switch on opennovelwriter, and confirm in the window that opens. The terminal asks whether you trust the folder: agree.",
+                "say": "Say what you want",
+                "sayHint": "For example, “Continue chapter 13”."
+            },
+            "antigravity": {
+                "open": "Open this folder",
+                "openHint": "Terminal: go into it, then run agy.",
+                "agree": "Trust it when asked",
+                "agreeHint": "It asks only the first time.",
+                "say": "Say what you want",
+                "sayHint": "For example, “Continue chapter 13”. It may not see ONW yet in the first message of a new conversation: send it again."
+            }
+        },
+        "location": {
+            "title": "Choose location",
+            "describeNew": "Choose a folder. The workspace is made in it.",
+            "describeMove": "Choose a folder. The whole workspace moves into it, with its drafts. A client that has it open has to open the new location instead.",
+            "up": "One level up",
+            "home": "Home folder",
+            "computer": "This PC",
+            "folders": "Folders in it",
+            "empty": "There are no folders in it.",
+            "targetNew": "It will be made at {path}",
+            "targetMove": "It will move to {path}",
+            "found": "This is the workspace you moved: {path}",
+            "choose": "Put it here",
+            "move": "Move it here",
+            "problem": {
+                "here": "The workspace is here now.",
+                "reserved": "These are ONW's own files. A workspace cannot go here.",
+                "overlaps": "This is inside the workspace “{folder}” already.",
+                "otherDisk": "It cannot be moved to another disk. You can delete the workspace and create it again there; the drafts stay in the old folder.",
+                "notWritable": "ONW is not allowed to make a folder here.",
+                "unreadable": "ONW cannot open “{folder}”. The system may not allow it to."
+            }
+        },
+        "skills": {
+            "title": "Your skills",
+            "included": "{count} included",
+            "skippedCount": "{count} left out",
+            "none": "The 5 built-in writing skills are there, none of your own",
+            "skipped": "Left out",
+            "closedTools": "Uses tools that are not available outside ONW: {tools}",
+            "needsPanel": "Starts from the continuation panel of the editor",
+            "follows": "When you change a skill or your Agent, this folder follows by itself."
+        },
+        "drafts": {
+            "title": "Drafts",
+            "empty": "Outside agents will keep their drafts in artifacts/. There are none yet",
+            "size": "{size} in artifacts/",
+            "old": "{count} unchanged for 30 days",
+            "clean": "Clean up",
+            "confirmTitle": "Delete {count, plural, one {# old draft} other {# old drafts}}?",
+            "confirmDescription": "Nothing in them has changed for 30 days. They cannot be brought back. The novel is not affected."
+        },
+        "remake": {
+            "action": "Make again",
+            "done": "Made again",
+            "hint": "Rarely needed: it writes ONW's files in the folder again when they are damaged or gone."
+        },
+        "remove": {
+            "action": "Delete workspace",
+            "confirmTitle": "Delete this external workspace?",
+            "confirmDescription": "The files ONW made are taken out of the folder, and clients that have it open can no longer change this novel. The drafts in artifacts/ and your own files stay. The novel is not affected."
+        }
     },
     "novel": {
         "form": {
@@ -950,6 +1064,21 @@
             },
             "momentOrdinal": "Time point {n}",
             "now": "Now"
+        },
+        "textColor": {
+            "label": "Text color",
+            "none": "Default color",
+            "custom": "Custom color",
+            "colors": {
+                "red": "Red",
+                "orange": "Orange",
+                "gold": "Gold",
+                "green": "Green",
+                "blue": "Blue",
+                "purple": "Purple",
+                "pink": "Pink",
+                "gray": "Gray"
+            }
         },
         "markdownToolbar": {
             "bold": "Bold",
@@ -2193,7 +2322,7 @@
             "cancel": "Cancel",
             "undoSomeFailed": "{count, plural, one {# change} other {# changes}} could not be undone: the text there has been edited since, so it can only be accepted.",
             "failed": "Something went wrong. Try again.",
-            "restyled": "Only bold or italic changed",
+            "restyled": "Only bold, italic or color changed",
             "novelSummary": "{edits, plural, one {# Agent change} other {# Agent changes}} · {chapters, plural, one {# chapter} other {# chapters}}",
             "previousChapter": "Previous chapter with changes",
             "nextChapter": "Next chapter with changes",

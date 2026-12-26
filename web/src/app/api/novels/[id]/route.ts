@@ -5,6 +5,7 @@ import { serializeChapter } from '@/lib/chapters'
 import { deleteAgentSessionWorkspace } from '@/lib/server/agent-session-workspace'
 import { deleteAgentSessionState } from '@/lib/server/agent/paths'
 import { releaseAgentSession, stopAgentRun } from '@/lib/server/agent/runtime'
+import { deleteNovelWithWorkspace } from '@/lib/server/external-workspace/workspace'
 import { deleteNovelWorkspace, ensureNovelWorkspace } from '@/lib/server/novel-workspace'
 import { parseAgentSessionRetentionLimit } from '@/lib/agent-session-retention'
 import { petExists } from '@/lib/server/pet-storage'
@@ -269,9 +270,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
             await releaseAgentSession(session.id)
         }
 
-        await prisma.novel.delete({
-            where: { id },
-        })
+        await deleteNovelWithWorkspace(id, () => prisma.novel.delete({ where: { id } }))
 
         // The deleted novel's cover file is reclaimed by the startup image GC.
         const cleanupResults = await Promise.allSettled([

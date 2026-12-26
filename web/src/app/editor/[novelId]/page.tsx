@@ -12,6 +12,7 @@ import {
     type NovelRefreshRequestedEventDetail,
 } from '@/lib/novel-refresh-events'
 import { dispatchNovelOutlineDataChanged } from '@/lib/novel-outline-events'
+import { watchExternalWrites } from '@/lib/external-writes'
 import { createActChapterActions } from './act-chapter-actions'
 import { chapterTitleToSave } from './chapter-title'
 import { NovelSettingsDialog } from '@/components/editor/novel-settings-dialog'
@@ -507,6 +508,8 @@ export default function EditorPage({ params }: EditorPageProps) {
         window.addEventListener(NOVEL_REFRESH_REQUESTED_EVENT, handler as EventListener)
         return () => window.removeEventListener(NOVEL_REFRESH_REQUESTED_EVENT, handler as EventListener)
     }, [loadActData, loadNovel, novelId])
+
+    useEffect(() => (novelId ? watchExternalWrites(novelId) : undefined), [novelId])
 
     // Load pending manuscript edits on entry, and keep them in sync on accept/reject.
     useEffect(() => {

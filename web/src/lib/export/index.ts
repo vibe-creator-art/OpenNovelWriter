@@ -4,6 +4,7 @@ export {
     type ExportAct,
     type ExportChapter,
     type ManuscriptBlock,
+    type ManuscriptLine,
     type NovelExportFormat,
     type NovelExportRequest,
 } from './types'

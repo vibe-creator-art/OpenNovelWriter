@@ -22,6 +22,18 @@ export type OnwToolContext = {
     imageTools?: ImageToolConfig
 }
 
+/**
+ * What a tool itself is told. It may also run for an external workspace: that agent runs outside ONW, so there is no
+ * session, and cwd is the workspace's folder.
+ */
+export type OnwToolScope = Omit<OnwToolContext, 'sessionId'> & { sessionId: string | null }
+
+/** The session's id, for a tool that cannot do without one. Such a tool is not offered to an external workspace. */
+export function requireSessionId(context: OnwToolScope) {
+    if (!context.sessionId) throw new Error('This tool works only in a session of OpenNovelWriter\'s own Agent.')
+    return context.sessionId
+}
+
 export type ToolArgs = Record<string, unknown>
 
 export type JsonSchemaObject = {
@@ -98,44 +110,57 @@ function toolDisplay(payload: unknown): unknown {
  */
 export const MAX_RESULT_CHARS = 20_000
 
+/** A tool's description as a model gets it. A tool the model has to search for also carries its Chinese keywords. */
+export function describeOnwTool(spec: OnwToolSpec) {
+    return spec.keywords && !spec.direct ? `${spec.description}\n\n关键词：${spec.keywords}` : spec.description
+}
+
+/** What a client may assume about a tool; MCP's names, which Pi uses too. */
+export function annotateOnwTool(spec: OnwToolSpec) {
+    return spec.readOnly
+        ? { readOnlyHint: true, openWorldHint: false }
+        : { readOnlyHint: false, destructiveHint: spec.destructive === true, openWorldHint: false }
+}
+
+/**
+ * Run a tool for a model, in a session or in an external workspace. The arguments are checked against the tool's
+ * schema before; a failure is thrown, with the message the model should read.
+ */
+export async function runOnwTool(context: OnwToolScope, spec: OnwToolSpec, given: ToolArgs, signal?: AbortSignal) {
+    const { novelId } = context
+    // Tools see full ids, the model short ones (ids.ts).
+    const args = spec.resolvesIds ? given : await resolveIdArguments(novelId, given)
+    const shorten = createIdShortener(novelId, ONW_WRITE_TOOL_NAMES.has(spec.name) ? await loadShortIds(novelId) : undefined)
+    let payload: unknown
+    try {
+        payload = await spec.run(args, { signal })
+    } catch (error) {
+        if (!(error instanceof Error)) throw error
+        const message = await shorten.text(error.message)
+        throw message === error.message ? error : new Error(message, { cause: error })
+    }
+    const images = toolImages(payload).map((image) => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType }))
+    const text = typeof payload === 'string'
+        ? capResultText(await shorten.text(payload), 'text', spec.narrowHint)
+        : capResultText(await shorten.json(payload), 'JSON', spec.narrowHint)
+    return { content: [{ type: 'text' as const, text }, ...images], display: toolDisplay(payload) }
+}
+
 export function defineOnwTool(context: OnwToolContext, spec: OnwToolSpec): ToolDefinition {
-    const refreshesNovel = ONW_WRITE_TOOL_NAMES.has(spec.name)
     return {
         name: spec.name,
         label: spec.name,
-        description: spec.keywords && !spec.direct ? `${spec.description}\n\n关键词：${spec.keywords}` : spec.description,
+        description: describeOnwTool(spec),
         parameters: spec.parameters as unknown as ToolDefinition['parameters'],
         exposure: spec.direct ? 'direct' : 'deferred',
         namespace: ONW_NAMESPACE,
-        annotations: spec.readOnly
-            ? { readOnlyHint: true, openWorldHint: false }
-            : { readOnlyHint: false, destructiveHint: spec.destructive === true, openWorldHint: false },
+        annotations: annotateOnwTool(spec),
         executionMode: spec.readOnly ? 'parallel' : 'sequential',
         async execute(_toolCallId, params, signal) {
-            const { novelId } = context
-            // Tools see full ids, the model short ones (ids.ts).
-            const given = (params ?? {}) as ToolArgs
-            const args = spec.resolvesIds ? given : await resolveIdArguments(novelId, given)
-            const shorten = createIdShortener(novelId, refreshesNovel ? await loadShortIds(novelId) : undefined)
-            let payload: unknown
-            try {
-                payload = await spec.run(args, { signal })
-            } catch (error) {
-                if (!(error instanceof Error)) throw error
-                const message = await shorten.text(error.message)
-                throw message === error.message ? error : new Error(message, { cause: error })
-            }
+            const { content, display } = await runOnwTool(context, spec, (params ?? {}) as ToolArgs, signal)
             // New or removed projection files (a created chapter, a deleted term) show up in novel/.
-            if (refreshesNovel) await refreshAgentSessionNovelContext(context)
-            const images = toolImages(payload).map((image) => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType }))
-            const display = toolDisplay(payload)
-            const text = typeof payload === 'string'
-                ? capResultText(await shorten.text(payload), 'text', spec.narrowHint)
-                : capResultText(await shorten.json(payload), 'JSON', spec.narrowHint)
-            return {
-                content: [{ type: 'text', text }, ...images],
-                details: display === undefined ? undefined : { displayText: JSON.stringify(display) },
-            }
+            if (ONW_WRITE_TOOL_NAMES.has(spec.name)) await refreshAgentSessionNovelContext(context)
+            return { content, details: display === undefined ? undefined : { displayText: JSON.stringify(display) } }
         },
     }
 }
@@ -201,7 +226,7 @@ export function normalizeNewlines(text: string) {
 // --- The session's novel ----------------------------------------------------------------------
 
 /** The session's novel. Every tool acts on it alone; it can be deleted while the session is open. */
-export async function requireSessionNovel(context: OnwToolContext) {
+export async function requireSessionNovel(context: OnwToolScope) {
     const novel = await prisma.novel.findFirst({
         where: { id: context.novelId, ownerId: context.ownerId },
         select: { id: true, language: true },
@@ -214,11 +239,11 @@ export async function requireSessionNovel(context: OnwToolContext) {
 // Paths may be absolute or relative to the session workspace, like Pi's own file tools. Every
 // path a tool reads or writes must stay inside this session's artifacts/ directory.
 
-function artifactsPath(context: OnwToolContext) {
+function artifactsPath(context: OnwToolScope) {
     return path.join(context.cwd, 'artifacts')
 }
 
-export async function getArtifactsRoot(context: OnwToolContext) {
+export async function getArtifactsRoot(context: OnwToolScope) {
     await fs.mkdir(artifactsPath(context), { recursive: true })
     return fs.realpath(artifactsPath(context))
 }
@@ -233,7 +258,7 @@ function outsideArtifactsError(field: string) {
 }
 
 /** An existing file under artifacts/ with one of the given extensions. Returns its real path. */
-export async function resolveArtifactFile(context: OnwToolContext, raw: string, field: string, extensions: readonly string[]) {
+export async function resolveArtifactFile(context: OnwToolScope, raw: string, field: string, extensions: readonly string[]) {
     const resolved = path.resolve(context.cwd, raw)
     if (!extensions.includes(path.extname(resolved).toLowerCase())) {
         throw new Error(`${field} must point to a ${extensions.join(' / ')} file.`)
@@ -247,7 +272,7 @@ export async function resolveArtifactFile(context: OnwToolContext, raw: string, 
 }
 
 /** A path under artifacts/ that does not need to exist yet. Creates its parent directory. */
-async function resolveArtifactOutputPath(context: OnwToolContext, raw: string, field: string) {
+async function resolveArtifactOutputPath(context: OnwToolScope, raw: string, field: string) {
     const resolved = path.resolve(context.cwd, raw)
     const root = await getArtifactsRoot(context)
     // Check the path as written before creating anything, then again after resolving links.
@@ -262,7 +287,7 @@ async function resolveArtifactOutputPath(context: OnwToolContext, raw: string, f
 }
 
 /** An output file under artifacts/ with the given extension; an existing file is overwritten. */
-export async function resolveArtifactOutputFile(context: OnwToolContext, raw: string, field: string, extension: string) {
+export async function resolveArtifactOutputFile(context: OnwToolScope, raw: string, field: string, extension: string) {
     if (path.extname(raw).toLowerCase() !== extension) throw new Error(`${field} must point to a ${extension} file.`)
     const target = await resolveArtifactOutputPath(context, raw, field)
     const existing = await fs.lstat(target).catch(() => null)
@@ -271,7 +296,7 @@ export async function resolveArtifactOutputFile(context: OnwToolContext, raw: st
 }
 
 /** A new directory under artifacts/; it must not exist yet. */
-export async function resolveArtifactNewDirectory(context: OnwToolContext, raw: string, field: string) {
+export async function resolveArtifactNewDirectory(context: OnwToolScope, raw: string, field: string) {
     const target = await resolveArtifactOutputPath(context, raw, field)
     if (await fs.lstat(target).then(() => true, () => false)) {
         throw new Error(`${field} already exists. Choose a new directory name.`)
@@ -280,7 +305,7 @@ export async function resolveArtifactNewDirectory(context: OnwToolContext, raw: 
 }
 
 /** An existing directory under artifacts/. Returns its real path. */
-export async function resolveArtifactDirectory(context: OnwToolContext, raw: string, field: string) {
+export async function resolveArtifactDirectory(context: OnwToolScope, raw: string, field: string) {
     const realPath = await fs.realpath(path.resolve(context.cwd, raw)).catch(() => null)
     if (!realPath) throw new Error(`${field} does not exist: ${raw}`)
     if (!isStrictlyInside(await getArtifactsRoot(context), realPath)) throw outsideArtifactsError(field)
@@ -289,13 +314,13 @@ export async function resolveArtifactDirectory(context: OnwToolContext, raw: str
 }
 
 /** Markdown body of an artifacts/*.md file, newlines normalized and trimmed. */
-export async function readArtifactMarkdown(context: OnwToolContext, raw: string, field: string) {
+export async function readArtifactMarkdown(context: OnwToolScope, raw: string, field: string) {
     const realPath = await resolveArtifactFile(context, raw, field, ['.md'])
     return normalizeNewlines(await fs.readFile(realPath, 'utf8')).trim()
 }
 
 /** `llm:` reference the front end renders as a model reply card. */
-export async function artifactLlmRef(context: OnwToolContext, realPath: string) {
+export async function artifactLlmRef(context: OnwToolScope, realPath: string) {
     return `llm:${path.relative(await getArtifactsRoot(context), realPath).split(path.sep).join('/')}`
 }
 
@@ -304,7 +329,7 @@ export async function artifactLlmRef(context: OnwToolContext, realPath: string) 
  * novel without being retyped. `source` is { mdPath, index? }; index counts only `## assistant`
  * turns and defaults to -1 (the latest).
  */
-export async function resolveLlmReplySource(context: OnwToolContext, source: unknown, field: string) {
+export async function resolveLlmReplySource(context: OnwToolScope, source: unknown, field: string) {
     const record = requireRecord(source, field)
     const mdPath = requireNonEmptyString(record.mdPath, `${field}.mdPath`)
     const index = record.index === undefined || record.index === null ? -1 : requireInteger(record.index, `${field}.index`)
@@ -324,7 +349,7 @@ export async function resolveLlmReplySource(context: OnwToolContext, source: unk
  * A text given literally (args[field]) or taken from a run_llm reply (args.source); exactly one.
  * `at` names the entry in errors when args is one item of a list.
  */
-export async function resolveTextOrSource(context: OnwToolContext, args: ToolArgs, field: string, at = '') {
+export async function resolveTextOrSource(context: OnwToolScope, args: ToolArgs, field: string, at = '') {
     const name = (key: string) => (at ? `${at}.${key}` : key)
     const hasLiteral = has(args, field)
     const hasSource = has(args, 'source')

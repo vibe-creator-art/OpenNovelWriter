@@ -6,9 +6,9 @@ import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import { createDocument, type AnyExtension, type Editor } from '@tiptap/core'
 import { TextSelection } from 'prosemirror-state'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
-import { Bold, Italic } from 'lucide-react'
+import { Baseline, Bold, Italic } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -26,6 +26,8 @@ import {
 } from '@/components/editor/manuscript-revisions/manuscript-revisions-extension'
 import type { ManuscriptEdit } from '@/lib/api'
 import { MobileEditorCommands } from '@/components/editor/mobile-editor-commands'
+import { TEXT_COLOR_MARK, TextColor } from '@/components/editor/text-color'
+import { TextColorPalette } from '@/components/editor/text-color-palette'
 
 interface TipTapEditorProps {
     content: string
@@ -59,13 +61,42 @@ interface TipTapEditorProps {
 
 function SelectionFormatMenu({ editor }: { editor: Editor }) {
     const t = useTranslations('editor.markdownToolbar')
+    const colorT = useTranslations('editor.textColor')
     const activeMarks = useEditorState({
         editor,
         selector: ({ editor: currentEditor }) => ({
             bold: currentEditor.isActive('bold'),
             italic: currentEditor.isActive('italic'),
+            color: (currentEditor.getAttributes(TEXT_COLOR_MARK).color ?? null) as string | null,
+            selection: `${currentEditor.state.selection.from}:${currentEditor.state.selection.to}`,
         }),
     })
+    // The colors stay open for the text they were opened for.
+    const [paletteSelection, setPaletteSelection] = useState<string | null>(null)
+    const paletteOpen = paletteSelection === activeMarks.selection
+    const customColorRef = useRef<HTMLInputElement | null>(null)
+
+    // The menu gets wider with the colors, and narrower without them: it is placed under the selection again.
+    useLayoutEffect(() => {
+        if (!paletteOpen) return
+        const place = () => {
+            if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta('bubbleMenu', 'updatePosition'))
+        }
+        place()
+        return place
+    }, [editor, paletteOpen])
+
+    // The browser's color picker takes the focus from the editor, and the menu closes with that. So its
+    // field stands outside the menu, and is moved to the button that opens it.
+    const openCustomColor = (button: HTMLElement) => {
+        const field = customColorRef.current
+        if (!field) return
+        const { left, bottom } = button.getBoundingClientRect()
+        field.style.left = `${left}px`
+        field.style.top = `${bottom}px`
+        field.click()
+    }
+
     const controls = [
         {
             id: 'bold',
@@ -84,52 +115,89 @@ function SelectionFormatMenu({ editor }: { editor: Editor }) {
     ] as const
 
     return (
-        <BubbleMenu
-            editor={editor}
-            pluginKey="selectionFormatMenu"
-            updateDelay={0}
-            shouldShow={({ editor: currentEditor, state, from, to }) => (
-                currentEditor.isFocused
-                && state.selection instanceof TextSelection
-                && !state.selection.empty
-                && state.doc.textBetween(from, to, ' ').trim().length > 0
-            )}
-            options={{
-                placement: 'bottom',
-                offset: 9,
-                flip: { fallbackPlacements: ['top'] },
-                shift: { padding: 12 },
-                inline: true,
-            }}
-        >
-            <div
-                data-selection-format-menu="true"
-                className="relative z-50 flex items-center gap-0.5 rounded-xl border border-border/70 bg-popover/95 p-1 text-popover-foreground shadow-[0_12px_32px_-12px_rgba(0,0,0,0.5)] backdrop-blur-xl"
+        <>
+            <BubbleMenu
+                editor={editor}
+                pluginKey="selectionFormatMenu"
+                updateDelay={0}
+                shouldShow={({ editor: currentEditor, state, from, to }) => (
+                    currentEditor.isFocused
+                    && state.selection instanceof TextSelection
+                    && !state.selection.empty
+                    && state.doc.textBetween(from, to, ' ').trim().length > 0
+                )}
+                options={{
+                    placement: 'bottom',
+                    offset: 9,
+                    flip: { fallbackPlacements: ['top'] },
+                    shift: { padding: 12 },
+                    inline: true,
+                }}
             >
-                {controls.map((control) => {
-                    const Icon = control.icon
-                    return (
+                <div
+                    data-selection-format-menu="true"
+                    className="relative z-50 flex flex-col gap-1 rounded-xl border border-border/70 bg-popover/95 p-1 text-popover-foreground shadow-[0_12px_32px_-12px_rgba(0,0,0,0.5)] backdrop-blur-xl"
+                    // The editor keeps its selection and focus.
+                    onMouseDown={(event) => event.preventDefault()}
+                >
+                    <div className="flex items-center gap-0.5">
+                        {controls.map((control) => {
+                            const Icon = control.icon
+                            return (
+                                <Button
+                                    key={control.id}
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    className={cn(
+                                        'size-8 rounded-lg transition-colors',
+                                        control.active && 'bg-foreground text-background hover:bg-foreground/90 hover:text-background'
+                                    )}
+                                    aria-label={control.label}
+                                    aria-pressed={control.active}
+                                    title={control.label}
+                                    onClick={control.toggle}
+                                >
+                                    <Icon className="size-4" />
+                                </Button>
+                            )
+                        })}
                         <Button
-                            key={control.id}
                             type="button"
                             variant="ghost"
                             size="icon-sm"
-                            className={cn(
-                                'size-8 rounded-lg transition-colors',
-                                control.active && 'bg-foreground text-background hover:bg-foreground/90 hover:text-background'
-                            )}
-                            aria-label={control.label}
-                            aria-pressed={control.active}
-                            title={control.label}
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={control.toggle}
+                            className={cn('size-8 rounded-lg transition-colors', paletteOpen && 'bg-foreground/10')}
+                            aria-label={colorT('label')}
+                            aria-expanded={paletteOpen}
+                            title={colorT('label')}
+                            onClick={() => setPaletteSelection(paletteOpen ? null : activeMarks.selection)}
                         >
-                            <Icon className="size-4" />
+                            <Baseline className="size-4" style={{ color: activeMarks.color ?? undefined }} />
                         </Button>
-                    )
-                })}
-            </div>
-        </BubbleMenu>
+                    </div>
+                    {paletteOpen && (
+                        <TextColorPalette
+                            color={activeMarks.color}
+                            onSelect={(color) => {
+                                const chain = editor.chain().focus()
+                                if (color) chain.setTextColor(color).run()
+                                else chain.unsetTextColor().run()
+                            }}
+                            onCustom={openCustomColor}
+                        />
+                    )}
+                </div>
+            </BubbleMenu>
+            <input
+                ref={customColorRef}
+                type="color"
+                tabIndex={-1}
+                aria-hidden="true"
+                className="pointer-events-none fixed size-px opacity-0"
+                value={activeMarks.color ?? '#e5484d'}
+                onChange={(event) => editor.commands.setTextColor(event.target.value)}
+            />
+        </>
     )
 }
 
@@ -166,6 +234,7 @@ export function TipTapEditor({
             Placeholder.configure({
                 placeholder,
             }),
+            TextColor,
             TermMentionsExtension,
             ...(marksRevisions ? [ManuscriptRevisionsExtension] : []),
             ...(extraExtensions ?? []),

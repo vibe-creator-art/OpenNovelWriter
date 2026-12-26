@@ -724,6 +724,11 @@
     position: static;
     padding: 2.75rem 0 0;
   }
+  /* A short shelf would bring the rings up over the buttons. */
+  .p4-shelf-wall::before {
+    top: max(38rem, 100% - 28rem);
+    bottom: auto;
+  }
   .p4-shelf-tools {
     position: absolute;
     top: 0.625rem;

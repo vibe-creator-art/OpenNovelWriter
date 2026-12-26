@@ -17,7 +17,9 @@ function chapterHtmlToRetrievalText(html) {
         String(html ?? '')
             .replace(/<br\s*\/?>/gi, '\n')
             .replace(/<\/\s*(p|h[1-6]|blockquote|pre|li|tr)\s*>/gi, '\n')
-            .replace(/<[^>]+>/g, ' ')
+            .replace(/<hr\b[^>]*>|<\/\s*(td|th)\s*>/gi, ' ')
+            // What is left stands inside a line: a name that is half bold or colored is still found.
+            .replace(/<[^>]+>/g, '')
     )
         .normalize('NFKC')
         .replace(/\r\n?/g, '\n')

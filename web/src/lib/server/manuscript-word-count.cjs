@@ -6,8 +6,9 @@ const { syncChapterRetrievalIndex } = require('./chapter-retrieval-index.cjs')
 function htmlToPlainText(html) {
     return String(html ?? '')
         .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<\/(p|h[1-6]|blockquote|pre|li)\s*>/gi, '\n')
-        .replace(/<[^>]+>/g, ' ')
+        .replace(/<hr\b[^>]*>|<\/(p|h[1-6]|blockquote|pre|li|td|th)\s*>/gi, '\n')
+        // What is left stands inside a line: a word that is half bold or colored is still one word.
+        .replace(/<[^>]+>/g, '')
         .replace(/&nbsp;/g, ' ')
         .replace(/&amp;/g, '&')
         .replace(/&lt;/g, '<')

@@ -34,6 +34,9 @@ const chapters: ExportChapter[] = [
     },
 ]
 
+/** Paragraphs without a color. */
+const plain = (...lines: string[]) => lines.map((text) => [{ text, color: null }])
+
 test('keeps empty chapter titles and puts * * * between sections', () => {
     const text = renderTxt(assembleManuscript(acts, chapters, ['c1', 'c2'], {
         includeActTitles: true,
@@ -59,9 +62,9 @@ test('a section break exports as a divider; one at an edge or next to another is
     })
     assert.deepEqual(blocks, [
         { type: 'chapter-title', text: '分节' },
-        { type: 'paragraphs', lines: ['上一节。', '还有一段。'] },
+        { type: 'paragraphs', lines: plain('上一节。', '还有一段。') },
         { type: 'section-break' },
-        { type: 'paragraphs', lines: ['下一节。'] },
+        { type: 'paragraphs', lines: plain('下一节。') },
     ])
     assert.equal(renderTxt(blocks), '分节\n\n上一节。\n\n还有一段。\n\n* * *\n\n下一节。\n')
 })
@@ -74,7 +77,39 @@ test('text that only looks like a break stays a paragraph', () => {
         order: 1,
         content: '<p>一。</p><p>* * *</p><p>二。</p>',
     }], ['l1'], { includeActTitles: false, numberedHeadings: false, language: 'zh-CN' })
-    assert.deepEqual(blocks.slice(1), [{ type: 'paragraphs', lines: ['一。', '* * *', '二。'] }])
+    assert.deepEqual(blocks.slice(1), [{ type: 'paragraphs', lines: plain('一。', '* * *', '二。') }])
+})
+
+test('bold, italic and color leave no spaces in the text', () => {
+    const content = '<p>他说：<strong>危险</strong>，<em>快</em>走。</p><p>系统：<span style="color: rgb(204, 0, 0);">危险</span>，快走。</p>'
+    const text = renderTxt(assembleManuscript([], [{ id: 'm1', title: '格式', actNumber: 1, order: 1, content }], ['m1'], {
+        includeActTitles: false,
+        numberedHeadings: false,
+        language: 'zh-CN',
+    }))
+    assert.equal(text, '格式\n\n他说：危险，快走。\n\n系统：危险，快走。\n')
+})
+
+test('colored text keeps its color; a tag that stands in the text stays text', () => {
+    const red = 'color: rgb(204, 0, 0);'
+    const linesOf = (content: string) => {
+        const block = assembleManuscript([], [{ id: 'k1', title: '颜色', actNumber: 1, order: 1, content }], ['k1'], {
+            includeActTitles: false,
+            numberedHeadings: false,
+            language: 'zh-CN',
+        })[1]
+        assert.ok(block.type === 'paragraphs')
+        return block.lines
+    }
+    assert.deepEqual(linesOf(`<p>他说：<strong><span style="${red}">危险</span></strong>，快走。</p>`), [
+        [{ text: '他说：', color: null }, { text: '危险', color: '#cc0000' }, { text: '，快走。', color: null }],
+    ])
+    // Two line breaks inside a color make two paragraphs of it.
+    assert.deepEqual(linesOf(`<p><span style="${red}">甲<br><br>乙</span>丙</p><p><span style="${red}"></span></p>`), [
+        [{ text: '甲', color: '#cc0000' }],
+        [{ text: '乙', color: '#cc0000' }, { text: '丙', color: null }],
+    ])
+    assert.deepEqual(linesOf('<p>&lt;span style="color:red"&gt;字&lt;/span&gt;</p>'), plain('<span style="color:red">字</span>'))
 })
 
 test('omits act titles when the switch is off', () => {

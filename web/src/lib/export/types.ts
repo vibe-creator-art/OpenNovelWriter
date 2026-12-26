@@ -29,8 +29,11 @@ export type AssembleOptions = {
     language: string
 }
 
+/** A paragraph, in pieces of one color each; `color` is `#rrggbb`, or null for plain text. */
+export type ManuscriptLine = Array<{ text: string; color: string | null }>
+
 export type ManuscriptBlock =
     | { type: 'act-title'; text: string }
     | { type: 'chapter-title'; text: string }
     | { type: 'section-break' }
-    | { type: 'paragraphs'; lines: string[] }
+    | { type: 'paragraphs'; lines: ManuscriptLine[] }

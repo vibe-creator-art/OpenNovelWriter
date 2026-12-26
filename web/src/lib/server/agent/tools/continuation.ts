@@ -9,7 +9,7 @@ import {
     artifactPathDescription,
     getArtifactsRoot,
     LLM_REPLY_SOURCE_SCHEMA,
-    type OnwToolContext,
+    type OnwToolScope,
     type OnwToolSpec,
     requireNonEmptyString,
     requireSessionNovel,
@@ -48,7 +48,7 @@ const CONTENT_SELECTION_TARGET = {
     ],
 }
 
-export function createContinuationTools(context: OnwToolContext): OnwToolSpec[] {
+export function createContinuationTools(context: OnwToolScope): OnwToolSpec[] {
     return [
         {
             name: 'get_continuation_draft',
@@ -200,7 +200,7 @@ export function createContinuationTools(context: OnwToolContext): OnwToolSpec[] 
     ]
 }
 
-async function requireOwnedContinuationDraft(context: OnwToolContext, panelId: string) {
+async function requireOwnedContinuationDraft(context: OnwToolScope, panelId: string) {
     const draft = await prisma.continuationDraft.findFirst({ where: { panelId, novelId: context.novelId } })
     if (!draft) {
         throw new Error(

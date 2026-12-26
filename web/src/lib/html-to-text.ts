@@ -68,6 +68,7 @@ function decodeHtmlEntities(value: string) {
         .replace(/&amp;/g, '&')
 }
 
+/** The server's way, without a DOM. It reads the same as `nodeToText`: a tag leaves no space where it stood. */
 function stripHtmlWithNewlines(html: string) {
     return decodeHtmlEntities(
         html
@@ -75,7 +76,8 @@ function stripHtmlWithNewlines(html: string) {
             .replace(/<hr\b[^>]*>/gi, SECTION_BREAK_PARAGRAPH)
             .replace(/<\/(p|h[1-6]|blockquote|pre)\s*>/gi, '\n\n')
             .replace(/<\/(li|tr)\s*>/gi, '\n')
-            .replace(/<[^>]+>/g, ' ')
+            .replace(/<\/(td|th)\s*>/gi, '\t')
+            .replace(/<[^>]+>/g, '')
     )
 }
 

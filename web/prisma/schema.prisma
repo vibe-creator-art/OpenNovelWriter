@@ -78,8 +78,27 @@ model Novel {
   writingDays NovelWritingDay[]
   agentToolUsageDays AgentToolUsageDay[]
   agentModelUsageDays AgentModelUsageDay[]
+  externalWorkspace ExternalWorkspace?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+}
+
+/// A folder on this machine in which another agent (Claude Code, Codex, Antigravity) works on one novel. It reads
+/// the novel's files there and changes the novel through ONW's tools, which /api/mcp offers it.
+model ExternalWorkspace {
+  id        String   @id @default(cuid())
+  novelId   String   @unique
+  novel     Novel    @relation(fields: [novelId], references: [id], onDelete: Cascade)
+  /// The folder's absolute path.
+  path      String   @unique
+  /// What the agent sends as its bearer token; it also says which novel a request is about. Kept as it is, not
+  /// hashed: the same text stands in the settings files of the folder, on the same machine.
+  token     String   @unique
+  /// The files OpenNovelWriter wrote there, a JSON array of paths in the folder: what it may replace and take away.
+  files     String   @default("[]")
+  /// How many tools that change the novel have run through it. An open editor loads the novel again when this grows.
+  writes    Int      @default(0)
+  createdAt DateTime @default(now())
 }
 
 model NovelWritingDay {

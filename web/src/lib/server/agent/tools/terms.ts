@@ -10,11 +10,12 @@ import {
     normalizeNewlines,
     readArtifactMarkdown,
     requireNonEmptyString,
+    requireSessionId,
     requireSessionNovel,
     requireRecord,
     requireString,
     resolveArtifactFile,
-    type OnwToolContext,
+    type OnwToolScope,
     type OnwToolSpec,
     type ToolArgs,
 } from './context'
@@ -44,7 +45,7 @@ const TERM_GALLERY_IMAGE_EXTENSIONS = ['.jpeg', '.jpg', '.png', '.gif', '.webp']
 const ALIAS_SEPARATORS = /[,，、;；\n]/
 const TERM_ID = { type: 'string', description: 'The term id from the `<!-- term_id: ... -->` comment in novel/terms/<title>.md.' } as const
 
-export function createTermTools(context: OnwToolContext): OnwToolSpec[] {
+export function createTermTools(context: OnwToolScope): OnwToolSpec[] {
     const { novelId } = context
 
     /** Changes the terms as they are at that moment. `change` works on them in place and returns the term it is about. */
@@ -289,7 +290,7 @@ export function createTermTools(context: OnwToolContext): OnwToolSpec[] {
                 try {
                     const result = await appendAgentArtifactToTermGallery({
                         ownerId: context.ownerId,
-                        sessionId: context.sessionId,
+                        sessionId: requireSessionId(context),
                         novelId,
                         termId,
                         imagePath,
@@ -317,7 +318,7 @@ function termSummary(state: TermState, entry: TermEntry) {
     }
 }
 
-async function resolveDescription(context: OnwToolContext, args: ToolArgs) {
+async function resolveDescription(context: OnwToolScope, args: ToolArgs) {
     const hasLiteral = has(args, 'description')
     const hasMdPath = has(args, 'descriptionMdPath')
     if (hasLiteral && hasMdPath) throw new Error('Provide either description or descriptionMdPath, not both.')

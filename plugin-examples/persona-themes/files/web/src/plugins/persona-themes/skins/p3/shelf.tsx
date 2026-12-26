@@ -1,4 +1,4 @@
-import { Download, Ellipsis, Loader2, Plus } from 'lucide-react'
+import { Download, Ellipsis, Loader2, Plus, SquareTerminal } from 'lucide-react'
 import { NovelCover } from '@/components/novel-cover'
 import {
     DropdownMenu,
@@ -54,6 +54,7 @@ function Slot({ book, text }: { book: ShelfBookModel; text: ShelfModel['text'] }
                 <DropdownMenuContent align="end">
                     <DropdownMenuItem onSelect={book.onOpen}>{text.open}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={book.onEdit}>{text.edit}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={book.onWorkspace}>{text.workspace}</DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onSelect={book.onDelete}>
                         {text.delete}
@@ -149,6 +150,9 @@ export function Shelf({
                             </button>
                             <button type="button" className="p3-word" onClick={selected.onEdit}>
                                 {text.edit}
+                            </button>
+                            <button type="button" className="p3-word" aria-label={text.workspace} title={text.workspace} onClick={selected.onWorkspace}>
+                                <SquareTerminal className="size-[1.3em]" aria-hidden />
                             </button>
                             <button type="button" className="p3-word p3-word-danger" onClick={selected.onDelete}>
                                 {text.delete}

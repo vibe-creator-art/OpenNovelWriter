@@ -686,6 +686,12 @@
     text-underline-offset: 3px;
   }
 
+  /* A color the author or an Agent gave the text is seen on the marks drawn over it too: the
+     underline still tells an added word or a term. */
+  .ProseMirror span[style^="color:"] :is(.onw-rev-added, .term-mention) {
+    color: inherit;
+  }
+
   .ProseMirror .onw-rev-removed,
   .ProseMirror :is(.onw-rev-original, .onw-rev-removal-text) del {
     color: var(--onw-rev-removed);

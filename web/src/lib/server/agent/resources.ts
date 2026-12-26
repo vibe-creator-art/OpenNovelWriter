@@ -39,16 +39,21 @@ export async function loadAgentContextFiles(ownerId: string) {
     const root = await resolveCoreAgentRoot()
     const corePath = path.join(root, AGENTS_FILE_NAME)
     const files = [{ path: corePath, content: await fs.readFile(corePath, 'utf8') }]
-    const enabledAgent = (await listAgents(ownerId)).find((agent) => agent.enabled)
-    if (enabledAgent) {
-        const agentPath = path.join(getUserAgentsRoot(ownerId), enabledAgent.id, AGENTS_FILE_NAME)
-        const content = await fs.readFile(agentPath, 'utf8').catch((error: NodeJS.ErrnoException) => {
-            if (error.code === 'ENOENT') return ''
-            throw error
-        })
-        if (content.trim()) files.push({ path: agentPath, content })
-    }
+    const enabledAgent = await loadEnabledAgent(ownerId)
+    if (enabledAgent) files.push(enabledAgent)
     return files
+}
+
+/** The Agent the user has turned on, or null when there is none or it says nothing. */
+export async function loadEnabledAgent(ownerId: string) {
+    const agent = (await listAgents(ownerId)).find((candidate) => candidate.enabled)
+    if (!agent) return null
+    const agentPath = path.join(getUserAgentsRoot(ownerId), agent.id, AGENTS_FILE_NAME)
+    const content = await fs.readFile(agentPath, 'utf8').catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return ''
+        throw error
+    })
+    return content.trim() ? { path: agentPath, content } : null
 }
 
 /**

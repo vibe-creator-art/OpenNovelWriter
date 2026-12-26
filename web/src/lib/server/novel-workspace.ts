@@ -223,6 +223,14 @@ async function ensureNovelWorkspaceUnlocked(ownerId: string, novelId: string) {
     return workspacePath
 }
 
+/** Make every file of the workspace anew: ensureNovelWorkspace takes a chapter's or a term's file that is there as current. */
+export async function rebuildNovelWorkspace(ownerId: string, novelId: string) {
+    return withNovelWorkspaceSyncLock(ownerId, novelId, async () => {
+        await fs.rm(getNovelWorkspacePath(ownerId, novelId), { recursive: true, force: true })
+        return ensureNovelWorkspaceUnlocked(ownerId, novelId)
+    })
+}
+
 export async function ensureNovelWorkspaces(ownerId: string, novelIds: string[]) {
     await Promise.all(novelIds.map((novelId) => ensureNovelWorkspace(ownerId, novelId)))
 }
@@ -672,6 +680,12 @@ async function removeWorkspaceFile(filePath: string) {
     })
 }
 
+/** An external workspace has an index.md of its own that follows this one. Imported when needed: that module is built on this one. */
+async function updateExternalWorkspaceIndex(novelId: string) {
+    const { scheduleWorkspaceIndex } = await import('@/lib/server/external-workspace/workspace')
+    scheduleWorkspaceIndex(novelId)
+}
+
 async function withNovelWorkspaceSyncLock<T>(
     ownerId: string,
     novelId: string,
@@ -688,7 +702,9 @@ async function withNovelWorkspaceSyncLock<T>(
 
     await previous.catch(() => undefined)
     try {
-        return await operation()
+        const result = await operation()
+        void updateExternalWorkspaceIndex(novelId).catch((error) => console.error('Failed to update the index of an external workspace:', error))
+        return result
     } finally {
         release()
         if (novelWorkspaceSyncTails.get(key) === tail) {

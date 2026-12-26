@@ -2,6 +2,7 @@ import fs from 'fs/promises'
 import path from 'path'
 
 import { getOpenNovelWriterDataDir } from '@/lib/server/data-dir'
+import { followLibraryChange } from '@/lib/server/external-workspace/follow-library'
 
 type AgentMeta = {
     name: string
@@ -195,6 +196,7 @@ export async function replaceAgentContent(input: {
         }),
     ])
 
+    followLibraryChange(input.ownerId)
     return readAgent(input.ownerId, directoryName)
 }
 
@@ -265,6 +267,7 @@ export async function updateAgent(input: {
         await disableOtherAgents(input.ownerId, directoryName)
     }
 
+    followLibraryChange(input.ownerId)
     return readAgent(input.ownerId, directoryName)
 }
 
@@ -275,6 +278,7 @@ export async function deleteAgent(ownerId: string, agentId: string) {
         force: true,
     })
     await setAgentPresetOrigin(ownerId, directoryName, null)
+    followLibraryChange(ownerId)
 }
 
 export function toAgentDto(record: AgentRecord) {

@@ -268,10 +268,10 @@ index 8f6c36635820dd240093de7b20c592fd9c1ae956..caec6185604808f679970e93900de58d
      )
  }
 diff --git a/web/src/app/editor/[novelId]/page.tsx b/web/src/app/editor/[novelId]/page.tsx
-index e7b492fef92e928baac33c235032c577ca77045f..5da57382645b1ac843450d761976be29057744b5 100644
+index 672625705c3eef1652403587ee75dabc8238edc5..8e82fcc14d4c3b1ac973bc8d87d2bc245953c329 100644
 --- a/web/src/app/editor/[novelId]/page.tsx
 +++ b/web/src/app/editor/[novelId]/page.tsx
-@@ -71,6 +71,11 @@ import {
+@@ -72,6 +72,11 @@ import {
      Bot,
      Orbit,
  } from 'lucide-react'
@@ -283,7 +283,7 @@ index e7b492fef92e928baac33c235032c577ca77045f..5da57382645b1ac843450d761976be29
  
  // View filter enum
  type ViewFilter = 'everything' | 'act' | 'chapter'
-@@ -152,6 +157,7 @@ export default function EditorPage({ params }: EditorPageProps) {
+@@ -153,6 +158,7 @@ export default function EditorPage({ params }: EditorPageProps) {
      const { token, isHydrated } = useAuthStore()
      const t = useTranslations('editor')
      const tCommon = useTranslations('common')
@@ -291,7 +291,7 @@ index e7b492fef92e928baac33c235032c577ca77045f..5da57382645b1ac843450d761976be29
      const infoPanelActiveTab = useInfoPanelStore((state) => state.activeTab)
      const setInfoPanelActiveTab = useInfoPanelStore((state) => state.setActiveTab)
      const escapeRegex = useCallback((value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), [])
-@@ -1228,7 +1234,9 @@ export default function EditorPage({ params }: EditorPageProps) {
+@@ -1231,7 +1237,9 @@ export default function EditorPage({ params }: EditorPageProps) {
      const handleMouseMove = useCallback((e: MouseEvent) => {
          if (!isResizing.current) return
          e.preventDefault()
@@ -302,7 +302,7 @@ index e7b492fef92e928baac33c235032c577ca77045f..5da57382645b1ac843450d761976be29
          setSidebarWidth(newWidth)
      }, [])
  
-@@ -1263,6 +1271,7 @@ export default function EditorPage({ params }: EditorPageProps) {
+@@ -1266,6 +1274,7 @@ export default function EditorPage({ params }: EditorPageProps) {
      }
  
      if (!editorReady) {
@@ -310,7 +310,7 @@ index e7b492fef92e928baac33c235032c577ca77045f..5da57382645b1ac843450d761976be29
          return (
              <div className="min-h-dvh flex items-center justify-center">
                  <div className="text-lg">{tCommon('loading')}</div>
-@@ -1296,7 +1305,7 @@ export default function EditorPage({ params }: EditorPageProps) {
+@@ -1299,7 +1308,7 @@ export default function EditorPage({ params }: EditorPageProps) {
                  }}
              >
                  <DropdownMenuTrigger asChild>
@@ -319,7 +319,7 @@ index e7b492fef92e928baac33c235032c577ca77045f..5da57382645b1ac843450d761976be29
                          <span className="truncate">{viewFilterLabel}</span>
                          <ChevronDown className="h-4 w-4 shrink-0" />
                      </Button>
-@@ -1465,7 +1474,12 @@ export default function EditorPage({ params }: EditorPageProps) {
+@@ -1468,7 +1477,12 @@ export default function EditorPage({ params }: EditorPageProps) {
      ) : null
  
      return (
@@ -333,7 +333,7 @@ index e7b492fef92e928baac33c235032c577ca77045f..5da57382645b1ac843450d761976be29
              {!focusMode && (
                  <EditorMobileHeader
                      onBack={handleBackToBookshelf}
-@@ -1481,8 +1495,26 @@ export default function EditorPage({ params }: EditorPageProps) {
+@@ -1484,8 +1498,26 @@ export default function EditorPage({ params }: EditorPageProps) {
                      writeTools={renderWriteChromeTools()}
                  />
              )}
@@ -361,7 +361,7 @@ index e7b492fef92e928baac33c235032c577ca77045f..5da57382645b1ac843450d761976be29
                  <header className="hidden md:flex h-14 border-b bg-card items-center px-4 gap-2 shrink-0">
                      {/* Back button and novel info */}
                      <Button variant="ghost" size="icon" onClick={handleBackToBookshelf}>
-@@ -1558,12 +1590,14 @@ export default function EditorPage({ params }: EditorPageProps) {
+@@ -1561,12 +1593,14 @@ export default function EditorPage({ params }: EditorPageProps) {
                  </header>
              )}
  
@@ -377,7 +377,7 @@ index e7b492fef92e928baac33c235032c577ca77045f..5da57382645b1ac843450d761976be29
  	                        mobilePane === 'left' ? 'max-md:absolute max-md:inset-0 max-md:flex max-md:w-full' : 'max-md:hidden',
  	                        sidebarOpen && !isStandaloneTab ? 'md:flex' : 'md:hidden',
  	                    )}
-@@ -1644,7 +1678,8 @@ export default function EditorPage({ params }: EditorPageProps) {
+@@ -1647,7 +1681,8 @@ export default function EditorPage({ params }: EditorPageProps) {
  	                )}
  
  		                {/* Main Editor - Scrollable chapters view */}
@@ -387,7 +387,7 @@ index e7b492fef92e928baac33c235032c577ca77045f..5da57382645b1ac843450d761976be29
                      {/* A row of its own above the scroll area, so it never covers the caret or a chapter scrolled to the top. */}
                      {activeTab === 'write' && !focusMode && chapters.length > 0 && (
                          <WriteContextBar
-@@ -1670,6 +1705,7 @@ export default function EditorPage({ params }: EditorPageProps) {
+@@ -1673,6 +1708,7 @@ export default function EditorPage({ params }: EditorPageProps) {
                      <div className="relative flex-1 min-h-0 overflow-hidden">
  		                    <main
  		                        ref={editorScrollRef}
@@ -395,7 +395,7 @@ index e7b492fef92e928baac33c235032c577ca77045f..5da57382645b1ac843450d761976be29
  		                        className="absolute inset-0 overflow-auto bg-background onw-editor-scrollbar"
  		                    >
  		                        <div ref={editorScrollContentRef} className={cn('min-h-full', isLibraryTab && 'h-full', activeTab === 'storyState' && 'max-md:h-full')}>
-@@ -1802,8 +1838,10 @@ export default function EditorPage({ params }: EditorPageProps) {
+@@ -1805,8 +1841,10 @@ export default function EditorPage({ params }: EditorPageProps) {
                  {/* Right Sidebar */}
                  {!focusMode && (
                  <div
@@ -528,10 +528,10 @@ index 355631c0b2d131628f421228e25839061e8fb0ef..c2977b83b07819e6b3f7c5024f3ad820
                  onMouseDown={onStartResize}
              />
 diff --git a/web/src/components/editor/library/library-frame.tsx b/web/src/components/editor/library/library-frame.tsx
-index 559179071b679bd0d39afd6e0df99524dbb278fc..2d23307ffac913298d4f1385718ce108eed94d0b 100644
+index 277ab099ff7e33c676bac88f1ab15871b25873f1..4b3f99e8f4a86e02553b45f88012b98790ebff31 100644
 --- a/web/src/components/editor/library/library-frame.tsx
 +++ b/web/src/components/editor/library/library-frame.tsx
-@@ -91,7 +91,7 @@ export function LibrarySidebar({ toolbar, error, footer, children }: {
+@@ -94,7 +94,7 @@ export function LibrarySidebar({ toolbar, error, footer, children }: {
      children: ReactNode
  }) {
      return (
@@ -540,7 +540,7 @@ index 559179071b679bd0d39afd6e0df99524dbb278fc..2d23307ffac913298d4f1385718ce108
              <PanelToolbar error={error}>{toolbar}</PanelToolbar>
              <PanelScroll className="space-y-2">{children}</PanelScroll>
              {footer && (
-@@ -683,7 +683,7 @@ const SKELETON = 'animate-pulse rounded-md bg-muted/60 motion-reduce:animate-non
+@@ -691,7 +691,7 @@ const SKELETON = 'animate-pulse rounded-md bg-muted/60 motion-reduce:animate-non
  export function LibrarySkeleton({ label, width }: { label: string; width: LibraryWidth }) {
      return (
          <LibraryLayout>
@@ -893,6 +893,90 @@ index 91961bfe3984e101f795acaa2a8f73b35fe243e4..3fcd3bb25acb93a74df34419ec3037c0
                          >
                              <RotateCcw className="h-4 w-4" />
                              {t('reset')}
+diff --git a/web/src/components/external-workspace-clients.tsx b/web/src/components/external-workspace-clients.tsx
+index 93f86865c44981acc8d3b909908b55c9c520697c..a5e3de02397b07016c274982601bf22524ca634b 100644
+--- a/web/src/components/external-workspace-clients.tsx
++++ b/web/src/components/external-workspace-clients.tsx
+@@ -49,7 +49,7 @@ export function ClientSteps() {
+ 
+     return (
+         <section className="min-w-0 space-y-4">
+-            <div role="tablist" aria-label={t('label')} className="grid grid-cols-4 gap-1 rounded-xl bg-muted p-1" onKeyDown={move}>
++            <div data-pt="workspace-clients" role="tablist" aria-label={t('label')} className="grid grid-cols-4 gap-1 rounded-xl bg-muted p-1" onKeyDown={move}>
+                 {WORKSPACE_CLIENTS.map((client) => (
+                     <button
+                         key={client.id}
+@@ -83,7 +83,7 @@ export function ClientSteps() {
+                         {STEPS.map((step, index) => (
+                             <li key={step} className="relative flex gap-3 pb-4 last:pb-0">
+                                 {index < STEPS.length - 1 && <span aria-hidden className="absolute top-7 bottom-1 left-3 w-px -translate-x-1/2 bg-border" />}
+-                                <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full border bg-background text-xs font-medium tabular-nums">
++                                <span data-pt="workspace-step" aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full border bg-background text-xs font-medium tabular-nums">
+                                     {index + 1}
+                                 </span>
+                                 <div className="min-w-0 pt-0.5">
+diff --git a/web/src/components/external-workspace-dialog.tsx b/web/src/components/external-workspace-dialog.tsx
+index a11311fb51723f4fa329b10bc416996d8ce6c7c8..8d0b2cd18be19ac0387a6e2e98a536f8b4d03e67 100644
+--- a/web/src/components/external-workspace-dialog.tsx
++++ b/web/src/components/external-workspace-dialog.tsx
+@@ -63,7 +63,7 @@ function CopyPathButton({ path, onFailure }: { path: string; onFailure: () => vo
+ 
+ function FolderCard({ label, path, action, children }: { label: string; path: string; action?: ReactNode; children: ReactNode }) {
+     return (
+-        <section aria-label={label} className="flex min-w-0 gap-3 rounded-xl border bg-muted/40 p-4">
++        <section data-pt="workspace-folder" aria-label={label} className="pt-panel flex min-w-0 gap-3 rounded-xl border bg-muted/40 p-4">
+             <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-background">
+                 <FolderOpen className="size-5" />
+             </span>
+@@ -93,7 +93,7 @@ function WorkspaceMap() {
+         </div>
+     )
+     return (
+-        <div className="flex justify-center rounded-xl border bg-muted/40 px-2 py-6">
++        <div data-pt="workspace-map" className="flex justify-center rounded-xl border bg-muted/40 px-2 py-6">
+             {node(t('clients'), (
+                 <div className={cn(tile, 'grid grid-cols-2 place-items-center gap-2 p-3')}>
+                     {WORKSPACE_CLIENTS.map((client) => <ClientIcon key={client.id} client={client} />)}
+@@ -115,7 +115,7 @@ export function ExternalWorkspaceDialog({ novel, open, onOpenChange }: { novel:
+     const t = useTranslations('externalWorkspace')
+     return (
+         <Dialog open={open} onOpenChange={onOpenChange}>
+-            <DialogContent className="grid-cols-1 content-start gap-5 md:max-h-[85vh] sm:max-w-xl" onOpenAutoFocus={focusDialog}>
++            <DialogContent data-pt="workspace" className="grid-cols-1 content-start gap-5 md:max-h-[85vh] sm:max-w-xl" onOpenAutoFocus={focusDialog}>
+                 <DialogHeader className="flex-row items-center gap-3.5 pr-8 text-left">
+                     <NovelCover category={novel.category} coverImage={novel.coverImage} coverCrop={novel.coverCrop} className="w-10 shrink-0 rounded-md shadow-sm [&_svg]:w-2/5" />
+                     <div className="min-w-0 flex-1 space-y-1.5">
+@@ -332,7 +332,7 @@ function Workspace({ novel }: { novel: NovelRef }) {
+ 
+             {!workspace.missing && <ClientSteps />}
+ 
+-            <div className="min-w-0 divide-y rounded-xl border">
++            <div data-pt="setting-group" className="min-w-0 divide-y rounded-xl border">
+                 <Skills workspace={workspace} />
+                 <div className={ROW}>
+                     <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+diff --git a/web/src/components/external-workspace-location.tsx b/web/src/components/external-workspace-location.tsx
+index 4631a6fc59c01086b1e6b372274020846e49cf95..1888f4f680342950c20f26de371a1e5da2919502 100644
+--- a/web/src/components/external-workspace-location.tsx
++++ b/web/src/components/external-workspace-location.tsx
+@@ -56,7 +56,7 @@ export function WorkspaceLocationDialog({ open, ...props }: LocationProps & { op
+     const t = useTranslations('externalWorkspace.location')
+     return (
+         <Dialog open={open} onOpenChange={(next) => { if (!next) props.onClose() }}>
+-            <DialogContent className="grid-cols-1 content-start gap-5 sm:max-w-lg" onOpenAutoFocus={focusDialog}>
++            <DialogContent data-pt="workspace" className="grid-cols-1 content-start gap-5 sm:max-w-lg" onOpenAutoFocus={focusDialog}>
+                 <DialogHeader className="pr-8 text-left">
+                     <DialogTitle>{t('title')}</DialogTitle>
+                     <DialogDescription>{t(props.moving ? 'describeMove' : 'describeNew')}</DialogDescription>
+@@ -117,7 +117,7 @@ function FolderBrowser({ novelId, moving, onClose, onChoose }: LocationProps) {
+ 
+     return (
+         <>
+-            <div className="min-w-0 overflow-hidden rounded-xl border">
++            <div data-pt="workspace-browser" className="min-w-0 overflow-hidden rounded-xl border">
+                 <div className="flex items-center gap-1 border-b bg-muted/40 px-2 py-1.5">
+                     <Button type="button" variant="ghost" size="icon-sm" className="max-md:size-10" title={t('up')} aria-label={t('up')} disabled={parent === null} onClick={(event) => go(event, parent ?? '')}>
+                         <ArrowUp />
 diff --git a/web/src/components/novel-book-layer.tsx b/web/src/components/novel-book-layer.tsx
 index 76a81ee90577ff75e7ccb19ffcc6b47f6d247cd1..0e78b1b33c97339480973e375f723c8ba40888b4 100644
 --- a/web/src/components/novel-book-layer.tsx

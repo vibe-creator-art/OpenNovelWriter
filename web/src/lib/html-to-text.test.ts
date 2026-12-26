@@ -29,8 +29,7 @@ afterEach(() => {
     delete globals.DOMParser
 })
 
-// The server path puts a space where an opening tag stood; only the lines matter here.
-const lines = (text: string) => text.split('\n').map((line) => line.trim())
+const lines = (text: string) => text.split('\n')
 
 describe('a section break in plain text', () => {
     const html = '<p>上一节。</p><hr><p>下一节。</p>'
@@ -56,4 +55,16 @@ describe('a section break in plain text', () => {
         assert.equal(inBrowser(() => htmlToText('<blockquote>甲<hr>乙</blockquote>')), '甲\n\n* * *\n\n乙')
         assert.deepEqual(lines(htmlToText('<blockquote>甲<hr class="x">乙</blockquote>')), ['甲', '', '* * *', '', '乙'])
     })
+})
+
+test('marks and table cells read the same on the server as in the browser', () => {
+    const texts: Array<[string, string]> = [
+        ['<p>他说：<strong>危险</strong>，<span style="color: rgb(204, 0, 0);">快</span>走。</p>', '他说：危险，快走。'],
+        ['<p>half a wo<em>rd</em> and <strong>more</strong></p>', 'half a word and more'],
+        ['<table><tbody><tr><td>甲</td><td>乙</td></tr><tr><td>丙</td><td>丁</td></tr></tbody></table>', '甲\t乙\n丙\t丁'],
+    ]
+    for (const [html, text] of texts) {
+        assert.equal(htmlToText(html), text)
+        assert.equal(inBrowser(() => htmlToText(html)), text)
+    }
 })

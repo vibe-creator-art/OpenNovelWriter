@@ -13,7 +13,7 @@ import { describeStoryStateCoverage } from '@/lib/server/story-state-coverage'
 import { isStoryEvent } from '@/lib/story-state-model'
 import { getTermStateEntries } from '@/lib/term-state'
 
-import { requireSessionNovel, type OnwToolContext, type OnwToolSpec } from './context'
+import { requireSessionNovel, type OnwToolScope, type OnwToolSpec } from './context'
 import { lengthWithShortIds } from './ids'
 import { id, objectSchema, parse } from './story-state'
 import { describeStoryFact, shareLimit } from './story-state-query'
@@ -410,7 +410,7 @@ function parseTerms(stateJson: string | undefined) {
 }
 
 /** What to have at hand before writing prose for a chapter, gathered in one call. */
-export function createWritingContextTool(context: OnwToolContext): OnwToolSpec {
+export function createWritingContextTool(context: OnwToolScope): OnwToolSpec {
     const { ownerId, novelId } = context
     const scope = { ownerId, novelId }
     const input = z.object({

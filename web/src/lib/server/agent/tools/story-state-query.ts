@@ -6,7 +6,7 @@ import { findStoryEntities, getStoryStateCoverage, queryStoryFacts, type Queried
 import { describeStoryStateCoverage } from '@/lib/server/story-state-coverage'
 import { STORED_STORY_FACT_CATEGORIES, STORY_FACT_CATEGORIES, isStoryEvent } from '@/lib/story-state-model'
 
-import { requireSessionNovel, type OnwToolContext, type OnwToolSpec } from './context'
+import { requireSessionNovel, type OnwToolScope, type OnwToolSpec } from './context'
 import { lengthWithShortIds } from './ids'
 import { RESULT_BUDGET, id, objectSchema, parse } from './story-state'
 
@@ -169,7 +169,7 @@ function writeList(copy: Copy, facts: QueriedStoryFact[], limit: number, past: Q
 }
 
 /** The one Story State tool every session starts with. Checking and repairing the ledger is inspect_story_ledger's. */
-export function createStoryStateQueryTool(context: OnwToolContext): OnwToolSpec {
+export function createStoryStateQueryTool(context: OnwToolScope): OnwToolSpec {
     const scope = { ownerId: context.ownerId, novelId: context.novelId }
     const input = z.object({
         names: z.array(z.string().trim().min(1)).min(1).max(MAX_NAMES).optional(),

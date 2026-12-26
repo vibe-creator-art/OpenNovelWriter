@@ -185,8 +185,122 @@
     },
     "novelCard": {
         "edit": "编辑",
+        "externalWorkspace": "外部工作区",
         "delete": "删除",
         "menu": "更多"
+    },
+    "externalWorkspace": {
+        "title": "《{novel}》的外部工作区",
+        "description": "用你常用的 AI 客户端写这本书。",
+        "intro": {
+            "clients": "你的客户端",
+            "folder": "工作区文件夹",
+            "novel": "ONW 里的书",
+            "text": "ONW 会建一个文件夹，用上面任何一个客户端打开它，就能查这本书、改这本书。",
+            "machine": "客户端要和 ONW 在同一台机器上，写的时候 ONW 要开着。"
+        },
+        "creating": "正在创建…",
+        "copy": "复制路径",
+        "copied": "已复制",
+        "copyFailed": "浏览器不让复制，请手动选中再复制。",
+        "missing": "文件夹不见了。点「选择位置」可以重新建一个；如果是你搬走的，找到它现在的位置就能接上。",
+        "rulesTooLong": "规则加上你启用的 Agent 设定超过了 24,000 字节，Antigravity 会截掉后面的部分。",
+        "blocked": "「{path}」不是 ONW 生成的，所以没有动它。把它移走再试。",
+        "failed": "没有成功：{message}",
+        "folder": {
+            "location": "建在哪里",
+            "choose": "选择位置",
+            "moving": "正在移动…",
+            "more": "更多操作"
+        },
+        "clients": {
+            "label": "怎么在客户端里打开",
+            "after": "连上以后不再逐次问你。正文改动仍要你在编辑器里接受或撤销，其他改动立即生效。",
+            "claude": {
+                "open": "打开这个文件夹",
+                "openHint": "桌面版在 Code 里选它。终端版先进入它，再运行 claude。",
+                "agree": "同意信任它",
+                "agreeHint": "只在第一次问。终端版默认停在「No, exit」，要改选「Yes」。",
+                "say": "说要做什么",
+                "sayHint": "例如「续写第 13 章」。"
+            },
+            "chatgpt": {
+                "open": "打开这个文件夹",
+                "openHint": "桌面版在侧栏的 Codex 里打开。终端版先进入它，再运行 codex。",
+                "agree": "同意信任它",
+                "agreeHint": "只在第一次问，桌面版也可能不问。",
+                "say": "说要做什么",
+                "sayHint": "例如「续写第 13 章」。"
+            },
+            "grok": {
+                "open": "打开这个文件夹",
+                "openHint": "Grok Build 就是原来的 Cursor。终端版先进入它，再运行 grok。",
+                "agree": "打开 MCP 开关",
+                "agreeHint": "桌面版不会自己问：点输入框的「+」→「MCP」，打开 opennovelwriter，并在弹出的窗口里确认。终端版会问是否信任，同意即可。",
+                "say": "说要做什么",
+                "sayHint": "例如「续写第 13 章」。"
+            },
+            "antigravity": {
+                "open": "打开这个文件夹",
+                "openHint": "终端版先进入它，再运行 agy。",
+                "agree": "同意信任它",
+                "agreeHint": "只在第一次问。",
+                "say": "说要做什么",
+                "sayHint": "例如「续写第 13 章」。新对话的第一条消息它可能还看不到 ONW，再发一次就好。"
+            }
+        },
+        "location": {
+            "title": "选择位置",
+            "describeNew": "选一个文件夹，工作区会建在它里面。",
+            "describeMove": "选一个文件夹，整个工作区会搬到它里面，草稿也在内。正开着它的客户端要改为打开新位置。",
+            "up": "上一层",
+            "home": "个人文件夹",
+            "computer": "此电脑",
+            "folders": "里面的文件夹",
+            "empty": "里面没有文件夹。",
+            "targetNew": "会建在 {path}",
+            "targetMove": "会搬到 {path}",
+            "found": "找到你搬走的工作区了：{path}",
+            "choose": "放在这里",
+            "move": "移到这里",
+            "problem": {
+                "here": "工作区现在就在这里。",
+                "reserved": "这里是 ONW 自己的文件，不能放工作区。",
+                "overlaps": "这里已经在工作区「{folder}」里面了。",
+                "otherDisk": "不能直接移到另一个磁盘。可以先删除工作区，再在那里创建；草稿会留在原来的文件夹里。",
+                "notWritable": "ONW 没有权限在这里新建文件夹。",
+                "unreadable": "ONW 打不开「{folder}」。可能是系统没有允许它访问。"
+            }
+        },
+        "skills": {
+            "title": "你的技能",
+            "included": "带上了 {count} 个",
+            "skippedCount": "{count} 个没带上",
+            "none": "内置的 5 个写作技能都在，没有你自己的",
+            "skipped": "没带上的",
+            "closedTools": "用到了外部没有的工具：{tools}",
+            "needsPanel": "要从编辑器的续写面板启动",
+            "follows": "技能或 Agent 设定改了，这里会自动跟着更新。"
+        },
+        "drafts": {
+            "title": "草稿",
+            "empty": "外部 Agent 的草稿会放在 artifacts/ 里，现在还没有",
+            "size": "artifacts/ 里共 {size}",
+            "old": "{count} 项 30 天没动过",
+            "clean": "清理",
+            "confirmTitle": "删除 {count} 项旧草稿？",
+            "confirmDescription": "它们 30 天没动过。删除后不能恢复，小说不受影响。"
+        },
+        "remake": {
+            "action": "重新生成",
+            "done": "已重新生成",
+            "hint": "平时不用点。文件夹里 ONW 的文件坏了或不见了时，把它们重写一遍。"
+        },
+        "remove": {
+            "action": "删除工作区",
+            "confirmTitle": "删除这个外部工作区？",
+            "confirmDescription": "ONW 生成的文件会从文件夹里删掉，打开着它的客户端不能再改这本书。artifacts/ 里的草稿和你自己放的文件会留下，小说不受影响。"
+        }
     },
     "novel": {
         "form": {
@@ -950,6 +1064,21 @@
             },
             "momentOrdinal": "第 {n} 个时间点",
             "now": "现在"
+        },
+        "textColor": {
+            "label": "文字颜色",
+            "none": "默认颜色",
+            "custom": "自定义颜色",
+            "colors": {
+                "red": "红色",
+                "orange": "橙色",
+                "gold": "金色",
+                "green": "绿色",
+                "blue": "蓝色",
+                "purple": "紫色",
+                "pink": "粉色",
+                "gray": "灰色"
+            }
         },
         "markdownToolbar": {
             "bold": "粗体",
@@ -2193,7 +2322,7 @@
             "cancel": "取消",
             "undoSomeFailed": "{count} 处没能撤销：那里的正文后来又改过，只能接受。",
             "failed": "操作失败",
-            "restyled": "只改了加粗或斜体",
+            "restyled": "只改了加粗、斜体或颜色",
             "novelSummary": "{edits} 处 Agent 改动 · {chapters} 章",
             "previousChapter": "上一个有改动的章节",
             "nextChapter": "下一个有改动的章节",

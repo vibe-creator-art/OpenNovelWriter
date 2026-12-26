@@ -89,6 +89,32 @@ html[data-persona='p3'][data-persona-paper='light'] .pt-panel :is(button, a):is(
   --p3-focus: #1238f5;
 }
 
+/* The two answers to a question: the app gives these no variant to go by. */
+html[data-persona='p3'] [data-slot='alert-dialog-footer'] > button {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font-weight: 700;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+html[data-persona='p3'] [data-slot='alert-dialog-footer'] > button:first-child {
+  background: var(--p3-tint);
+  color: var(--foreground);
+}
+html[data-persona='p3'] [data-slot='alert-dialog-footer'] > button:first-child:hover {
+  background: var(--p3-tint-2);
+}
+html[data-persona='p3'] [data-slot='alert-dialog-footer'] > button.bg-destructive {
+  background: var(--destructive);
+  color: var(--p3-on-danger);
+}
+html[data-persona='p3'] [data-slot='alert-dialog-footer'] > button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--p3-focus, var(--ring));
+}
+html[data-persona='p3'] [data-slot='alert-dialog-footer'] > button.bg-destructive:focus-visible {
+  --p3-focus: var(--p3-on-danger);
+}
+
 /* One of a few that are all in view: the chosen one is a slip with magenta at its back. */
 html[data-persona='p3'] :is([role='group']:has(> button[aria-pressed]), [data-pt='picker'] [role='group'] > div, .onw-story-state-shell [role='tablist']) {
   border: 0;

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
+import { ExternalWorkspaceDialog } from '@/components/external-workspace-dialog'
 import type { Novel } from '@/lib/api'
 import { measureCover, useNovelBookStore, type CoverPlace } from '@/lib/novel-book'
 import { useClock } from './clock'
@@ -73,6 +74,8 @@ export function PersonaShelf({
     const reducedMotion = useReducedMotion()
     const [selectedId, setSelectedId] = useState<string | null>(() => sessionStorage.getItem(LAST_BOOK_KEY))
     const index = Math.max(0, novels.findIndex((novel) => novel.id === selectedId))
+    /** The novel stays while the dialog fades out. */
+    const [workspace, setWorkspace] = useState<{ novel: Novel; open: boolean } | null>(null)
 
     const selectBook = useCallback(
         (at: number) => {
@@ -157,27 +160,37 @@ export function PersonaShelf({
             if (element) openBook(at, element)
         },
         onEdit: () => onEdit(novel),
+        onWorkspace: () => setWorkspace({ novel, open: true }),
         onDelete: () => onDelete(novel),
     }))
 
     return (
-        <Shelf
-            loading={loading}
-            books={books}
-            index={index}
-            selected={books[index] ?? null}
-            username={username}
-            clock={clock}
-            importing={importing}
-            error={error}
-            onCreate={onCreate}
-            onImportNovelCrafter={onImportNovelCrafter}
-            onImportTavernCard={onImportTavernCard}
-            onSettings={onSettings}
-            onChooseStyle={() => usePersonaStore.getState().setChooserOpen(true)}
-            onHome={onHome}
-            onLogout={onLogout}
-            text={t}
-        />
+        <>
+            <Shelf
+                loading={loading}
+                books={books}
+                index={index}
+                selected={books[index] ?? null}
+                username={username}
+                clock={clock}
+                importing={importing}
+                error={error}
+                onCreate={onCreate}
+                onImportNovelCrafter={onImportNovelCrafter}
+                onImportTavernCard={onImportTavernCard}
+                onSettings={onSettings}
+                onChooseStyle={() => usePersonaStore.getState().setChooserOpen(true)}
+                onHome={onHome}
+                onLogout={onLogout}
+                text={t}
+            />
+            {workspace && (
+                <ExternalWorkspaceDialog
+                    novel={workspace.novel}
+                    open={workspace.open}
+                    onOpenChange={(open) => setWorkspace({ ...workspace, open })}
+                />
+            )}
+        </>
     )
 }

@@ -8,7 +8,7 @@ import { getNovelWorkspacesRoot } from '@/lib/server/novel-workspace'
 import { searchNovelStoryGraph } from '@/lib/server/story-graph-retrieval'
 
 import {
-    type OnwToolContext,
+    type OnwToolScope,
     type OnwToolSpec,
     requireNonEmptyString,
     requireSessionNovel,
@@ -25,7 +25,7 @@ const { CONTENT_SEARCH_KINDS, searchContent } = cjsRequire('../../content-search
     ) => Promise<unknown>
 }
 
-export function createRetrievalTools(context: OnwToolContext): OnwToolSpec[] {
+export function createRetrievalTools(context: OnwToolScope): OnwToolSpec[] {
     const { ownerId, novelId } = context
     return [
         {

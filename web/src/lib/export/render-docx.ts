@@ -44,7 +44,7 @@ export async function renderDocx(blocks: ManuscriptBlock[]) {
                 for (const line of block.lines) {
                     children.push(new Paragraph({
                         spacing: { after: 200 },
-                        children: runsFromText(line),
+                        children: line.flatMap(({ text, color }) => runsFromText(text, color ? { color: color.slice(1) } : undefined)),
                     }))
                 }
                 break

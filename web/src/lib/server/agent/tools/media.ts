@@ -20,11 +20,12 @@ import {
     artifactLlmRef,
     artifactPathDescription,
     normalizeNewlines,
-    type OnwToolContext,
+    type OnwToolScope,
     type OnwToolSpec,
     requireBoolean,
     requireNonEmptyString,
     requireOneOf,
+    requireSessionId,
     resolveArtifactDirectory,
     resolveArtifactFile,
     resolveArtifactNewDirectory,
@@ -90,7 +91,7 @@ function imageProperties({ api, chatgpt }: ImageToolConfig) {
     return fields
 }
 
-export function createMediaTools(context: OnwToolContext): OnwToolSpec[] {
+export function createMediaTools(context: OnwToolScope): OnwToolSpec[] {
     const config = context.imageTools ?? { chatgpt: false }
     return [
         {
@@ -128,7 +129,7 @@ export function createMediaTools(context: OnwToolContext): OnwToolSpec[] {
                 }
 
                 const target = await loadRunnableModel(context.ownerId, modelRef)
-                const result = await runModel(target, { sessionId: context.sessionId, messages: blocks, signal })
+                const result = await runModel(target, { sessionId: requireSessionId(context), messages: blocks, signal })
 
                 const replyText = result.text.trim()
                 if (!replyText) throw new Error('The model returned an empty reply.')
@@ -197,7 +198,7 @@ export function createMediaTools(context: OnwToolContext): OnwToolSpec[] {
 
                 const backend = await resolveImageBackend({
                     ownerId: context.ownerId,
-                    sessionId: context.sessionId,
+                    sessionId: requireSessionId(context),
                     backend: args.backend === undefined ? 'auto' : requireOneOf(args.backend, 'backend', IMAGE_BACKEND_CHOICES),
                 })
                 let batch
@@ -216,7 +217,7 @@ export function createMediaTools(context: OnwToolContext): OnwToolSpec[] {
 
                 const { result, outputs } = await generateImageArtifacts({
                     ownerId: context.ownerId,
-                    sessionId: context.sessionId,
+                    sessionId: requireSessionId(context),
                     directoryPath,
                     batch,
                     signal,

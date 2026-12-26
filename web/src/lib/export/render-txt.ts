@@ -14,7 +14,7 @@ export function renderTxt(blocks: ManuscriptBlock[]) {
                 parts.push(SECTION_BREAK_TEXT)
                 break
             case 'paragraphs':
-                if (block.lines.length > 0) parts.push(block.lines.join('\n\n'))
+                if (block.lines.length > 0) parts.push(block.lines.map((line) => line.map((piece) => piece.text).join('')).join('\n\n'))
                 break
         }
     }

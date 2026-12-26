@@ -53,6 +53,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useIsMobile } from '@/hooks/use-is-mobile'
 import { storyStateApi } from '@/lib/api'
+import { NOVEL_REFRESH_REQUESTED_EVENT, type NovelRefreshRequestedEventDetail } from '@/lib/novel-refresh-events'
 import type { StoryStateSnapshot } from '@/lib/story-state-model'
 import { cn } from '@/lib/utils'
 
@@ -111,8 +112,18 @@ export function MiddlePanelStoryState({
         setReloadToken((token) => token + 1)
     }, [])
 
-    // The right panel edits and deletes facts; show the result here too.
-    useEffect(() => onStoryStateChange(novelId, reload), [novelId, reload])
+    // The right panel edits and deletes facts, and an Agent writes them; show the result here too.
+    useEffect(() => {
+        const stopListening = onStoryStateChange(novelId, reload)
+        const onAgentWrite = (event: Event) => {
+            if ((event as CustomEvent<NovelRefreshRequestedEventDetail>).detail?.novelId === novelId) reload()
+        }
+        window.addEventListener(NOVEL_REFRESH_REQUESTED_EVENT, onAgentWrite)
+        return () => {
+            stopListening()
+            window.removeEventListener(NOVEL_REFRESH_REQUESTED_EVENT, onAgentWrite)
+        }
+    }, [novelId, reload])
 
     const snapshot = loaded?.novelId === novelId ? loaded.snapshot : null
 

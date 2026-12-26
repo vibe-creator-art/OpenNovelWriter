@@ -2,7 +2,7 @@ import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
 
 import type { OptionalBuiltinSkill } from '@/lib/skills'
 
-import { defineOnwTool, type OnwToolContext, type OnwToolSpec } from './context'
+import { defineOnwTool, type OnwToolContext, type OnwToolScope, type OnwToolSpec } from './context'
 import { createContinuationTools } from './continuation'
 import { createLibraryTools } from './library'
 import { createManuscriptTools } from './manuscript'
@@ -18,8 +18,8 @@ import { createWritingContextTool } from './writing-context'
 export type { OnwToolContext } from './context'
 export { applyUserInputSetting, createInteractionTools, isNovelUserInputEnabled } from './interaction'
 
-/** Every ONW tool's spec for one session. Tests read these; sessions use createOnwTools. */
-export function createOnwToolSpecs(context: OnwToolContext): OnwToolSpec[] {
+/** Every ONW tool's spec. Tests and external workspaces read these; sessions use createOnwTools. */
+export function createOnwToolSpecs(context: OnwToolScope): OnwToolSpec[] {
     return [
         createWritingContextTool(context),
         ...createRetrievalTools(context),
