@@ -18,6 +18,7 @@
 - **Agent**：在对话里检索、续写、修改正文和设定。正文的改动逐处标出，由你接受或撤销。
 - **剧情状态**：记录人物、时间点和事实随剧情的变化，供 Agent 查阅。
 - **提示词和 Skills**：都可以自己写，也可以从官方预设开始。
+- **外部工作区**：也可以用 Claude Code、ChatGPT（Codex）、Grok Build 或 Antigravity 写这里的小说。从书架上一本书的菜单里创建工作区，再用客户端打开生成的文件夹。客户端要和本程序在同一台机器上；程序装在服务器上时，用客户端的 SSH 功能连过去。
 - **图片**：在对话里生成封面、插图和角色图。
 - **导入和导出**：导入 Novelcrafter 项目和酒馆角色卡，导出 TXT 和 DOCX。
 - **插件**：像游戏 mod 一样，能改任何功能。
@@ -131,6 +132,7 @@ A web app for writing long novels with an AI Agent, running on your own computer
 - **Agent**: searches, continues and edits the prose and the entries in a conversation. Every change to the prose is marked, for you to accept or undo.
 - **Story State**: records how characters, moments and facts change through the story, for the Agent to look up.
 - **Prompts and Skills**: write your own, or start from the official presets.
+- **External workspace**: you can also write your novels with Claude Code, ChatGPT (Codex), Grok Build or Antigravity. Create a workspace from a novel's menu on the bookshelf, then open its folder in the client. The client has to work on the machine this app runs on; for a server, connect with the client's SSH feature.
 - **Images**: covers, illustrations and characters, made in the conversation.
 - **Import and export**: imports Novelcrafter projects and SillyTavern character cards, exports TXT and DOCX.
 - **Plugins**: like game mods, they can change anything.
